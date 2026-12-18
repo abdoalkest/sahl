@@ -52,6 +52,21 @@ export function RestaurantDashboardPage() {
     }
   }
 
+  async function decideReservation(id: string, decision: 'ACCEPT' | 'DECLINE') {
+    setBusy(id);
+    setNotice(null);
+    try {
+      await api.decideReservation(id, decision);
+      const fresh = await api.restaurantDashboard();
+      setState({ status: 'ready', data: fresh });
+      setNotice(decision === 'ACCEPT' ? L('الحجز اتأكد.', 'Booking confirmed.') : L('الحجز اعتذرت عنه.', 'Booking declined.'));
+    } catch (error) {
+      setNotice(error instanceof ApiRequestError ? error.message : L('مقدرتش أنفذ الطلب', 'That did not go through'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const data = state.data;
   const account = authState.status === 'signedIn' ? authState.me.user : null;
   const name = data?.business.name ?? account?.fullName ?? '';
@@ -199,6 +214,58 @@ export function RestaurantDashboardPage() {
                       </article>
                     );
                   })}
+                </div>
+              )}
+            </OpsSection>
+
+            <OpsSection
+              title={L('حجوزات الترابيزات', 'Table bookings')}
+              note={
+                data.reservations?.length
+                  ? L(`${data.reservations.length} حجز`, `${data.reservations.length} bookings`)
+                  : L(`${data.tables?.length ?? 0} ترابيزة`, `${data.tables?.length ?? 0} tables`)
+              }
+            >
+              {!data.reservations?.length ? (
+                <OpsEmpty
+                  title={L('مفيش حجوزات لسه', 'No bookings yet')}
+                  note={L(
+                    `${data.tables?.length ?? 0} ترابيزة مفتوحة. الحجوزات اللي الطلبة بيعملوها تظهر هنا.`,
+                    `${data.tables?.length ?? 0} tables are open. Student bookings land here.`,
+                  )}
+                />
+              ) : (
+                <div className="ops__list" id="reservations">
+                  {data.reservations.map((row) => (
+                    <article className="ops__row" key={row.id}>
+                      <p className="ops__rowwhen">
+                        {dayLine(row.startsAt, locale)} · {clock(row.startsAt, locale).time} {clock(row.startsAt, locale).meridiem}
+                      </p>
+                      <div>
+                        <p className="ops__rowtitle">
+                          {row.reference} · {row.student}
+                        </p>
+                        <p className="ops__rowmeta">
+                          {L(`${row.partySize} أفراد`, `${row.partySize} people`)}
+                          {row.table ? ` · ${L('ترابيزة', 'table')} ${row.table}` : ''}
+                        </p>
+                        {row.note && <p className="ops__rowmeta">{row.note}</p>}
+                      </div>
+                      <div className="ops__rowend">
+                        <span className="ops__pill ops__pill--quiet">{row.status}</span>
+                        {row.status === 'REQUESTED' && (
+                          <span className="cluster">
+                            <button type="button" className="ops__act ops__act--solid" disabled={busy === row.id} onClick={() => void decideReservation(row.id, 'ACCEPT')}>
+                              {L('أكّد', 'Confirm')}
+                            </button>
+                            <button type="button" className="ops__act" disabled={busy === row.id} onClick={() => void decideReservation(row.id, 'DECLINE')}>
+                              {L('اعتذر', 'Decline')}
+                            </button>
+                          </span>
+                        )}
+                      </div>
+                    </article>
+                  ))}
                 </div>
               )}
             </OpsSection>

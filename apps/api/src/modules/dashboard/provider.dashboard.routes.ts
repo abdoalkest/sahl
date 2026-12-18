@@ -309,7 +309,7 @@ providerDashboardRouter.get(
     const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'desc' } });
     const where = { restaurantId: restaurant?.id ?? '__none__' };
 
-    const [orders, offers, waiting, inProgress, approvedOffers, sales] = await Promise.all([
+    const [orders, offers, waiting, inProgress, approvedOffers, sales, reservations, tables] = await Promise.all([
       prisma.order.findMany({
         where: { restaurantId: where.restaurantId },
         orderBy: { createdAt: 'asc' },
@@ -321,6 +321,13 @@ providerDashboardRouter.get(
       prisma.order.count({ where: { ...where, status: { in: ['ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY'] } } }),
       prisma.offer.count({ where: { ...where, status: 'APPROVED' } }),
       prisma.order.aggregate({ where: { ...where, status: 'COMPLETED' }, _sum: { total: true } }),
+      prisma.reservation.findMany({
+        where: { restaurantId: where.restaurantId, status: { in: ['REQUESTED', 'CONFIRMED'] } },
+        orderBy: { startsAt: 'asc' },
+        take: 6,
+        include: { student: true, table: true },
+      }),
+      prisma.restaurantTable.findMany({ where: { restaurantId: where.restaurantId }, orderBy: { label: 'asc' } }),
     ]);
 
     sendData(res, {
@@ -335,7 +342,19 @@ providerDashboardRouter.get(
         inProgress,
         approvedOffers,
         sales: money(sales._sum.total),
+        reservations: reservations.length,
       },
+      reservations: reservations.map((row) => ({
+        id: row.id,
+        reference: row.reference,
+        student: row.student.fullName,
+        startsAt: row.startsAt.toISOString(),
+        partySize: row.partySize,
+        status: row.status,
+        table: row.table?.label ?? null,
+        note: row.note,
+      })),
+      tables: tables.map((table) => ({ id: table.id, label: table.label, seats: table.seats, isActive: table.isActive })),
       orders: orders.map((order) => ({
         id: order.id,
         reference: order.reference,
@@ -375,6 +394,66 @@ providerDashboardRouter.get(
         endsAt: offer.endsAt.toISOString(),
       })),
     });
+  }),
+);
+
+const reservationDecision = z.object({
+  decision: z.enum(['ACCEPT', 'DECLINE', 'SEAT', 'COMPLETE', 'NO_SHOW']),
+  reason: z.string().trim().max(300).optional(),
+});
+
+providerDashboardRouter.post(
+  '/reservations/:reservationId/decision',
+  requireAuth,
+  requireRole('RESTAURANT_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = reservationDecision.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: req.auth!.userId } });
+    if (!restaurant) throw HttpError.notFound('That account does not exist.');
+    const row = await prisma.reservation.findFirst({
+      where: { id: String(req.params.reservationId), restaurantId: restaurant.id },
+    });
+    if (!row) throw HttpError.notFound('That booking does not exist.');
+
+    const next: Record<string, string> = {
+      ACCEPT: 'CONFIRMED',
+      DECLINE: 'DECLINED',
+      SEAT: 'SEATED',
+      COMPLETE: 'COMPLETED',
+      NO_SHOW: 'NO_SHOW',
+    };
+    const allowed: Record<string, string[]> = {
+      REQUESTED: ['ACCEPT', 'DECLINE'],
+      CONFIRMED: ['SEAT', 'NO_SHOW', 'DECLINE'],
+      SEATED: ['COMPLETE', 'NO_SHOW'],
+    };
+    if (!allowed[row.status]?.includes(parsed.data.decision)) {
+      throw new HttpError(409, 'CONFLICT', 'That booking has already moved on.', { status: row.status });
+    }
+    const toStatus = next[parsed.data.decision];
+    const [updated] = await prisma.$transaction([
+      prisma.reservation.update({
+        where: { id: row.id },
+        data: {
+          status: toStatus as never,
+          decidedAt: new Date(),
+          cancelReason: parsed.data.decision === 'DECLINE' ? parsed.data.reason ?? null : null,
+        },
+      }),
+      prisma.reservationStatusEvent.create({
+        data: {
+          reservationId: row.id,
+          fromStatus: row.status,
+          toStatus: toStatus as never,
+          actorId: req.auth!.userId,
+          reason: parsed.data.reason ?? null,
+        },
+      }),
+    ]);
+    sendData(res, { reservation: { id: updated.id, reference: updated.reference, status: updated.status } });
   }),
 );
 

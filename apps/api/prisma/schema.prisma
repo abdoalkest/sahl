@@ -85,6 +85,7 @@ model User {
   aiUsageLogs          AiUsageLog[]
   offersApproved       Offer[]               @relation("OfferApprover")
   pagesUpdated         ContentPage[]
+  reservations         Reservation[]
 
   @@index([role, status])
   @@map("users")
@@ -679,6 +680,8 @@ model Restaurant {
   offers       Offer[]
   orders       Order[]
   openingHours OpeningHours[]
+  tables       RestaurantTable[]
+  reservations Reservation[]
 
   @@index([verificationStatus, isActive])
   @@index([area, businessType])
@@ -800,6 +803,75 @@ enum FulfillmentType {
 }
 
 /// A delivery address belongs to the student and is reused across orders (8).
+/// A physical table a kitchen can hold for a student (spec 10.10).
+model RestaurantTable {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  label        String
+  seats        Int
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+
+  reservations Reservation[]
+
+  @@unique([restaurantId, label])
+  @@map("restaurant_tables")
+}
+
+/// A student holding a table at a kitchen (spec 7.7). The status machine is its
+/// own, separate from orders and payments.
+model Reservation {
+  id           String            @id @default(cuid())
+  reference    String            @unique
+  restaurantId String
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  tableId      String?
+  table        RestaurantTable?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  studentId    String
+  student      User              @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  startsAt     DateTime          @db.Timestamptz(6)
+  partySize    Int
+  status       ReservationStatus @default(REQUESTED)
+  note         String?
+  contactPhone String
+  decidedAt    DateTime?         @db.Timestamptz(6)
+  cancelReason String?
+  createdAt    DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(6)
+
+  statusEvents ReservationStatusEvent[]
+
+  @@index([studentId, status])
+  @@index([restaurantId, startsAt])
+  @@map("reservations")
+}
+
+model ReservationStatusEvent {
+  id            String             @id @default(cuid())
+  reservationId String
+  reservation   Reservation        @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  fromStatus    ReservationStatus?
+  toStatus      ReservationStatus
+  actorId       String?
+  reason        String?
+  createdAt     DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@index([reservationId, createdAt])
+  @@map("reservation_status_events")
+}
+
+enum ReservationStatus {
+  REQUESTED
+  CONFIRMED
+  DECLINED
+  SEATED
+  CANCELLED_BY_STUDENT
+  CANCELLED_BY_RESTAURANT
+  NO_SHOW
+  COMPLETED
+}
+
 model DeliveryAddress {
   id        String   @id @default(cuid())
   studentId String

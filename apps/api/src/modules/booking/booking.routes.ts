@@ -582,3 +582,176 @@ bookingRouter.patch(
     });
   }),
 );
+
+/* ---------------------------------------------------------- reservations */
+
+const reservationInput = z.object({
+  restaurantId: id,
+  startsAt: z.string().trim().min(10),
+  partySize: z.coerce.number().int().min(1).max(12),
+  contactPhone: mobile,
+  note: z.string().trim().max(400).optional(),
+});
+
+/** Two hours either side counts as the same sitting when we look for a free table. */
+const SITTING_MS = 2 * 60 * 60 * 1000;
+
+bookingRouter.post(
+  '/me/reservations',
+  requireAuth,
+  requireVerified,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const input = parse(reservationInput, req.body);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+
+    const startsAt = new Date(input.startsAt);
+    if (Number.isNaN(startsAt.getTime())) throw HttpError.validation([]);
+    const now = Date.now();
+    if (startsAt.getTime() < now + 30 * 60 * 1000) {
+      throw new HttpError(409, 'CONFLICT', 'Pick a time at least half an hour from now.');
+    }
+    if (startsAt.getTime() > now + 30 * 24 * 60 * 60 * 1000) {
+      throw new HttpError(409, 'CONFLICT', 'Bookings open 30 days ahead.');
+    }
+
+    const restaurant = await prisma.restaurant.findUnique({ where: { id: input.restaurantId } });
+    if (!restaurant || !restaurant.isActive || restaurant.verificationStatus !== 'VERIFIED') {
+      throw HttpError.notFound('That place is not taking bookings.');
+    }
+
+    const [tables, taken] = await Promise.all([
+      prisma.restaurantTable.findMany({ where: { restaurantId: restaurant.id, isActive: true } }),
+      prisma.reservation.findMany({
+        where: {
+          restaurantId: restaurant.id,
+          status: { in: ['REQUESTED', 'CONFIRMED', 'SEATED'] },
+          startsAt: { gte: new Date(startsAt.getTime() - SITTING_MS), lte: new Date(startsAt.getTime() + SITTING_MS) },
+        },
+        select: { partySize: true, tableId: true },
+      }),
+    ]);
+    const capacity = tables.reduce((sum, table) => sum + table.seats, 0);
+    const booked = taken.reduce((sum, row) => sum + row.partySize, 0);
+    if (capacity === 0) throw new HttpError(409, 'CONFLICT', 'That place has not opened its tables yet.');
+    if (booked + input.partySize > capacity) {
+      throw new HttpError(409, 'CONFLICT', 'That time is full. Try a little earlier or later.');
+    }
+    const usedTables = new Set(taken.map((row) => row.tableId).filter(Boolean) as string[]);
+    const freeTable = tables.find((table) => !usedTables.has(table.id) && table.seats >= input.partySize) ?? null;
+
+    const existing = await prisma.reservation.findFirst({
+      where: {
+        restaurantId: restaurant.id,
+        studentId,
+        status: { in: ['REQUESTED', 'CONFIRMED'] },
+        startsAt: { gte: new Date(startsAt.getTime() - SITTING_MS), lte: new Date(startsAt.getTime() + SITTING_MS) },
+      },
+    });
+    if (existing) {
+      throw new HttpError(409, 'CONFLICT', 'You already have a booking at that time.', { reference: existing.reference });
+    }
+
+    const reservation = await prisma.$transaction(async (tx) => {
+      const created = await tx.reservation.create({
+        data: {
+          reference: reference('T'),
+          restaurantId: restaurant.id,
+          tableId: freeTable?.id ?? null,
+          studentId,
+          startsAt,
+          partySize: input.partySize,
+          contactPhone: input.contactPhone,
+          note: input.note ?? null,
+        },
+      });
+      await tx.reservationStatusEvent.create({
+        data: { reservationId: created.id, toStatus: 'REQUESTED', actorId: studentId },
+      });
+      await notify(
+        prisma,
+        restaurant.ownerId,
+        'OFFER',
+        ['حجز ترابيزة جديد', `حجز لـ ${input.partySize} أفراد في «${restaurant.name}».`],
+        ['New table booking', `A booking for ${input.partySize} at "${restaurant.name}".`],
+        { reservationId: created.id },
+      );
+      return created;
+    });
+
+    sendData(
+      res,
+      {
+        reservation: {
+          id: reservation.id,
+          reference: reservation.reference,
+          status: reservation.status,
+          startsAt: reservation.startsAt,
+          partySize: reservation.partySize,
+          table: freeTable?.label ?? null,
+        },
+      },
+      201,
+    );
+  }),
+);
+
+bookingRouter.get(
+  '/me/reservations',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const rows = await prisma.reservation.findMany({
+      where: { studentId: req.auth!.userId },
+      orderBy: { startsAt: 'desc' },
+      take: 20,
+      include: { restaurant: true, table: true },
+    });
+    res.setHeader('cache-control', 'no-store');
+    sendData(res, {
+      reservations: rows.map((row) => ({
+        id: row.id,
+        reference: row.reference,
+        status: row.status,
+        startsAt: row.startsAt,
+        partySize: row.partySize,
+        table: row.table?.label ?? null,
+        restaurant: row.restaurant.name,
+        area: row.restaurant.area,
+      })),
+    });
+  }),
+);
+
+bookingRouter.post(
+  '/me/reservations/:id/cancel',
+  requireAuth,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const row = await prisma.reservation.findFirst({
+      where: { id: String(req.params.id), studentId: req.auth!.userId },
+    });
+    if (!row) throw HttpError.notFound('That booking does not exist.');
+    if (!['REQUESTED', 'CONFIRMED'].includes(row.status)) {
+      throw new HttpError(409, 'CONFLICT', 'This booking can no longer be cancelled.', { status: row.status });
+    }
+    if (row.startsAt.getTime() - Date.now() < 2 * 60 * 60 * 1000) {
+      throw new HttpError(409, 'CONFLICT', 'Cancelling inside two hours needs a call to the place.');
+    }
+    await prisma.$transaction([
+      prisma.reservation.update({
+        where: { id: row.id },
+        data: { status: 'CANCELLED_BY_STUDENT', decidedAt: new Date() },
+      }),
+      prisma.reservationStatusEvent.create({
+        data: { reservationId: row.id, fromStatus: row.status, toStatus: 'CANCELLED_BY_STUDENT', actorId: req.auth!.userId },
+      }),
+    ]);
+    sendData(res, { reservation: { id: row.id, status: 'CANCELLED_BY_STUDENT' } });
+  }),
+);

@@ -4,6 +4,19 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type StudentDashboard } from '../../lib/api';
 import { formatDay, formatLongDay, formatMoney, formatNumber, isolate } from '../../lib/format';
+import { api as apiClient } from '../../lib/api';
+import { placeLabel } from '../../lib/places';
+
+const RESERVATION_STATUS: Record<string, [string, string]> = {
+  REQUESTED: ['مستني تأكيد المكان', 'Waiting on the place'],
+  CONFIRMED: ['متأكد', 'Confirmed'],
+  SEATED: ['قاعدين', 'Seated'],
+  DECLINED: ['المكان اعتذر', 'Declined'],
+  CANCELLED_BY_STUDENT: ['اتلغى', 'Cancelled'],
+  CANCELLED_BY_RESTAURANT: ['المكان لغاه', 'Cancelled by the place'],
+  NO_SHOW: ['محدش جه', 'No show'],
+  COMPLETED: ['خلص', 'Done'],
+};
 
 const BOOKING_STATUS: Record<string, [string, string]> = {
   REQUESTED: ['مستني رد السائق', 'Waiting on the driver'],
@@ -74,6 +87,20 @@ export function StudentDayPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [reservations, setReservations] = useState<Awaited<ReturnType<typeof apiClient.myReservations>>['reservations']>([]);
+  useEffect(() => {
+    let alive = true;
+    apiClient
+      .myReservations()
+      .then((answer) => {
+        if (alive) setReservations(answer.reservations);
+      })
+      .catch(() => null);
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const data = state.data;
@@ -189,6 +216,32 @@ export function StudentDayPage() {
               </p>
             </section>
 
+            {reservations.length > 0 && (
+              <section className="day__section">
+                <h2 className="day__h2">{L('حجوزات الترابيزات', 'Table bookings')}</h2>
+                <ol className="day__list">
+                  {reservations.slice(0, 4).map((row) => (
+                    <li key={row.id} className="day__item">
+                      <span className="day__when">
+                        {clock(row.startsAt, locale).time} {clock(row.startsAt, locale).meridiem}
+                      </span>
+                      <div className="day__what">
+                        <p className="day__title">{isolate(row.restaurant)}</p>
+                        <p className="day__meta">
+                          {formatLongDay(row.startsAt, locale)} · {L(`${row.partySize} أفراد`, `${row.partySize} people`)}
+                          {row.table ? ` · ${L('ترابيزة', 'table')} ${row.table}` : ''}
+                        </p>
+                        <p className="day__state-line">
+                          {RESERVATION_STATUS[row.status]?.[locale === 'ar' ? 0 : 1] ?? row.status}
+                          {row.reference ? ` · ${row.reference}` : ''}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+
             {housing && (
               <section className="day__section">
                 <h2 className="day__h2">{L('طلب السكن', 'Housing request')}</h2>
@@ -199,9 +252,9 @@ export function StudentDayPage() {
                   <div>
                     <p className="day__title">{housing.title}</p>
                     <p className="day__meta">
-                      {isolate(housing.area)}
+                      {placeLabel(housing.area, locale)}
                       {locale === 'ar' ? '، ' : ', '}
-                      {isolate(housing.city)} · {formatMoney(housing.monthlyRent, locale)}{' '}
+                      {placeLabel(housing.city, locale)} · {formatMoney(housing.monthlyRent, locale)}{' '}
                       {L('في الشهر', 'a month')} · {L('اتطلب', 'asked')} {formatDay(housing.createdAt, locale)}
                     </p>
                     <p className="day__state-line">

@@ -11,7 +11,7 @@ import { Badge, Button, Input, Select, Textarea } from '../ui/primitives';
  * decides who may do this - it sends the request and shows what the API answered,
  * including the refusals (unverified account, no seats left, kitchen closed).
  */
-type Mode = 'ride' | 'housing' | 'order';
+type Mode = 'ride' | 'housing' | 'order' | 'reserve';
 
 type Done = { reference: string; note: string };
 
@@ -55,6 +55,13 @@ const COPY = {
     'Your reference is saved in your dashboard, where you can follow the status.',
   ],
   dashboard: ['افتح لوحة حسابي', 'Open my dashboard'],
+  reserveTitle: ['احجز ترابيزة', 'Book a table'],
+  when: ['اليوم والوقت', 'Day and time'],
+  party: ['عدد الأفراد', 'How many'],
+  submitReserve: ['ابعت الحجز', 'Send the booking'],
+  doneReserve: ['الحجز وصل للمكان', 'Your booking reached the place'],
+  reserveFine: ['الحجز بيتأكد من المكان، وتقدر تلغي قبلها بساعتين.', 'The place confirms it, and you can cancel up to two hours before.'],
+  full: ['الوقت ده متملي. جرّب وقت تاني.', 'That time is full. Try another.'],
   total: ['الإجمالي', 'Total'],
   deliveryFee: ['رسوم التوصيل', 'Delivery fee'],
   subtotal: ['قبل التوصيل', 'Before delivery'],
@@ -65,6 +72,7 @@ const T = (key: keyof typeof COPY, ar: boolean) => (ar ? COPY[key][0] : COPY[key
 export function BookingPanel({
   mode,
   targetId,
+  restaurantId,
   price,
   unit,
   deliveryEnabled,
@@ -73,6 +81,7 @@ export function BookingPanel({
 }: {
   mode: Mode;
   targetId: string;
+  restaurantId?: string | null;
   price: string | null;
   unit: string;
   deliveryEnabled?: boolean;
@@ -121,7 +130,7 @@ export function BookingPanel({
       <section className="booking booking--done" aria-live="polite">
         <Badge tone="success">{ar ? 'تم' : 'Sent'}</Badge>
         <h2 className="booking__title">
-          {T(mode === 'ride' ? 'doneRide' : mode === 'housing' ? 'doneHousing' : 'doneOrder', ar)}
+          {T(mode === 'ride' ? 'doneRide' : mode === 'housing' ? 'doneHousing' : mode === 'reserve' ? 'doneReserve' : 'doneOrder', ar)}
         </h2>
         <p className="booking__ref">
           <span>{ar ? 'الرقم المرجعي' : 'Reference'}</span>
@@ -158,6 +167,15 @@ export function BookingPanel({
           preferredMoveIn: String(form.get('moveIn') ?? '') || undefined,
         });
         setDone({ reference: answer.request.reference, note: T('doneBody', ar) });
+      } else if (mode === 'reserve') {
+        const answer = await api.reserveTable({
+          restaurantId: String(restaurantId ?? ''),
+          startsAt: new Date(String(form.get('startsAt'))).toISOString(),
+          partySize: Number(form.get('party') ?? 2),
+          contactPhone: String(form.get('phone') ?? ''),
+          note: String(form.get('note') ?? '') || undefined,
+        });
+        setDone({ reference: answer.reservation.reference, note: T('reserveFine', ar) });
       } else {
         const delivery = how === 'DELIVERY';
         const answer = await api.orderFood({
@@ -201,7 +219,7 @@ export function BookingPanel({
   return (
     <form className="booking" onSubmit={submit} aria-labelledby="booking-title">
       <h2 id="booking-title" className="booking__title">
-        {T(mode === 'ride' ? 'rideTitle' : mode === 'housing' ? 'housingTitle' : 'orderTitle', ar)}
+        {T(mode === 'ride' ? 'rideTitle' : mode === 'housing' ? 'housingTitle' : mode === 'reserve' ? 'reserveTitle' : 'orderTitle', ar)}
       </h2>
       {price && (
         <p className="booking__price">
@@ -220,6 +238,14 @@ export function BookingPanel({
           <Input name="phone" type="tel" required defaultValue={user.phone ?? ''} label={T('phone', ar)} hint={ar ? 'بتبعت لصاحب العقار بس.' : 'Shared with the owner only.'} />
           <Input name="moveIn" type="date" label={T('moveIn', ar)} />
           <Textarea name="message" rows={4} maxLength={600} label={T('message', ar)} />
+        </>
+      )}
+      {mode === 'reserve' && (
+        <>
+          <Input name="startsAt" type="datetime-local" required label={T('when', ar)} />
+          <Input name="party" type="number" min={1} max={12} defaultValue={2} required label={T('party', ar)} />
+          <Input name="phone" type="tel" required defaultValue={user.phone ?? ''} label={T('phone', ar)} hint={ar ? 'بيتبعت للمكان بس.' : 'Shared with the place only.'} />
+          <Textarea name="note" rows={3} maxLength={400} label={T('orderNote', ar)} />
         </>
       )}
       {mode === 'order' && (
@@ -251,12 +277,13 @@ export function BookingPanel({
       {conflict && <p className="booking__conflict" role="alert">{conflict}</p>}
       {failure && <p className="booking__conflict" role="alert">{failure}</p>}
       <Button type="submit" loading={busy} block>
-        {busy ? T('working', ar) : T(mode === 'ride' ? 'submitRide' : mode === 'housing' ? 'submitHousing' : 'submitOrder', ar)}
+        {busy ? T('working', ar) : T(mode === 'ride' ? 'submitRide' : mode === 'housing' ? 'submitHousing' : mode === 'reserve' ? 'submitReserve' : 'submitOrder', ar)}
       </Button>
       <p className="booking__fine">
         {mode === 'ride' && (ar ? 'السواق بيرد على الطلب، والدفع مش مطلوب في النسخة دي.' : 'The driver answers the request. No payment is taken in this build.')}
         {mode === 'housing' && (ar ? 'الطلب مش حجز. صاحب العقار بيرد، وبعدها تتكلموا في التفاصيل.' : 'A request is not a booking. The owner answers, then you agree the details.')}
         {mode === 'order' && (ar ? 'الدفع كاش عند الاستلام في النسخة دي.' : 'Payment is cash on collection in this build.')}
+        {mode === 'reserve' && T('reserveFine', ar)}
       </p>
     </form>
   );

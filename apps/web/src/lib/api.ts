@@ -204,7 +204,9 @@ export type PropertyDashboard = {
 
 export type RestaurantDashboard = {
   business: { name: string | null; area: string | null; verificationStatus: string; active: boolean };
-  counts: { waiting: number; inProgress: number; approvedOffers: number; sales: string | null };
+  counts: { waiting: number; inProgress: number; approvedOffers: number; sales: string | null; reservations?: number };
+  reservations?: Array<{ id: string; reference: string; student: string; startsAt: string; partySize: number; status: string; table: string | null; note: string | null }>;
+  tables?: Array<{ id: string; label: string; seats: number; isActive: boolean }>;
   orders: Array<{
     id: string;
     reference: string;
@@ -300,6 +302,11 @@ export const api = {
   }) =>
     postJson<{ order: { id: string; reference: string; status: string; subtotal: string; deliveryFee: string; total: string } }>('/me/orders', body),
   cancelOrder: (id: string) => postJson<{ order: { id: string; status: string } }>(`/me/orders/${id}/cancel`),
+  reserveTable: (body: { restaurantId: string; startsAt: string; partySize: number; contactPhone: string; note?: string }) =>
+    postJson<{ reservation: { id: string; reference: string; status: string; startsAt: string; partySize: number; table: string | null } }>('/me/reservations', body),
+  myReservations: () =>
+    catalogRequest<{ reservations: { id: string; reference: string; status: string; startsAt: string; partySize: number; table: string | null; restaurant: string; area: string }[] }>('/me/reservations'),
+  cancelReservation: (id: string) => postJson<{ reservation: { id: string; status: string } }>(`/me/reservations/${id}/cancel`),
   activity: () => catalogRequest<Activity>('/me/activity'),
   notifications: () => catalogRequest<{ unread: number; notifications: NotificationRow[] }>('/me/notifications'),
   markRead: (body: { id?: string; all?: boolean }) => postJson<{ marked: number }>('/me/notifications/read', body),
@@ -327,6 +334,13 @@ export const api = {
     ),
 
   restaurantDashboard: () => catalogRequest<RestaurantDashboard>('/provider/dashboard/restaurant'),
+
+  decideReservation: (id: string, decision: 'ACCEPT' | 'DECLINE' | 'SEAT' | 'COMPLETE' | 'NO_SHOW') =>
+    catalogRequest<{ reservation: { id: string; reference: string; status: string } }>(`/provider/reservations/${id}/decision`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ decision }),
+    }),
 
   acceptOrder: (orderId: string) =>
     catalogRequest<{ order: { id: string; reference: string; status: string } }>(

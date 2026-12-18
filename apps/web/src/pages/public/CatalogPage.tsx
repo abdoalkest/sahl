@@ -89,6 +89,13 @@ export function CatalogPage({service}:{service:ServiceKey}) {
         {item.coordinates&&<a className="service-card__link" href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(item.coordinates[0])}&mlon=${encodeURIComponent(item.coordinates[1])}`} target="_blank" rel="noreferrer">{tx(['اعرض موقع المكان على الخريطة','Open location on the map'])}</a>}
         <p>{item.rating?tx([`${item.rating.average.toFixed(1)} من ٥ · ${item.rating.count} تقييم`,`${item.rating.average.toFixed(1)} out of 5 · ${item.rating.count} ratings`]):tx(['مفيش تقييمات منشورة لسه','No published ratings yet'])}</p>
         {service==='housing'&&<p>{tx(['بيانات التواصل مش عامة. هتظهر للطالب بعد توثيق الموبايل وإرسال طلب على العقار ده.','Contact details are private. A student can see them only after phone verification and sending a request for this property.'])}</p>}
+        {service==='offers'&&item.kind==='FOOD'&&item.extras.bookable===true&&item.extras.restaurantId&&<BookingPanel
+          mode="reserve"
+          targetId={item.id}
+          restaurantId={String(item.extras.restaurantId)}
+          price={null}
+          unit={''}
+        />}
         {(service==='housing'||service==='transport'||item.kind==='FOOD')&&<BookingPanel
           mode={service==='housing'?'housing':service==='transport'?'ride':'order'}
           targetId={item.id}

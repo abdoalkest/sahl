@@ -10,6 +10,7 @@ import {
   BellIcon,
   BookIcon,
   BusIcon,
+  SparkleIcon,
   ChartIcon,
   CheckIcon,
   ClockIcon,
@@ -95,12 +96,14 @@ const PUBLIC_LINKS = [
 
 /** Everything else lives behind one quiet menu, so the bar stays three things wide. */
 const MORE_LINKS = [
+  { to: '/assistant', key: 'nav.assistant' as const, icon: 'sparkle' },
   { to: '/about', key: 'nav.about' as const, icon: 'info' },
   { to: '/faq', key: 'nav.faq' as const, icon: 'help' },
   { to: '/contact', key: 'nav.contact' as const, icon: 'mail' },
 ] as const;
 
 const MENU_ICONS = {
+  sparkle: SparkleIcon,
   home: HomeIcon,
   list: ListIcon,
   tag: TagIcon,

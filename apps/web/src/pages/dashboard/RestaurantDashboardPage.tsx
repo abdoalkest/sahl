@@ -67,6 +67,28 @@ export function RestaurantDashboardPage() {
     }
   }
 
+  async function advance(id: string, status: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED') {
+    setBusy(id);
+    setNotice(null);
+    try {
+      await api.advanceOrder(id, status);
+      const fresh = await api.restaurantDashboard();
+      setState({ status: 'ready', data: fresh });
+      setNotice(status === 'COMPLETED' ? L('الأوردر خلص، والكاش اتسجل مدفوع.', 'Order completed, cash recorded as paid.') : L('اتحرك للخطوة اللي بعدها.', 'Moved to the next step.'));
+    } catch (error) {
+      setNotice(error instanceof ApiRequestError ? error.message : L('مقدرتش أنفذ الطلب', 'That did not go through'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const NEXT_STEP: Record<string, { to: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED'; ar: string; en: string }> = {
+    ACCEPTED: { to: 'PREPARING', ar: 'ابدأ التجهيز', en: 'Start preparing' },
+    PREPARING: { to: 'READY', ar: 'جاهز', en: 'Ready' },
+    READY: { to: 'COMPLETED', ar: 'اتسلّم', en: 'Handed over' },
+    OUT_FOR_DELIVERY: { to: 'COMPLETED', ar: 'اتسلّم', en: 'Delivered' },
+  };
+
   const data = state.data;
   const account = authState.status === 'signedIn' ? authState.me.user : null;
   const name = data?.business.name ?? account?.fullName ?? '';
@@ -210,6 +232,20 @@ export function RestaurantDashboardPage() {
                         <div className="ops__rowend">
                           <b>{formatMoney(order.total, locale)}</b>
                           <span className="ops__pill ops__pill--quiet">{word(ORDER, order.status, locale)}</span>
+                          {(() => {
+                            const step = NEXT_STEP[order.status];
+                            if (!step) return null;
+                            return (
+                              <button
+                                type="button"
+                                className="ops__act"
+                                disabled={busy === order.id}
+                                onClick={() => void advance(order.id, step.to)}
+                              >
+                                {L(step.ar, step.en)}
+                              </button>
+                            );
+                          })()}
                         </div>
                       </article>
                     );

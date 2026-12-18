@@ -402,6 +402,81 @@ const reservationDecision = z.object({
   reason: z.string().trim().max(300).optional(),
 });
 
+const orderStatusInput = z.object({
+  status: z.enum(['PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED']),
+  reason: z.string().trim().max(300).optional(),
+});
+
+/** The kitchen moves an order along its own machine; completing it settles the cash payment. */
+providerDashboardRouter.post(
+  '/orders/:orderId/status',
+  requireAuth,
+  requireRole('RESTAURANT_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = orderStatusInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: req.auth!.userId } });
+    if (!restaurant) throw HttpError.notFound('That account does not exist.');
+    const order = await prisma.order.findFirst({
+      where: { id: String(req.params.orderId), restaurantId: restaurant.id },
+      include: { payments: true },
+    });
+    if (!order) throw HttpError.notFound('That order does not exist.');
+
+    const next = parsed.data.status;
+    const allowed: Record<string, string[]> = {
+      NEW: ['PREPARING', 'CANCELLED'],
+      ACCEPTED: ['PREPARING', 'CANCELLED'],
+      PREPARING: ['READY', 'CANCELLED'],
+      READY: ['OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED'],
+      OUT_FOR_DELIVERY: ['COMPLETED'],
+    };
+    if (!allowed[order.status]?.includes(next)) {
+      throw new HttpError(409, 'CONFLICT', 'That order cannot move there from its current state.', { status: order.status });
+    }
+
+    const now = new Date();
+    const settle = next === 'COMPLETED';
+    await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: next,
+          completedAt: settle ? now : order.completedAt,
+          cancelledAt: next === 'CANCELLED' ? now : order.cancelledAt,
+          rejectionReason: next === 'CANCELLED' ? parsed.data.reason ?? null : order.rejectionReason,
+        },
+      });
+      await tx.orderStatusEvent.create({
+        data: { orderId: order.id, fromStatus: order.status, toStatus: next, actorId: req.auth!.userId, reason: parsed.data.reason ?? null },
+      });
+      if (settle) {
+        for (const payment of order.payments) {
+          if (payment.status === 'PENDING') {
+            await tx.payment.update({ where: { id: payment.id }, data: { status: 'PAID', paidAt: now } });
+            await tx.paymentStatusEvent.create({
+              data: { paymentId: payment.id, fromStatus: 'PENDING', toStatus: 'PAID', actorId: req.auth!.userId, reason: 'Cash handed over' },
+            });
+          }
+        }
+      }
+      if (next === 'CANCELLED') {
+        for (const payment of order.payments) {
+          if (payment.status === 'PENDING') {
+            await tx.payment.update({ where: { id: payment.id }, data: { status: 'CANCELLED' } });
+            await tx.paymentStatusEvent.create({
+              data: { paymentId: payment.id, fromStatus: 'PENDING', toStatus: 'CANCELLED', actorId: req.auth!.userId, reason: parsed.data.reason ?? null },
+            });
+          }
+        }
+      }
+    });
+    sendData(res, { order: { id: order.id, reference: order.reference, status: next } });
+  }),
+);
+
 providerDashboardRouter.post(
   '/reservations/:reservationId/decision',
   requireAuth,

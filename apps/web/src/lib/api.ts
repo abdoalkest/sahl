@@ -342,6 +342,13 @@ export const api = {
       body: JSON.stringify({ decision }),
     }),
 
+  advanceOrder: (orderId: string, status: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED' | 'CANCELLED') =>
+    catalogRequest<{ order: { id: string; reference: string; status: string } }>(`/provider/orders/${orderId}/status`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status }),
+    }),
+
   acceptOrder: (orderId: string) =>
     catalogRequest<{ order: { id: string; reference: string; status: string } }>(
       `/provider/orders/${orderId}/accept`,

@@ -92,6 +92,18 @@ bookingRouter.post(
       await tx.rideBookingStatusEvent.create({
         data: { bookingId: created.id, toStatus: 'REQUESTED', actorId: studentId },
       });
+      await tx.payment.create({
+        data: {
+          reference: reference('P'),
+          purpose: 'RIDE_BOOKING',
+          amount: total,
+          method: 'CASH_ON_PICKUP',
+          status: 'PENDING',
+          rideBookingId: created.id,
+          payerId: studentId,
+          note: 'Cash to the driver',
+        },
+      });
       await notify(
         prisma,
         trip.driverProfile.userId,
@@ -297,6 +309,18 @@ bookingRouter.post(
       await tx.orderStatusEvent.create({
         data: { orderId: created.id, toStatus: 'NEW', actorId: studentId },
       });
+      await tx.payment.create({
+        data: {
+          reference: reference('P'),
+          purpose: 'RESTAURANT',
+          amount: money(total),
+          method: input.fulfillmentType === 'DELIVERY' ? 'CASH_ON_DELIVERY' : 'CASH_ON_PICKUP',
+          status: 'PENDING',
+          orderId: created.id,
+          payerId: studentId,
+          note: 'Cash on handover',
+        },
+      });
       if (offer.quantityAvailable !== null) {
         await tx.offer.update({
           where: { id: offer.id },
@@ -359,7 +383,7 @@ bookingRouter.get(
         where: { studentId },
         orderBy: { createdAt: 'desc' },
         take: 20,
-        include: { restaurant: true, items: true },
+        include: { restaurant: true, items: true, payments: { select: { status: true, method: true } } },
       }),
     ]);
 
@@ -398,6 +422,7 @@ bookingRouter.get(
         total: money(cents(o.total)),
         createdAt: o.createdAt,
         restaurant: o.restaurant.name,
+        payment: o.payments[0] ? { status: o.payments[0].status, method: o.payments[0].method } : null,
         items: o.items.map((i) => ({ title: i.titleSnapshot, quantity: i.quantity, lineTotal: money(cents(i.lineTotal)) })),
       })),
     });

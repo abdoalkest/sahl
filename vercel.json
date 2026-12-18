@@ -3,7 +3,9 @@
   "services": {
     "api": {
       "root": "apps/api",
-      "framework": "express"
+      "framework": "express",
+      "buildCommand": "npm run build:cjs",
+      "entrypoint": "dist/index.js"
     },
     "web": {
       "root": "apps/web",

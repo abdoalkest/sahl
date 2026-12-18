@@ -1606,9 +1606,12 @@ textarea.sahl-input,
   color: var(--a-green);
 }
 
-@media (min-width: 1080px) {
+/* from tablet up the field itself fills the middle of the bar, so no width is left empty */
+@media (min-width: 700px) {
   .sahl-search {
     display: flex;
+    flex: 1 1 auto;
+    max-inline-size: 420px;
   }
 
   .sahl-searchtoggle {
@@ -1861,7 +1864,10 @@ textarea:focus-visible {
 /* one weight, one size, one baseline for every header control */
 .sahl-header__actions { display: flex; align-items: center; gap: 10px; }
 .sahl-header__nav { display: flex; align-items: center; gap: clamp(14px, 1.6vw, 26px); }
-.sahl-searchtoggle, .sahl-header__burger { inline-size: 40px; block-size: 40px; display: grid; place-items: center; }
+.sahl-searchtoggle, .sahl-header__burger { inline-size: 40px; block-size: 40px; }
+.sahl-searchtoggle { display: grid; place-items: center; }
+.sahl-header__burger { display: grid; place-items: center; }
+@media (min-width: 700px) { .sahl-header .sahl-searchtoggle { display: none; } }
 
 /* the bar keeps three things and a menu: below the desktop rail the links fold into the burger */
 @media (max-width: 1023px) {
@@ -1886,4 +1892,19 @@ textarea:focus-visible {
 @media (min-width: 1080px) {
   .sahl-header .sahl-searchtoggle { display: none !important; }
   .sahl-header .sahl-header__burger { display: none !important; }
+}
+
+@media (min-width: 700px) {
+  .sahl-header__inner { gap: clamp(12px, 2vw, 28px); }
+  .sahl-search { margin-inline: auto; }
+}
+
+/* tablet: the field takes the space between the mark and the actions, so no void in the middle */
+@media (min-width: 700px) {
+  .sahl-header__actions { flex: 1 1 auto; }
+  .sahl-header .sahl-search {
+    flex: 1 1 auto;
+    max-inline-size: 520px;
+    margin-inline: 0 auto;
+  }
 }

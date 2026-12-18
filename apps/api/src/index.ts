@@ -4,6 +4,9 @@ import { disconnectPrisma } from './db/prisma.js';
 import { logger } from './lib/logger.js';
 
 const app = createApp();
+
+/** The host imports this default when it runs the app as a service. */
+export default app;
 const server = app.listen(env.port, () => {
   logger.info('api_listening', {
     port: env.port,

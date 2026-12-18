@@ -1,0 +1,389 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { getPrisma } from '../../db/prisma.js';
+import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
+import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { currentRequest } from '../verification/verification.service.js';
+
+/**
+ * The driver's own page: the requests waiting on them, the rides they are
+ * running, and the one action that moves a request on. The decision is made
+ * here, in the API, and it leaves a status event behind every time.
+ */
+export const providerDashboardRouter = Router();
+
+function money(value: { toString(): string } | null): string | null {
+  return value === null ? null : value.toString();
+}
+
+providerDashboardRouter.get(
+  '/dashboard',
+  requireAuth,
+  requireRole('DRIVER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+
+    const profile = await prisma.driverProfile.findUnique({
+      where: { userId },
+      include: { vehicles: { orderBy: { createdAt: 'desc' }, take: 1 } },
+    });
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw HttpError.notFound('That account does not exist.');
+
+    const verification = await currentRequest(userId, 'DRIVER');
+    const tripWhere = profile ? { driverProfileId: profile.id } : { driverProfileId: '__none__' };
+
+    const [requests, rides, waiting, upcoming, acceptedSeats, earnings] = await Promise.all([
+      prisma.rideBooking.findMany({
+        where: { status: 'REQUESTED', trip: tripWhere },
+        orderBy: { createdAt: 'asc' },
+        take: 4,
+        include: { trip: true, student: true },
+      }),
+      prisma.rideTrip.findMany({
+        where: { ...tripWhere, status: { in: ['PUBLISHED', 'FULL'] } },
+        orderBy: { departAt: 'asc' },
+        take: 4,
+      }),
+      prisma.rideBooking.count({ where: { status: 'REQUESTED', trip: tripWhere } }),
+      prisma.rideTrip.count({ where: { ...tripWhere, status: { in: ['PUBLISHED', 'FULL'] } } }),
+      prisma.rideBooking.aggregate({
+        where: { status: { in: ['ACCEPTED', 'COMPLETED'] }, trip: tripWhere },
+        _sum: { seats: true },
+      }),
+      prisma.rideBooking.aggregate({
+        where: { status: { in: ['ACCEPTED', 'COMPLETED'] }, trip: tripWhere },
+        _sum: { totalAmount: true },
+      }),
+    ]);
+
+    sendData(res, {
+      driver: {
+        fullName: user.fullName,
+        phone: user.phone,
+        verificationStatus: verification?.status ?? 'NOT_SUBMITTED',
+        vehicle: profile?.vehicles[0]
+          ? {
+              make: profile.vehicles[0].make,
+              model: profile.vehicles[0].model,
+              plateNumber: profile.vehicles[0].plateNumber,
+              seats: profile.vehicles[0].seats,
+              status: profile.vehicles[0].status,
+            }
+          : null,
+      },
+      counts: {
+        waiting,
+        upcoming,
+        seats: acceptedSeats._sum.seats ?? 0,
+        earnings: money(earnings._sum.totalAmount),
+      },
+      requests: requests.map((booking) => ({
+        id: booking.id,
+        reference: booking.reference,
+        student: booking.student.fullName,
+        origin: booking.trip.originLabel,
+        destination: booking.trip.destinationLabel,
+        departAt: booking.trip.departAt.toISOString(),
+        seats: booking.seats,
+        totalAmount: money(booking.totalAmount),
+        note: booking.note,
+        createdAt: booking.createdAt.toISOString(),
+      })),
+      rides: rides.map((trip) => ({
+        id: trip.id,
+        origin: trip.originLabel,
+        destination: trip.destinationLabel,
+        departAt: trip.departAt.toISOString(),
+        seatsBooked: trip.seatsBooked,
+        seatsTotal: trip.seatsTotal,
+        seatPrice: money(trip.seatPrice),
+        status: trip.status,
+      })),
+    });
+  }),
+);
+
+const decisionInput = z.object({
+  decision: z.enum(['ACCEPT', 'REJECT']),
+  reason: z.string().trim().max(400).optional(),
+});
+
+providerDashboardRouter.post(
+  '/bookings/:bookingId/decision',
+  requireAuth,
+  requireRole('DRIVER'),
+  asyncHandler(async (req, res) => {
+    const parsed = decisionInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+
+    const profile = await prisma.driverProfile.findUnique({ where: { userId } });
+    if (!profile) throw HttpError.notFound('That account does not exist.');
+    const booking = await prisma.rideBooking.findFirst({
+      where: { id: String(req.params.bookingId), trip: { driverProfileId: profile.id } },
+      include: { trip: true },
+    });
+    if (!booking) throw HttpError.notFound('That request does not exist.');
+    if (booking.status !== 'REQUESTED') {
+      throw new HttpError(409, 'CONFLICT', 'This request has already been answered.', {
+        status: booking.status,
+      });
+    }
+    if (parsed.data.decision === 'ACCEPT' && booking.trip.seatsBooked + booking.seats > booking.trip.seatsTotal) {
+      throw new HttpError(409, 'CONFLICT', 'There are no seats left on that ride.');
+    }
+
+    const toStatus = parsed.data.decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED';
+    const [updated] = await prisma.$transaction([
+      prisma.rideBooking.update({
+        where: { id: booking.id },
+        data: {
+          status: toStatus,
+          decidedAt: new Date(),
+          cancelReason: parsed.data.decision === 'REJECT' ? parsed.data.reason ?? null : null,
+        },
+      }),
+      prisma.rideBookingStatusEvent.create({
+        data: {
+          bookingId: booking.id,
+          fromStatus: booking.status,
+          toStatus,
+          actorId: userId,
+          reason: parsed.data.reason ?? null,
+        },
+      }),
+      ...(parsed.data.decision === 'ACCEPT'
+        ? [
+            prisma.rideTrip.update({
+              where: { id: booking.tripId },
+              data: { seatsBooked: { increment: booking.seats } },
+            }),
+          ]
+        : []),
+    ]);
+
+    sendData(res, { booking: { id: updated.id, reference: updated.reference, status: updated.status } });
+  }),
+);
+
+/* ------------------------------------------------------------ property owner */
+
+providerDashboardRouter.get(
+  '/dashboard/property',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw HttpError.notFound('That account does not exist.');
+    const profile = await prisma.propertyOwnerProfile.findUnique({ where: { userId } });
+    const verification = await currentRequest(userId, 'PROPERTY_OWNER');
+    const where = { ownerProfileId: profile?.id ?? '__none__' };
+
+    const [properties, requests, waiting, published, inReview, openValue] = await Promise.all([
+      prisma.property.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 4,
+        include: { _count: { select: { requests: true } } },
+      }),
+      prisma.housingRequest.findMany({
+        where: { status: { in: ['SUBMITTED', 'VIEWED'] }, property: where },
+        orderBy: { createdAt: 'asc' },
+        take: 4,
+        include: { property: true, student: true },
+      }),
+      prisma.housingRequest.count({ where: { status: { in: ['SUBMITTED', 'VIEWED'] }, property: where } }),
+      prisma.property.count({ where: { ...where, status: 'AVAILABLE' } }),
+      prisma.property.count({ where: { ...where, status: { in: ['PENDING_REVIEW', 'DRAFT'] } } }),
+      prisma.property.aggregate({ where: { ...where, status: 'AVAILABLE' }, _sum: { monthlyRent: true } }),
+    ]);
+
+    sendData(res, {
+      owner: {
+        fullName: user.fullName,
+        verificationStatus: verification?.status ?? 'NOT_SUBMITTED',
+      },
+      counts: {
+        waiting,
+        published,
+        inReview,
+        monthlyValue: money(openValue._sum.monthlyRent),
+      },
+      requests: requests.map((request) => ({
+        id: request.id,
+        reference: request.reference,
+        student: request.student.fullName,
+        property: request.property.title,
+        area: request.property.area,
+        city: request.property.city,
+        monthlyRent: money(request.property.monthlyRent),
+        message: request.message,
+        moveIn: request.preferredMoveIn ? request.preferredMoveIn.toISOString() : null,
+        createdAt: request.createdAt.toISOString(),
+        status: request.status,
+      })),
+      properties: properties.map((property) => ({
+        id: property.id,
+        title: property.title,
+        area: property.area,
+        city: property.city,
+        monthlyRent: money(property.monthlyRent),
+        status: property.status,
+        requests: property._count.requests,
+        createdAt: property.createdAt.toISOString(),
+      })),
+    });
+  }),
+);
+
+const housingDecision = z.object({
+  decision: z.enum(['ACCEPT', 'DECLINE']),
+  reason: z.string().trim().max(400).optional(),
+});
+
+providerDashboardRouter.post(
+  '/housing-requests/:requestId/decision',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = housingDecision.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+
+    const profile = await prisma.propertyOwnerProfile.findUnique({ where: { userId } });
+    if (!profile) throw HttpError.notFound('That account does not exist.');
+    const request = await prisma.housingRequest.findFirst({
+      where: { id: String(req.params.requestId), property: { ownerProfileId: profile.id } },
+    });
+    if (!request) throw HttpError.notFound('That request does not exist.');
+    if (!['SUBMITTED', 'VIEWED'].includes(request.status)) {
+      throw new HttpError(409, 'CONFLICT', 'This request has already been answered.', { status: request.status });
+    }
+
+    const toStatus = parsed.data.decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
+    const [updated] = await prisma.$transaction([
+      prisma.housingRequest.update({
+        where: { id: request.id },
+        data: { status: toStatus, decidedAt: new Date() },
+      }),
+      prisma.housingRequestStatusEvent.create({
+        data: {
+          requestId: request.id,
+          fromStatus: request.status,
+          toStatus,
+          actorId: userId,
+          reason: parsed.data.reason ?? null,
+        },
+      }),
+    ]);
+
+    sendData(res, { request: { id: updated.id, reference: updated.reference, status: updated.status } });
+  }),
+);
+
+/* ---------------------------------------------------------- restaurant owner */
+
+providerDashboardRouter.get(
+  '/dashboard/restaurant',
+  requireAuth,
+  requireRole('RESTAURANT_OWNER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw HttpError.notFound('That account does not exist.');
+    const verification = await currentRequest(userId, 'RESTAURANT_OWNER');
+    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'desc' } });
+    const where = { restaurantId: restaurant?.id ?? '__none__' };
+
+    const [orders, offers, waiting, inProgress, approvedOffers, sales] = await Promise.all([
+      prisma.order.findMany({
+        where: { restaurantId: where.restaurantId },
+        orderBy: { createdAt: 'asc' },
+        take: 5,
+        include: { items: true, student: true },
+      }),
+      prisma.offer.findMany({ where, orderBy: { createdAt: 'desc' }, take: 4 }),
+      prisma.order.count({ where: { ...where, status: 'NEW' } }),
+      prisma.order.count({ where: { ...where, status: { in: ['ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY'] } } }),
+      prisma.offer.count({ where: { ...where, status: 'APPROVED' } }),
+      prisma.order.aggregate({ where: { ...where, status: 'COMPLETED' }, _sum: { total: true } }),
+    ]);
+
+    sendData(res, {
+      business: {
+        name: restaurant?.name ?? null,
+        area: restaurant?.area ?? null,
+        verificationStatus: verification?.status ?? 'NOT_SUBMITTED',
+        active: restaurant?.isActive ?? false,
+      },
+      counts: {
+        waiting,
+        inProgress,
+        approvedOffers,
+        sales: money(sales._sum.total),
+      },
+      orders: orders.map((order) => ({
+        id: order.id,
+        reference: order.reference,
+        student: order.student.fullName,
+        itemCount: order.items.length,
+        total: money(order.total),
+        status: order.status,
+        fulfillmentType: order.fulfillmentType,
+        createdAt: order.createdAt.toISOString(),
+        firstItem: order.items[0]?.titleSnapshot ?? null,
+      })),
+      offers: offers.map((offer) => ({
+        id: offer.id,
+        title: offer.title,
+        price: money(offer.price),
+        status: offer.status,
+        quantityAvailable: offer.quantityAvailable,
+      })),
+    });
+  }),
+);
+
+providerDashboardRouter.post(
+  '/orders/:orderId/accept',
+  requireAuth,
+  requireRole('RESTAURANT_OWNER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+
+    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId } });
+    if (!restaurant) throw HttpError.notFound('That account does not exist.');
+    const order = await prisma.order.findFirst({
+      where: { id: String(req.params.orderId), restaurantId: restaurant.id },
+    });
+    if (!order) throw HttpError.notFound('That order does not exist.');
+    if (order.status !== 'NEW') {
+      throw new HttpError(409, 'CONFLICT', 'This order has already been answered.', { status: order.status });
+    }
+
+    const [updated] = await prisma.$transaction([
+      prisma.order.update({ where: { id: order.id }, data: { status: 'ACCEPTED' } }),
+      prisma.orderStatusEvent.create({
+        data: { orderId: order.id, fromStatus: order.status, toStatus: 'ACCEPTED', actorId: userId },
+      }),
+    ]);
+
+    sendData(res, { order: { id: updated.id, reference: updated.reference, status: updated.status } });
+  }),
+);

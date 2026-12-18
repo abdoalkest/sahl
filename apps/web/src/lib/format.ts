@@ -1,0 +1,46 @@
+/**
+ * One place for numbers, money and dates, so the same value reads the same way
+ * on every screen. Western digits throughout, and money is always wrapped in an
+ * isolate so the amount and the currency can never be reordered by the bidi
+ * algorithm, whatever sits around them.
+ */
+const LOCALE = { ar: 'ar-EG-u-nu-latn', en: 'en-GB' } as const;
+
+/** U+2068 FIRST STRONG ISOLATE … U+2069 POP DIRECTIONAL ISOLATE. */
+export function isolate(text: string): string {
+  return `\u2068${text}\u2069`;
+}
+
+export function formatNumber(value: number, locale: 'ar' | 'en'): string {
+  return new Intl.NumberFormat(LOCALE[locale], { maximumFractionDigits: 2 }).format(value);
+}
+
+/** Money in the currency the product quotes: EGP, written once, never abbreviated. */
+export function formatMoney(value: string | number | null, locale: 'ar' | 'en'): string {
+  if (value === null) return '—';
+  const amount = typeof value === 'string' ? Number(value) : value;
+  if (!Number.isFinite(amount)) return '—';
+  const formatted = new Intl.NumberFormat(LOCALE[locale], {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amount);
+  return isolate(locale === 'ar' ? `${formatted} جنيه` : `EGP ${formatted}`);
+}
+
+export function formatDateTime(iso: string, locale: 'ar' | 'en'): string {
+  return isolate(
+    new Intl.DateTimeFormat(LOCALE[locale], {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(iso)),
+  );
+}
+
+export function formatDay(iso: string, locale: 'ar' | 'en'): string {
+  return isolate(
+    new Intl.DateTimeFormat(LOCALE[locale], { day: 'numeric', month: 'short' }).format(new Date(iso)),
+  );
+}

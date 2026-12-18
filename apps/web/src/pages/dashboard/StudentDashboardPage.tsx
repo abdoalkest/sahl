@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, type StudentDashboard } from '../../lib/api';
+import { formatDay as day, formatDateTime as when, formatMoney as egp, formatNumber } from '../../lib/format';
 import { DashboardShell } from '../../components/layout/Shell';
 import { ArrowForwardIcon } from '../../components/icons';
 
@@ -21,34 +22,6 @@ const ORDER_STATUS: Record<string, [string, string]> = {
   READY: ['جاهز', 'Ready'],
   OUT_FOR_DELIVERY: ['في الطريق', 'On the way'],
 };
-
-function when(iso: string, locale: 'ar' | 'en'): string {
-  const date = new Date(iso);
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date);
-}
-
-function day(iso: string, locale: 'ar' | 'en'): string {
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-    day: 'numeric',
-    month: 'short',
-  }).format(new Date(iso));
-}
-
-function egp(value: string | null, locale: 'ar' | 'en'): string {
-  if (value === null) return '—';
-  const amount = Number(value);
-  const formatted = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount);
-  return locale === 'ar' ? `${formatted} ج.م` : `EGP ${formatted}`;
-}
 
 type Lead = { kicker: string; headline: string; line: string; reference?: string; to?: string; action?: string };
 
@@ -135,6 +108,14 @@ export function StudentDashboardPage() {
     };
   }, []);
 
+  // An Arabic-Indic zero is a dot at display size, so a zero is written as a word.
+  const figure = (value: number) =>
+    value === 0 ? (
+      <span className="dsh__fig dsh__fig--none">{L('مفيش', 'None')}</span>
+    ) : (
+      <span className="dsh__fig">{formatNumber(value, locale)}</span>
+    );
+
   const data = state.data;
   const lead = data ? leadFor(data, locale) : null;
 
@@ -173,19 +154,19 @@ export function StudentDashboardPage() {
 
             <section className="dsh__figures" aria-label={L('أرقام حسابك', 'Your numbers')}>
               <div className="dsh__figure">
-                <span className="dsh__fig">{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-GB').format(data.counts.bookings)}</span>
+                {figure(data.counts.bookings)}
                 <span className="dsh__figlabel">{L('حجوزات نشطة', 'Active bookings')}</span>
               </div>
               <div className="dsh__figure">
-                <span className="dsh__fig">{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-GB').format(data.counts.housing)}</span>
+                {figure(data.counts.housing)}
                 <span className="dsh__figlabel">{L('طلبات سكن مفتوحة', 'Open housing requests')}</span>
               </div>
               <div className="dsh__figure">
-                <span className="dsh__fig">{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-GB').format(data.counts.orders)}</span>
+                {figure(data.counts.orders)}
                 <span className="dsh__figlabel">{L('طلبات عروض شغالة', 'Offer orders in progress')}</span>
               </div>
               <div className="dsh__figure">
-                <span className="dsh__fig">{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-GB').format(data.counts.unread)}</span>
+                {figure(data.counts.unread)}
                 <span className="dsh__figlabel">{L('إشعارات ما اتقريتش', 'Unread notifications')}</span>
               </div>
             </section>

@@ -19,6 +19,7 @@ import { VerificationPage } from '../pages/dashboard/VerificationPage';
 import { AdminQueuePage } from '../pages/admin/AdminQueuePage';
 import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { StudentDashboardPage } from '../pages/dashboard/StudentDashboardPage';
+import { DriverDashboardPage } from '../pages/dashboard/DriverDashboardPage';
 
 type Localized = readonly [string, string];
 
@@ -54,7 +55,7 @@ export function App() {
           />
           </>)}
           <Route path="/dashboard/student" element={<RequireRole role="STUDENT"><StudentDashboardPage /></RequireRole>} />
-          <Route path="/dashboard/driver" element={<RequireRole role="DRIVER"><DashboardPage role="DRIVER" /></RequireRole>} />
+          <Route path="/dashboard/driver" element={<RequireRole role="DRIVER"><DriverDashboardPage /></RequireRole>} />
           <Route path="/dashboard/property" element={<RequireRole role="PROPERTY_OWNER"><DashboardPage role="PROPERTY_OWNER" /></RequireRole>} />
           <Route path="/dashboard/restaurant" element={<RequireRole role="RESTAURANT_OWNER"><DashboardPage role="RESTAURANT_OWNER" /></RequireRole>} />
           <Route path="/dashboard/admin" element={<RequireRole role="ADMIN"><DashboardPage role="ADMIN" /></RequireRole>} />

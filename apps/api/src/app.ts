@@ -11,6 +11,7 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { adminVerificationRouter, verificationRouter } from './modules/verification/verification.routes.js';
 import { providerRouter } from './modules/provider/provider.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
+import { providerDashboardRouter } from './modules/dashboard/provider.dashboard.routes.js';
 import { attachAuth } from './middleware/auth.js';
 import { sameOriginOnly } from './middleware/same-origin.js';
 
@@ -50,6 +51,7 @@ export function createApp(): Express {
   app.use('/api/v1/verification', verificationRouter);
   app.use('/api/v1/admin', adminVerificationRouter);
   app.use('/api/v1/provider', providerRouter);
+  app.use('/api/v1/provider', providerDashboardRouter);
   app.use('/api/v1/me', dashboardRouter);
 
   app.use(notFoundHandler);

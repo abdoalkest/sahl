@@ -148,6 +148,60 @@ async function main() {
     trips.push({ trip, spec });
   }
 
+  // A second student, so the driver always has a request waiting to answer.
+  const second = await ensureUser({
+    role: 'STUDENT',
+    fullName: 'منة الله رمضان',
+    email: `student2.${STAMP}@example.test`,
+    phone: '01555050089',
+    password: PASSWORD,
+    locale: 'AR',
+    university: 'جامعة طنطا',
+    faculty: 'كلية الصيدلة',
+    academicYear: 'السنة الثانية',
+    studentNumber: '20263310',
+    city: 'Tanta',
+  });
+  await prisma.user.update({
+    where: { id: second.id },
+    data: { emailVerifiedAt: second.emailVerifiedAt ?? new Date(), phoneVerifiedAt: second.phoneVerifiedAt ?? new Date() },
+  });
+  const waitingForDriver = await prisma.rideBooking.count({
+    where: { status: 'REQUESTED', trip: { driverProfileId: driverProfile.id } },
+  });
+  if (waitingForDriver === 0) {
+    // A third ride, so a fresh request never collides with an answered one.
+    let third = await prisma.rideTrip.findFirst({
+      where: { driverProfileId: driverProfile.id, originLabel: 'طنطا', destinationLabel: 'كفر الزيات' },
+    });
+    if (!third) {
+      third = await prisma.rideTrip.create({
+        data: {
+          driverProfileId: driverProfile.id,
+          vehicleId: vehicle.id,
+          originLabel: 'طنطا',
+          destinationLabel: 'كفر الزيات',
+          departAt: daysFromNow(2, 9, 15),
+          seatsTotal: 14,
+          seatPrice: '20.00',
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+        },
+      });
+    }
+    await prisma.rideBooking.create({
+      data: {
+        reference: `RB-DASH-${String(Date.now()).slice(-4)}`,
+        tripId: third.id,
+        studentId: second.id,
+        seats: 1,
+        totalAmount: '20.00',
+        status: 'REQUESTED',
+        note: 'محتاج أرجع بدري، لو ينفع.',
+      },
+    });
+  }
+
   const existingBookings = await prisma.rideBooking.count({ where: { studentId: student.id } });
   if (existingBookings === 0) {
     await prisma.rideBooking.create({

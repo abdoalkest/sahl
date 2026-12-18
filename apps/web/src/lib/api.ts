@@ -138,7 +138,51 @@ export type StudentDashboard = {
   }>;
 };
 
+export type DriverDashboard = {
+  driver: {
+    fullName: string;
+    phone: string;
+    verificationStatus: string;
+    vehicle: { make: string; model: string; plateNumber: string; seats: number; status: string } | null;
+  };
+  counts: { waiting: number; upcoming: number; seats: number; earnings: string | null };
+  requests: Array<{
+    id: string;
+    reference: string;
+    student: string;
+    origin: string;
+    destination: string;
+    departAt: string;
+    seats: number;
+    totalAmount: string | null;
+    note: string | null;
+    createdAt: string;
+  }>;
+  rides: Array<{
+    id: string;
+    origin: string;
+    destination: string;
+    departAt: string;
+    seatsBooked: number;
+    seatsTotal: number;
+    seatPrice: string | null;
+    status: string;
+  }>;
+};
+
 export const api = {
+  driverDashboard: () => catalogRequest<DriverDashboard>('/provider/dashboard'),
+
+  decideBooking: (bookingId: string, decision: 'ACCEPT' | 'REJECT') =>
+    catalogRequest<{ booking: { id: string; reference: string; status: string } }>(
+      `/provider/bookings/${bookingId}/decision`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decision }),
+      },
+    ),
+
   studentDashboard: () => catalogRequest<StudentDashboard>('/me/dashboard'),
 
   publicHome: () => catalogRequest<PublicHome>('/public/home'),

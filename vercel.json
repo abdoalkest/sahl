@@ -1,16 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build:cjs --workspace @sahl/api && npm run build --workspace @sahl/shared && npm run build --workspace @sahl/web",
-  "outputDirectory": "apps/web/dist",
-  "functions": {
-    "api/index.js": {
-      "memory": 1024,
-      "maxDuration": 30,
-      "includeFiles": "apps/api/prisma/**"
-    }
-  },
-  "rewrites": [
-    { "source": "/api/v1/(.*)", "destination": "/api/index" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
-  ]
+  "github": { "silent": true }
 }

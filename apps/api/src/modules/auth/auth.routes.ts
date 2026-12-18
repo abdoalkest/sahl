@@ -32,7 +32,9 @@ function clientMeta(req: { ip?: string; get(name: string): string | undefined })
 function setSessionCookie(res: Response, token: string, expiresAt: Date): void {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
-    sameSite: 'lax',
+    // In production the web app and the API can sit on different hosts, so the
+    // session cookie has to travel cross-site and only over HTTPS.
+    sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
     secure: env.nodeEnv === 'production',
     path: '/',
     expires: expiresAt,

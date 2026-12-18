@@ -1,0 +1,234 @@
+/* ==========================================================================
+   SAHL design tokens
+   --------------------------------------------------------------------------
+   The single source of colour, type, space, radius, elevation and motion.
+   Components read tokens only; no component hard-codes a hex value.
+   Everything is direction-neutral: spacing uses logical properties so the same
+   token produces the same layout in Arabic RTL and English LTR.
+   ========================================================================== */
+
+:root {
+  /* ---------- Colour primitives ---------- */
+  /* Green: the SAHL primary. Deep enough for white text at 4.5:1 and above. */
+  --green-950: #032019;
+  --green-900: #06372a;
+  --green-800: #084a38;
+  --green-700: #0b5d46;
+  --green-600: #0e7357;
+  --green-500: #16916e;
+  --green-400: #3fae8c;
+  --green-300: #7cc9b1;
+  --green-200: #b6e2d3;
+  --green-100: #dcefe6;
+  --green-50: #eff7f3;
+
+  /* Orange: the accent. Used for attention, never for primary actions. */
+  --orange-900: #7a3305;
+  --orange-800: #a1450a;
+  --orange-700: #c45510;
+  --orange-600: #e0691a;
+  --orange-500: #f07a26;
+  --orange-400: #f79855;
+  --orange-300: #fbbd8e;
+  --orange-200: #fdd9bd;
+  --orange-100: #fde7d6;
+  --orange-50: #fef4ec;
+
+  /* Neutrals: a green-leaning grey so the white ground stays warm, not cold. */
+  --ink-950: #07110d;
+  --ink-900: #0b1512;
+  --ink-800: #16241f;
+  --ink-700: #2b3a34;
+  --ink-600: #3d4a45;
+  --ink-500: #55635d;
+  --ink-400: #6b7a74;
+  --ink-300: #93a09a;
+  --ink-200: #c3cdc8;
+  --ink-150: #d6ded9;
+  --ink-100: #e2e8e4;
+  --ink-75: #edf1ee;
+  --ink-50: #f6f8f6;
+  --white: #ffffff;
+
+  /* Status hues, kept apart from brand colour so a warning never looks like a CTA. */
+  --danger-700: #911b14;
+  --danger-600: #b42318;
+  --danger-100: #fde4e1;
+  --danger-50: #fef3f2;
+  --warning-700: #8a5a09;
+  --warning-600: #b7791f;
+  --warning-100: #fdf0d5;
+  --warning-50: #fffbf0;
+  --info-700: #14479f;
+  --info-600: #1d5bd8;
+  --info-100: #dde8fd;
+  --info-50: #eff4fe;
+
+  /* ---------- Semantic colour ---------- */
+  --color-bg: var(--white);
+  --color-bg-subtle: var(--ink-50);
+  --color-bg-muted: var(--ink-75);
+  --color-bg-inverse: var(--green-950);
+  --color-surface: var(--white);
+  --color-surface-raised: var(--white);
+  --color-surface-sunken: var(--ink-50);
+
+  --color-text: var(--ink-900);
+  --color-text-secondary: var(--ink-600);
+  --color-text-muted: var(--ink-400);
+  --color-text-inverse: var(--white);
+  --color-text-on-primary: var(--white);
+
+  --color-border: var(--ink-100);
+  --color-border-strong: var(--ink-150);
+  --color-border-subtle: var(--ink-75);
+
+  --color-primary: var(--green-600);
+  --color-primary-hover: var(--green-700);
+  --color-primary-active: var(--green-800);
+  --color-primary-soft: var(--green-50);
+  --color-primary-soft-border: var(--green-200);
+  --color-primary-text: var(--green-700);
+
+  --color-accent: var(--orange-500);
+  --color-accent-hover: var(--orange-600);
+  --color-accent-soft: var(--orange-50);
+  --color-accent-soft-border: var(--orange-200);
+  --color-accent-text: var(--orange-700);
+
+  --color-danger: var(--danger-600);
+  --color-danger-soft: var(--danger-50);
+  --color-danger-border: var(--danger-100);
+  --color-warning: var(--warning-600);
+  --color-warning-soft: var(--warning-50);
+  --color-warning-border: var(--warning-100);
+  --color-info: var(--info-600);
+  --color-info-soft: var(--info-50);
+  --color-info-border: var(--info-100);
+  --color-success: var(--green-600);
+  --color-success-soft: var(--green-50);
+  --color-success-border: var(--green-200);
+
+  --color-focus-ring: var(--green-500);
+  --color-overlay: rgb(7 17 13 / 0.48);
+
+  /* ---------- Typography ---------- */
+  /* Arabic leads in Arabic; Latin leads in English. Both fonts ship with the app. */
+  --font-arabic: 'IBM Plex Sans Arabic', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-latin: 'Inter', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+
+  --font-body: var(--font-arabic);
+
+  /* Fluid scale: every step is legible at 390px and generous at 1440px. */
+  --text-display: clamp(2.5rem, 1.55rem + 3.4vw, 4.25rem); /* 40 -> 68 */
+  --text-h1: clamp(2rem, 1.4rem + 2.1vw, 3rem); /* 32 -> 48 */
+  --text-h2: clamp(1.625rem, 1.3rem + 1.1vw, 2.25rem); /* 26 -> 36 */
+  --text-h3: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem); /* 20 -> 24 */
+  --text-h4: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem); /* 17 -> 19 */
+  --text-body-lg: 1.0625rem; /* 17 */
+  --text-body: 1rem; /* 16 */
+  --text-sm: 0.9375rem; /* 15 */
+  --text-xs: 0.8125rem; /* 13 */
+  --text-2xs: 0.75rem; /* 12 */
+
+  --leading-tight: 1.25;
+  --leading-snug: 1.4;
+  --leading-normal: 1.6;
+  --leading-relaxed: 1.85; /* Arabic body copy needs the extra air */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.08em;
+
+  /* ---------- Spacing (4px base) ---------- */
+  --space-0: 0;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-7: 1.75rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-14: 3.5rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --space-32: 8rem;
+
+  /* ---------- Radius ---------- */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-2xl: 36px;
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+
+  /* ---------- Elevation ---------- */
+  --shadow-xs: 0 1px 2px rgb(7 17 13 / 0.05);
+  --shadow-sm: 0 1px 3px rgb(7 17 13 / 0.06), 0 1px 2px rgb(7 17 13 / 0.04);
+  --shadow-md: 0 6px 16px -6px rgb(7 17 13 / 0.12), 0 2px 6px -2px rgb(7 17 13 / 0.06);
+  --shadow-lg: 0 18px 40px -18px rgb(7 17 13 / 0.22), 0 6px 14px -8px rgb(7 17 13 / 0.08);
+  --shadow-xl: 0 32px 64px -28px rgb(7 17 13 / 0.28), 0 10px 24px -16px rgb(7 17 13 / 0.1);
+  --shadow-primary: 0 10px 24px -12px rgb(14 115 87 / 0.55);
+  --shadow-focus: 0 0 0 3px rgb(22 145 110 / 0.28);
+
+  /* ---------- Motion ---------- */
+  --duration-instant: 90ms;
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 360ms;
+  --duration-slower: 620ms;
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* ---------- Layout ---------- */
+  --container-narrow: 720px;
+  --container: 1160px;
+  --container-wide: 1320px;
+  --gutter: clamp(1rem, 0.4rem + 2.4vw, 2.5rem);
+  --header-height: 72px;
+  --sidebar-width: 268px;
+
+  /* ---------- Z-index ---------- */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-header: 40;
+  --z-overlay: 60;
+  --z-modal: 70;
+  --z-toast: 90;
+}
+
+/* Arabic needs more line height than Latin for the same optical comfort. */
+:root[lang='ar'] {
+  --font-body: var(--font-arabic);
+  --leading-normal: 1.75;
+}
+
+:root[lang='en'] {
+  --font-body: var(--font-latin);
+  --leading-normal: 1.6;
+}
+
+/* Respect the user's motion preference everywhere at once. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 1ms;
+    --duration-fast: 1ms;
+    --duration-base: 1ms;
+    --duration-slow: 1ms;
+    --duration-slower: 1ms;
+  }
+}

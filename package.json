@@ -1,0 +1,29 @@
+{
+  "name": "sahl",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SAHL - student life services platform for Tanta and Tanta University",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c green,magenta \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev --workspace @sahl/api",
+    "dev:web": "npm run dev --workspace @sahl/web",
+    "build": "npm run build --workspace @sahl/api && npm run build --workspace @sahl/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "db:generate": "npm run db:generate --workspace @sahl/api",
+    "db:migrate": "npm run db:migrate --workspace @sahl/api",
+    "db:status": "npm run db:status --workspace @sahl/api",
+    "screens": "node tools/screenshots.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "10.1.0",
+    "playwright-core": "^1.56.1"
+  }
+}

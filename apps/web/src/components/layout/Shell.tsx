@@ -1,0 +1,464 @@
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { ROLE_LABELS, SERVICE_CATALOGUE, type Role } from '@sahl/shared';
+import { useLocale } from '../../i18n/LocaleContext';
+import {
+  AlertIcon,
+  BellIcon,
+  BookIcon,
+  BusIcon,
+  ChartIcon,
+  CheckIcon,
+  ClockIcon,
+  CloseIcon,
+  FileIcon,
+  GlobeIcon,
+  HeartIcon,
+  HomeIcon,
+  ListIcon,
+  LogoutIcon,
+  MenuIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+  ShieldIcon,
+  StoreIcon,
+  TagIcon,
+  UserIcon,
+  UsersIcon,
+} from '../icons';
+import { Badge, Button, IconButton } from '../ui/primitives';
+import { DASHBOARD_NAV, DASHBOARD_TITLE_KEY } from './dashboardNav';
+
+/* ------------------------------------------------------------------ */
+/* Logo                                                                */
+/* ------------------------------------------------------------------ */
+
+export function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
+  const { t } = useLocale();
+  return (
+    <Link to="/" className={`sahl-logo sahl-logo--${size}`} aria-label={t('brand.name')}>
+      <span className="sahl-logo__mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="100%" height="100%" fill="none">
+          <rect width="32" height="32" rx="9" fill="currentColor" />
+          <path
+            d="M9 20.5c0-4.4 3-7.8 7-7.8s7 3.4 7 7.8"
+            stroke="#fff"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          <circle cx="16" cy="9" r="2.2" fill="#F07A26" />
+        </svg>
+      </span>
+      <span className="sahl-logo__text">
+        <span className="sahl-logo__name">{t('brand.name')}</span>
+        <span className="sahl-logo__tag">{t('brand.tagline')}</span>
+      </span>
+    </Link>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Language toggle                                                     */
+/* ------------------------------------------------------------------ */
+
+export function LanguageToggle({ compact = false }: { compact?: boolean }) {
+  const { t, toggleLocale } = useLocale();
+  return (
+    <button
+      type="button"
+      className={`sahl-lang ${compact ? 'sahl-lang--compact' : ''}`}
+      onClick={toggleLocale}
+      aria-label={t('nav.languageSwitchLabel')}
+    >
+      <GlobeIcon size={18} />
+      <span>{t('nav.languageSwitch')}</span>
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Public header                                                       */
+/* ------------------------------------------------------------------ */
+
+const PUBLIC_LINKS = [
+  { to: '/', key: 'nav.home' as const },
+  { to: '/#services', key: 'nav.services' as const },
+  { to: '/offers', key: 'nav.offers' as const },
+  { to: '/about', key: 'nav.about' as const },
+  { to: '/faq', key: 'nav.faq' as const },
+  { to: '/contact', key: 'nav.contact' as const },
+];
+
+export function PublicHeader() {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    setOpen(false);
+  }, [location.key]);
+
+  useEffect(() => {
+    document.body.style.overflow = open ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [open]);
+
+  return (
+    <header className="sahl-header">
+      <div className="sahl-header__inner container container--wide">
+        <Logo />
+
+        <nav className="sahl-header__nav" aria-label={t('nav.home')}>
+          {PUBLIC_LINKS.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              end={link.to === '/'}
+              className={({ isActive }) =>
+                `sahl-header__link ${isActive && link.to !== '/#services' ? 'is-active' : ''}`
+              }
+            >
+              {t(link.key)}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="sahl-header__actions">
+          <LanguageToggle />
+          <Button variant="ghost" size="sm" to="/login">
+            {t('nav.login')}
+          </Button>
+          <Button size="sm" to="/register">
+            {t('nav.register')}
+          </Button>
+          <IconButton
+            label={open ? t('nav.closeMenu') : t('nav.openMenu')}
+            className="sahl-header__burger"
+            onClick={() => setOpen((value) => !value)}
+            aria-expanded={open}
+            aria-controls="sahl-mobile-menu"
+          >
+            {open ? <CloseIcon /> : <MenuIcon />}
+          </IconButton>
+        </div>
+      </div>
+
+      {open && (
+        <div className="sahl-mobile-menu" id="sahl-mobile-menu">
+          <nav aria-label={t('nav.openMenu')}>
+            {PUBLIC_LINKS.map((link) => (
+              <NavLink key={link.to} to={link.to} className="sahl-mobile-menu__link">
+                {t(link.key)}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="sahl-mobile-menu__actions">
+            <Button variant="secondary" block to="/login">
+              {t('nav.login')}
+            </Button>
+            <Button block to="/register">
+              {t('nav.register')}
+            </Button>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Public footer                                                       */
+/* ------------------------------------------------------------------ */
+
+export function PublicFooter() {
+  const { t, pick } = useLocale();
+  return (
+    <footer className="sahl-footer">
+      <div className="container container--wide sahl-footer__grid">
+        <div className="sahl-footer__brand">
+          <Logo />
+          <p>{t('footer.about')}</p>
+          <Badge tone="neutral" dot>
+            {t('brand.city')}
+          </Badge>
+        </div>
+
+        <div>
+          <h3 className="sahl-footer__title">{t('footer.services')}</h3>
+          <ul className="sahl-footer__list">
+            {SERVICE_CATALOGUE.map((service) => (
+              <li key={service.key}>
+                <Link to={service.path}>{pick(service.label)}</Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <h3 className="sahl-footer__title">{t('footer.platform')}</h3>
+          <ul className="sahl-footer__list">
+            <li>
+              <Link to="/about">{t('nav.about')}</Link>
+            </li>
+            <li>
+              <Link to="/faq">{t('nav.faq')}</Link>
+            </li>
+            <li>
+              <Link to="/contact">{t('nav.contact')}</Link>
+            </li>
+            <li>
+              <Link to="/join">{t('join.providerCta')}</Link>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 className="sahl-footer__title">{t('footer.legal')}</h3>
+          <ul className="sahl-footer__list">
+            <li>
+              <Link to="/privacy">{t('footer.privacy')}</Link>
+            </li>
+            <li>
+              <Link to="/terms">{t('footer.terms')}</Link>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="container container--wide sahl-footer__bottom">
+        <span>
+          © {new Date().getFullYear()} {t('brand.name')} — {t('footer.rights')}
+        </span>
+        <span className="sahl-footer__built">{t('footer.built')}</span>
+      </div>
+    </footer>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Public shell                                                        */
+/* ------------------------------------------------------------------ */
+
+export function PublicShell({ children }: { children: ReactNode }) {
+  const { t } = useLocale();
+  return (
+    <div className="sahl-page">
+      <a className="skip-link" href="#main">
+        {t('nav.skipToContent')}
+      </a>
+      <PublicHeader />
+      <main id="main">{children}</main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard shell                                                     */
+/* ------------------------------------------------------------------ */
+
+type NavIconRenderer = (props: { size?: number }) => ReactNode;
+
+const NAV_ICONS: Record<string, NavIconRenderer> = {
+  chart: (props) => <ChartIcon {...props} />,
+  user: (props) => <UserIcon {...props} />,
+  shield: (props) => <ShieldIcon {...props} />,
+  bell: (props) => <BellIcon {...props} />,
+  settings: (props) => <SettingsIcon {...props} />,
+  bus: (props) => <BusIcon {...props} />,
+  home: (props) => <HomeIcon {...props} />,
+  book: (props) => <BookIcon {...props} />,
+  tag: (props) => <TagIcon {...props} />,
+  heart: (props) => <HeartIcon {...props} />,
+  check: (props) => <CheckIcon {...props} />,
+  alert: (props) => <AlertIcon {...props} />,
+  list: (props) => <ListIcon {...props} />,
+  plus: (props) => <PlusIcon {...props} />,
+  users: (props) => <UsersIcon {...props} />,
+  clock: (props) => <ClockIcon {...props} />,
+  store: (props) => <StoreIcon {...props} />,
+  file: (props) => <FileIcon {...props} />,
+};
+
+/** Base path per role, so a sidebar link always lands on its own dashboard. */
+const DASH_BASE: Record<Role, string> = {
+  STUDENT: '/dashboard/student',
+  DRIVER: '/dashboard/driver',
+  PROPERTY_OWNER: '/dashboard/property',
+  RESTAURANT_OWNER: '/dashboard/restaurant',
+  ADMIN: '/dashboard/admin',
+};
+
+export function DashboardShell({
+  role,
+  activeKey,
+  title,
+  subtitle,
+  actions,
+  children,
+}: {
+  role: Role;
+  activeKey: string;
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t, pick, locale } = useLocale();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const groups = DASHBOARD_NAV[role];
+
+  return (
+    <div className="sahl-dash">
+      <aside className={`sahl-dash__sidebar ${drawerOpen ? 'is-open' : ''}`}>
+        <div className="sahl-dash__sidebar-head">
+          <Logo size="sm" />
+          <IconButton
+            label={t('nav.closeMenu')}
+            className="sahl-dash__close"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <CloseIcon />
+          </IconButton>
+        </div>
+
+        <div className="sahl-dash__role">
+          <span className="sahl-dash__role-name">{ROLE_LABELS[role][locale]}</span>
+          <Badge tone="neutral" dot>
+            {t(DASHBOARD_TITLE_KEY[role])}
+          </Badge>
+        </div>
+
+        <nav className="sahl-dash__nav" aria-label={t(DASHBOARD_TITLE_KEY[role])}>
+          {groups.map((group) => (
+            <div key={group.title.en} className="sahl-dash__group">
+              <p className="sahl-dash__group-title">{pick(group.title)}</p>
+              <ul>
+                {group.items.map((item) => {
+                  const Icon: NavIconRenderer = NAV_ICONS[item.icon] ?? NAV_ICONS.list!;
+                  const isActive = item.key === activeKey;
+                  return (
+                    <li key={item.key}>
+                      <Link
+                        to={`${DASH_BASE[role]}#${item.key}`}
+                        className={`sahl-dash__link ${isActive ? 'is-active' : ''}`}
+                        aria-current={isActive ? 'page' : undefined}
+                      >
+                        <span className="sahl-dash__link-icon">
+                          <Icon size={18} />
+                        </span>
+                        <span>{pick(item.label)}</span>
+                        {item.needsVerification && (
+                          <span className="sahl-dash__gate" title={t('dash.verifiedGate')}>
+                            <ShieldIcon size={14} />
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="sahl-dash__sidebar-foot">
+          <Link to="/" className="sahl-dash__foot-link">
+            {t('dash.backToSite')}
+          </Link>
+          <button type="button" className="sahl-dash__foot-link">
+            <LogoutIcon size={16} />
+            {t('dash.signOut')}
+          </button>
+        </div>
+      </aside>
+
+      {drawerOpen && (
+        <button
+          type="button"
+          className="sahl-dash__scrim"
+          aria-label={t('nav.closeMenu')}
+          onClick={() => setDrawerOpen(false)}
+        />
+      )}
+
+      <div className="sahl-dash__main">
+        <header className="sahl-dash__topbar">
+          <div className="sahl-dash__topbar-start">
+            <IconButton
+              label={t('nav.openMenu')}
+              className="sahl-dash__burger"
+              onClick={() => setDrawerOpen(true)}
+            >
+              <MenuIcon />
+            </IconButton>
+            <div>
+              <h1 className="sahl-dash__title">{title}</h1>
+              {subtitle && <p className="sahl-dash__subtitle">{subtitle}</p>}
+            </div>
+          </div>
+          <div className="sahl-dash__topbar-end">
+            <LanguageToggle compact />
+            <IconButton label={t('dash.notifications')}>
+              <BellIcon />
+            </IconButton>
+            <IconButton label={t('dash.account')}>
+              <UserIcon />
+            </IconButton>
+            <span className="sahl-dash__search">
+              <SearchIcon size={18} />
+            </span>
+          </div>
+        </header>
+
+        {actions && <div className="sahl-dash__actions">{actions}</div>}
+        <div className="sahl-dash__content">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function DashboardStatGrid({ items }: { items: Array<{ label: string; hint?: string }> }) {
+  return (
+    <div className="sahl-stat-grid">
+      {items.map((item) => (
+        <div key={item.label} className="sahl-stat">
+          <p className="sahl-stat__label">{item.label}</p>
+          <p className="sahl-stat__value" aria-label="no data">
+            —
+          </p>
+          {item.hint && <p className="sahl-stat__hint">{item.hint}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function DashboardSection({
+  title,
+  description,
+  children,
+  actions,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <section className="sahl-dash-section">
+      <div className="sahl-dash-section__head">
+        <div>
+          <h2 className="sahl-dash-section__title">{title}</h2>
+          {description && <p className="sahl-dash-section__description">{description}</p>}
+        </div>
+        {actions}
+      </div>
+      {children}
+    </section>
+  );
+}

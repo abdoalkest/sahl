@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+*.tsbuildinfo
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+logs/
+
+# editor / os
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# test & tooling output
+coverage/
+screenshots/*.png
+!screenshots/.gitkeep
+.tmp/

@@ -1,0 +1,584 @@
+import { Router } from 'express';
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import { getPrisma } from '../../db/prisma.js';
+import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
+import { requireAuth, requireRole, requireVerified } from '../../middleware/auth.js';
+
+/**
+ * What a student commits: a seat on a ride, a request on a flat, an order from
+ * an offer. Every route here is the backend's own authority - the role, the
+ * verified account, the published state of the listing and the money are all
+ * re-checked against the database, never taken from the page that called it.
+ */
+export const bookingRouter: Router = Router();
+
+const reference = (prefix: string) => `SAHL-${prefix}-${randomBytes(3).toString('hex').toUpperCase()}`;
+const cents = (value: unknown) => Math.round(Number(value ?? 0) * 100);
+const money = (value: number) => (value / 100).toFixed(2);
+const mobile = z.string().trim().regex(/^(?:\+20|0)1[0125][0-9]{8}$/);
+const id = z.string().trim().regex(/^[a-z0-9]{8,40}$/i);
+
+function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+  return parsed.data;
+}
+
+async function notify(
+  prisma: NonNullable<ReturnType<typeof getPrisma>>,
+  userId: string,
+  type: 'RIDE' | 'HOUSING' | 'OFFER',
+  ar: [string, string],
+  en: [string, string],
+  data: Record<string, string>,
+) {
+  await prisma.notification.create({
+    data: { userId, type, titleAr: ar[0], titleEn: en[0], bodyAr: ar[1], bodyEn: en[1], data },
+  });
+}
+
+/* --------------------------------------------------------------- rides */
+
+const rideInput = z.object({
+  tripId: id,
+  seats: z.coerce.number().int().min(1).max(4),
+  note: z.string().trim().max(400).optional(),
+});
+
+bookingRouter.post(
+  '/me/ride-bookings',
+  requireAuth,
+  requireVerified,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const input = parse(rideInput, req.body);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+
+    const trip = await prisma.rideTrip.findUnique({
+      where: { id: input.tripId },
+      include: { driverProfile: true },
+    });
+    if (!trip || trip.status !== 'PUBLISHED') throw HttpError.notFound('That ride is not open for booking.');
+    if (trip.departAt.getTime() <= Date.now()) {
+      throw new HttpError(409, 'CONFLICT', 'That ride has already left.');
+    }
+    if (trip.seatsTotal - trip.seatsBooked < input.seats) {
+      throw new HttpError(409, 'CONFLICT', 'There are not enough seats left on that ride.');
+    }
+    const existing = await prisma.rideBooking.findFirst({
+      where: { tripId: trip.id, studentId, status: { in: ['REQUESTED', 'ACCEPTED'] } },
+    });
+    if (existing) {
+      throw new HttpError(409, 'CONFLICT', 'You already have a seat request on that ride.', {
+        reference: existing.reference,
+      });
+    }
+
+    const total = money(cents(trip.seatPrice) * input.seats);
+    const booking = await prisma.$transaction(async (tx) => {
+      const created = await tx.rideBooking.create({
+        data: {
+          reference: reference('R'),
+          tripId: trip.id,
+          studentId,
+          seats: input.seats,
+          totalAmount: total,
+          note: input.note ?? null,
+        },
+      });
+      await tx.rideBookingStatusEvent.create({
+        data: { bookingId: created.id, toStatus: 'REQUESTED', actorId: studentId },
+      });
+      await notify(
+        prisma,
+        trip.driverProfile.userId,
+        'RIDE',
+        ['طلب مقعد جديد', `طلب مقعد على رحلتك إلى ${trip.destinationLabel}.`],
+        ['New seat request', `A student asked for a seat on your ride to ${trip.destinationLabel}.`],
+        { bookingId: created.id },
+      );
+      return created;
+    });
+
+    sendData(
+      res,
+      {
+        booking: {
+          id: booking.id,
+          reference: booking.reference,
+          status: booking.status,
+          seats: booking.seats,
+          totalAmount: money(cents(booking.totalAmount)),
+        },
+      },
+      201,
+    );
+  }),
+);
+
+/* -------------------------------------------------------------- housing */
+
+const housingInput = z.object({
+  propertyId: id,
+  message: z.string().trim().max(600).optional(),
+  contactPhone: mobile,
+  preferredMoveIn: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+
+bookingRouter.post(
+  '/me/housing-requests',
+  requireAuth,
+  requireVerified,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const input = parse(housingInput, req.body);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+
+    const property = await prisma.property.findUnique({
+      where: { id: input.propertyId },
+      include: { ownerProfile: true },
+    });
+    if (!property || property.status !== 'AVAILABLE') throw HttpError.notFound('That property is not open.');
+    const existing = await prisma.housingRequest.findFirst({
+      where: { propertyId: property.id, studentId, status: { in: ['SUBMITTED', 'VIEWED', 'ACCEPTED'] } },
+    });
+    if (existing) {
+      throw new HttpError(409, 'CONFLICT', 'You already have an open request on that property.', {
+        reference: existing.reference,
+      });
+    }
+
+    const request = await prisma.$transaction(async (tx) => {
+      const created = await tx.housingRequest.create({
+        data: {
+          reference: reference('H'),
+          propertyId: property.id,
+          studentId,
+          message: input.message ?? null,
+          contactPhone: input.contactPhone,
+          preferredMoveIn: input.preferredMoveIn ? new Date(`${input.preferredMoveIn}T00:00:00Z`) : null,
+        },
+      });
+      await tx.housingRequestStatusEvent.create({
+        data: { requestId: created.id, toStatus: 'SUBMITTED', actorId: studentId },
+      });
+      await notify(
+        prisma,
+        property.ownerProfile.userId,
+        'HOUSING',
+        ['طلب سكن جديد', `طالب بعت طلب على «${property.title}».`],
+        ['New housing request', `A student sent a request on "${property.title}".`],
+        { requestId: created.id },
+      );
+      return created;
+    });
+
+    sendData(
+      res,
+      {
+        request: {
+          id: request.id,
+          reference: request.reference,
+          status: request.status,
+          preferredMoveIn: request.preferredMoveIn,
+        },
+      },
+      201,
+    );
+  }),
+);
+
+/* --------------------------------------------------------------- orders */
+
+const orderInput = z
+  .object({
+    offerId: id,
+    quantity: z.coerce.number().int().min(1).max(20),
+    fulfillmentType: z.enum(['PICKUP', 'DELIVERY']),
+    note: z.string().trim().max(400).optional(),
+    address: z
+      .object({
+        line1: z.string().trim().min(4).max(160),
+        area: z.string().trim().min(2).max(80),
+        city: z.string().trim().min(2).max(80).default('Tanta'),
+        notes: z.string().trim().max(200).optional(),
+        phone: mobile,
+      })
+      .optional(),
+  })
+  .refine((v) => v.fulfillmentType !== 'DELIVERY' || !!v.address, {
+    path: ['address'],
+    message: 'A delivery order needs an address.',
+  });
+
+bookingRouter.post(
+  '/me/orders',
+  requireAuth,
+  requireVerified,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const input = parse(orderInput, req.body);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+
+    const offer = await prisma.offer.findUnique({
+      where: { id: input.offerId },
+      include: { restaurant: true },
+    });
+    if (!offer || offer.status !== 'APPROVED') throw HttpError.notFound('That offer is not available.');
+    if (offer.kind !== 'FOOD' || !offer.restaurant) {
+      throw new HttpError(409, 'CONFLICT', 'That offer is not something you can order.');
+    }
+    if (offer.endsAt.getTime() <= Date.now()) throw new HttpError(409, 'CONFLICT', 'That offer has ended.');
+    if (offer.quantityAvailable !== null && offer.quantityAvailable < input.quantity) {
+      throw new HttpError(409, 'CONFLICT', 'That many are not available right now.');
+    }
+    if (input.fulfillmentType === 'DELIVERY' && !offer.deliveryEnabled) {
+      throw new HttpError(409, 'CONFLICT', 'That kitchen does not deliver.');
+    }
+    if (input.fulfillmentType === 'PICKUP' && !offer.pickupEnabled) {
+      throw new HttpError(409, 'CONFLICT', 'That kitchen is delivery only.');
+    }
+
+    const unit = cents(offer.price);
+    const subtotal = unit * input.quantity;
+    const deliveryFee = input.fulfillmentType === 'DELIVERY' ? cents(offer.deliveryFee) : 0;
+    const total = subtotal + deliveryFee;
+
+    const order = await prisma.$transaction(async (tx) => {
+      let addressId: string | null = null;
+      if (input.fulfillmentType === 'DELIVERY' && input.address) {
+        const address = await tx.deliveryAddress.create({
+          data: {
+            studentId,
+            line1: input.address.line1,
+            area: input.address.area,
+            city: input.address.city,
+            notes: input.address.notes ?? null,
+            phone: input.address.phone,
+          },
+        });
+        addressId = address.id;
+      }
+      const created = await tx.order.create({
+        data: {
+          reference: reference('O'),
+          restaurantId: offer.restaurantId!,
+          studentId,
+          fulfillmentType: input.fulfillmentType,
+          deliveryAddressId: addressId,
+          subtotal: money(subtotal),
+          deliveryFee: money(deliveryFee),
+          total: money(total),
+          note: input.note ?? null,
+          items: {
+            create: [
+              {
+                offerId: offer.id,
+                titleSnapshot: offer.title,
+                unitPrice: money(unit),
+                quantity: input.quantity,
+                lineTotal: money(subtotal),
+              },
+            ],
+          },
+        },
+      });
+      await tx.orderStatusEvent.create({
+        data: { orderId: created.id, toStatus: 'NEW', actorId: studentId },
+      });
+      if (offer.quantityAvailable !== null) {
+        await tx.offer.update({
+          where: { id: offer.id },
+          data: { quantityAvailable: { decrement: input.quantity } },
+        });
+      }
+      await notify(
+        prisma,
+        offer.restaurant!.ownerId,
+        'OFFER',
+        ['طلب جديد', `طلب جديد على «${offer.title}».`],
+        ['New order', `A new order came in for "${offer.title}".`],
+        { orderId: created.id },
+      );
+      return created;
+    });
+
+    sendData(
+      res,
+      {
+        order: {
+          id: order.id,
+          reference: order.reference,
+          status: order.status,
+          subtotal: money(subtotal),
+          deliveryFee: money(deliveryFee),
+          total: money(total),
+        },
+      },
+      201,
+    );
+  }),
+);
+
+/* ------------------------------------------------- my own activity */
+
+bookingRouter.get(
+  '/me/activity',
+  requireAuth,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+
+    const [bookings, requests, orders] = await Promise.all([
+      prisma.rideBooking.findMany({
+        where: { studentId },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        include: { trip: { include: { driverProfile: { include: { user: true } }, vehicle: true } } },
+      }),
+      prisma.housingRequest.findMany({
+        where: { studentId },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        include: { property: { include: { images: { orderBy: { position: 'asc' }, take: 1 } } } },
+      }),
+      prisma.order.findMany({
+        where: { studentId },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        include: { restaurant: true, items: true },
+      }),
+    ]);
+
+    res.setHeader('cache-control', 'no-store');
+    sendData(res, {
+      bookings: bookings.map((b) => ({
+        id: b.id,
+        reference: b.reference,
+        status: b.status,
+        seats: b.seats,
+        totalAmount: money(cents(b.totalAmount)),
+        createdAt: b.createdAt,
+        origin: b.trip.originLabel,
+        destination: b.trip.destinationLabel,
+        departAt: b.trip.departAt,
+        driverName: b.trip.driverProfile.user.fullName,
+        vehicle: `${b.trip.vehicle.make} ${b.trip.vehicle.model}`,
+      })),
+      requests: requests.map((r) => ({
+        id: r.id,
+        reference: r.reference,
+        status: r.status,
+        createdAt: r.createdAt,
+        preferredMoveIn: r.preferredMoveIn,
+        propertyId: r.propertyId,
+        title: r.property.title,
+        area: r.property.area,
+        monthlyRent: money(cents(r.property.monthlyRent)),
+        image: r.property.images[0]?.url ?? null,
+      })),
+      orders: orders.map((o) => ({
+        id: o.id,
+        reference: o.reference,
+        status: o.status,
+        fulfillmentType: o.fulfillmentType,
+        total: money(cents(o.total)),
+        createdAt: o.createdAt,
+        restaurant: o.restaurant.name,
+        items: o.items.map((i) => ({ title: i.titleSnapshot, quantity: i.quantity, lineTotal: money(cents(i.lineTotal)) })),
+      })),
+    });
+  }),
+);
+
+/* ------------------------------------------------- withdrawing own work */
+
+bookingRouter.post(
+  '/me/ride-bookings/:id/cancel',
+  requireAuth,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+    const booking = await prisma.rideBooking.findFirst({ where: { id: String(req.params.id), studentId } });
+    if (!booking) throw HttpError.notFound('That booking does not exist.');
+    if (!['REQUESTED', 'ACCEPTED'].includes(booking.status)) {
+      throw new HttpError(409, 'CONFLICT', 'This booking can no longer be cancelled.', { status: booking.status });
+    }
+    const wasAccepted = booking.status === 'ACCEPTED';
+    await prisma.$transaction(async (tx) => {
+      await tx.rideBooking.update({
+        where: { id: booking.id },
+        data: { status: 'CANCELLED_BY_STUDENT', decidedAt: new Date() },
+      });
+      await tx.rideBookingStatusEvent.create({
+        data: { bookingId: booking.id, fromStatus: booking.status, toStatus: 'CANCELLED_BY_STUDENT', actorId: studentId },
+      });
+      if (wasAccepted) {
+        await tx.rideTrip.update({
+          where: { id: booking.tripId },
+          data: { seatsBooked: { decrement: booking.seats } },
+        });
+      }
+    });
+    sendData(res, { booking: { id: booking.id, status: 'CANCELLED_BY_STUDENT' } });
+  }),
+);
+
+bookingRouter.post(
+  '/me/housing-requests/:id/withdraw',
+  requireAuth,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+    const request = await prisma.housingRequest.findFirst({ where: { id: String(req.params.id), studentId } });
+    if (!request) throw HttpError.notFound('That request does not exist.');
+    if (!['SUBMITTED', 'VIEWED'].includes(request.status)) {
+      throw new HttpError(409, 'CONFLICT', 'This request can no longer be withdrawn.', { status: request.status });
+    }
+    await prisma.$transaction([
+      prisma.housingRequest.update({ where: { id: request.id }, data: { status: 'WITHDRAWN', decidedAt: new Date() } }),
+      prisma.housingRequestStatusEvent.create({
+        data: { requestId: request.id, fromStatus: request.status, toStatus: 'WITHDRAWN', actorId: studentId },
+      }),
+    ]);
+    sendData(res, { request: { id: request.id, status: 'WITHDRAWN' } });
+  }),
+);
+
+bookingRouter.post(
+  '/me/orders/:id/cancel',
+  requireAuth,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+    const order = await prisma.order.findFirst({ where: { id: String(req.params.id), studentId } });
+    if (!order) throw HttpError.notFound('That order does not exist.');
+    if (order.status !== 'NEW') {
+      throw new HttpError(409, 'CONFLICT', 'The kitchen already answered this order.', { status: order.status });
+    }
+    await prisma.$transaction([
+      prisma.order.update({ where: { id: order.id }, data: { status: 'CANCELLED', cancelledAt: new Date() } }),
+      prisma.orderStatusEvent.create({
+        data: { orderId: order.id, fromStatus: 'NEW', toStatus: 'CANCELLED', actorId: studentId },
+      }),
+    ]);
+    sendData(res, { order: { id: order.id, status: 'CANCELLED' } });
+  }),
+);
+
+/* ------------------------------------------------------- notifications */
+
+bookingRouter.get(
+  '/me/notifications',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+    const [items, unread] = await Promise.all([
+      prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 40 }),
+      prisma.notification.count({ where: { userId, readAt: null } }),
+    ]);
+    res.setHeader('cache-control', 'no-store');
+    sendData(res, {
+      unread,
+      notifications: items.map((n) => ({
+        id: n.id,
+        type: n.type,
+        titleAr: n.titleAr,
+        titleEn: n.titleEn,
+        bodyAr: n.bodyAr,
+        bodyEn: n.bodyEn,
+        readAt: n.readAt,
+        createdAt: n.createdAt,
+      })),
+    });
+  }),
+);
+
+bookingRouter.post(
+  '/me/notifications/read',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+    const input = parse(z.object({ id: id.optional(), all: z.boolean().optional() }), req.body);
+    const result = input.all
+      ? await prisma.notification.updateMany({ where: { userId, readAt: null }, data: { readAt: new Date() } })
+      : await prisma.notification.updateMany({
+          where: { userId, id: input.id, readAt: null },
+          data: { readAt: new Date() },
+        });
+    sendData(res, { marked: result.count });
+  }),
+);
+
+/* ------------------------------------------------------------- profile */
+
+bookingRouter.get(
+  '/me/profile',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const user = await prisma.user.findUnique({ where: { id: req.auth!.userId } });
+    if (!user) throw HttpError.notFound('That account does not exist.');
+    sendData(res, {
+      profile: {
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        preferredLocale: user.preferredLocale,
+        emailVerified: user.emailVerifiedAt !== null,
+        phoneVerified: user.phoneVerifiedAt !== null,
+        createdAt: user.createdAt,
+      },
+    });
+  }),
+);
+
+bookingRouter.patch(
+  '/me/profile',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const input = parse(
+      z.object({
+        fullName: z.string().trim().min(3).max(80).optional(),
+        preferredLocale: z.enum(['AR', 'EN']).optional(),
+      }),
+      req.body,
+    );
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    if (!input.fullName && !input.preferredLocale) throw HttpError.validation([]);
+    const user = await prisma.user.update({
+      where: { id: req.auth!.userId },
+      data: { ...(input.fullName ? { fullName: input.fullName } : {}), ...(input.preferredLocale ? { preferredLocale: input.preferredLocale } : {}) },
+    });
+    sendData(res, {
+      profile: { id: user.id, fullName: user.fullName, preferredLocale: user.preferredLocale },
+    });
+  }),
+);

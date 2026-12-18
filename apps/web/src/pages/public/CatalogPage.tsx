@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/patter
 import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
+import { BookingPanel } from '../../components/booking/BookingPanel';
 
 type Copy = readonly [string,string];
 const KINDS:Record<string,Copy>={FOOD:['وجبات من المطاعم','Restaurant food'],STUDENT_DISCOUNT:['خصومات الطلاب','Student discounts']};
@@ -88,7 +89,15 @@ export function CatalogPage({service}:{service:ServiceKey}) {
         {item.coordinates&&<a className="service-card__link" href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(item.coordinates[0])}&mlon=${encodeURIComponent(item.coordinates[1])}`} target="_blank" rel="noreferrer">{tx(['اعرض موقع المكان على الخريطة','Open location on the map'])}</a>}
         <p>{item.rating?tx([`${item.rating.average.toFixed(1)} من ٥ · ${item.rating.count} تقييم`,`${item.rating.average.toFixed(1)} out of 5 · ${item.rating.count} ratings`]):tx(['مفيش تقييمات منشورة لسه','No published ratings yet'])}</p>
         {service==='housing'&&<p>{tx(['بيانات التواصل مش عامة. هتظهر للطالب بعد توثيق الموبايل وإرسال طلب على العقار ده.','Contact details are private. A student can see them only after phone verification and sending a request for this property.'])}</p>}
-        {(service==='housing'||service==='transport'||item.kind==='FOOD')&&<p><Badge tone="warning">{tx(['الطلب مش مفتوح في النسخة دي','Requests are not open in this build'])}</Badge></p>}
+        {(service==='housing'||service==='transport'||item.kind==='FOOD')&&<BookingPanel
+          mode={service==='housing'?'housing':service==='transport'?'ride':'order'}
+          targetId={item.id}
+          price={item.price ?? null}
+          unit={service==='housing'?tx(UNITS.housing):service==='transport'?tx(UNITS.transport):tx(UNITS.offers)}
+          deliveryEnabled={item.extras.delivery===true}
+          pickupEnabled={item.extras.pickup!==false}
+          deliveryFee={item.extras.deliveryFee?String(item.extras.deliveryFee):null}
+        />}
       </article>}
     </div>
   </>;

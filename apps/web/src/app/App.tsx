@@ -19,6 +19,8 @@ import { BlocksHome } from '../pages/public/variants/Blocks';
 import { EngineeredHome } from '../pages/public/variants/Engineered';
 import { SimplePage } from '../pages/public/SimplePage';
 import { SearchPage } from '../pages/public/SearchPage';
+import { NotificationsPage } from '../pages/app/NotificationsPage';
+import { SettingsPage } from '../pages/app/SettingsPage';
 import { DesignSystemPage } from '../pages/design/DesignSystemPage';
 import { VerificationPage } from '../pages/dashboard/VerificationPage';
 import { AdminQueuePage } from '../pages/admin/AdminQueuePage';
@@ -47,6 +49,8 @@ export function App() {
           <Route path="/" element={<HomeV6 />} />
           <Route path="/v5" element={<HomePage />} />
           <Route path="/search" element={<PublicShell><SearchPage /></PublicShell>} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
           {import.meta.env.DEV && (<>
           <Route path="/d1" element={<EditorialHome />} />
           <Route path="/d2" element={<BlocksHome />} />

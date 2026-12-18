@@ -270,7 +270,47 @@ export type AdminOverview = {
 export type SearchGroup = { service: string; items: CatalogRecord[] };
 export type SearchAnswer = { query: string; groups: SearchGroup[] };
 
+export type ActivityBooking = { id: string; reference: string; status: string; seats: number; totalAmount: string; createdAt: string; origin: string; destination: string; departAt: string; driverName: string; vehicle: string };
+export type ActivityRequest = { id: string; reference: string; status: string; createdAt: string; preferredMoveIn: string | null; propertyId: string; title: string; area: string; monthlyRent: string; image: string | null };
+export type ActivityOrder = { id: string; reference: string; status: string; fulfillmentType: string; total: string; createdAt: string; restaurant: string; items: { title: string; quantity: number; lineTotal: string }[] };
+export type Activity = { bookings: ActivityBooking[]; requests: ActivityRequest[]; orders: ActivityOrder[] };
+export type NotificationRow = { id: string; type: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string; readAt: string | null; createdAt: string };
+export type MyProfile = { id: string; fullName: string; email: string; phone: string; role: string; preferredLocale: 'AR' | 'EN'; emailVerified: boolean; phoneVerified: boolean; createdAt: string };
+
+const postJson = <T>(path: string, body?: unknown) =>
+  catalogRequest<T>(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+
 export const api = {
+  bookRide: (body: { tripId: string; seats: number; note?: string }) =>
+    postJson<{ booking: { id: string; reference: string; status: string; seats: number; totalAmount: string } }>('/me/ride-bookings', body),
+  cancelRide: (id: string) => postJson<{ booking: { id: string; status: string } }>(`/me/ride-bookings/${id}/cancel`),
+  requestHousing: (body: { propertyId: string; message?: string; contactPhone: string; preferredMoveIn?: string }) =>
+    postJson<{ request: { id: string; reference: string; status: string } }>('/me/housing-requests', body),
+  withdrawHousing: (id: string) => postJson<{ request: { id: string; status: string } }>(`/me/housing-requests/${id}/withdraw`),
+  orderFood: (body: {
+    offerId: string;
+    quantity: number;
+    fulfillmentType: 'PICKUP' | 'DELIVERY';
+    note?: string;
+    address?: { line1: string; area: string; city: string; notes?: string; phone: string };
+  }) =>
+    postJson<{ order: { id: string; reference: string; status: string; subtotal: string; deliveryFee: string; total: string } }>('/me/orders', body),
+  cancelOrder: (id: string) => postJson<{ order: { id: string; status: string } }>(`/me/orders/${id}/cancel`),
+  activity: () => catalogRequest<Activity>('/me/activity'),
+  notifications: () => catalogRequest<{ unread: number; notifications: NotificationRow[] }>('/me/notifications'),
+  markRead: (body: { id?: string; all?: boolean }) => postJson<{ marked: number }>('/me/notifications/read', body),
+  profile: () => catalogRequest<{ profile: MyProfile }>('/me/profile'),
+  updateProfile: (body: { fullName?: string; preferredLocale?: 'AR' | 'EN' }) =>
+    catalogRequest<{ profile: { id: string; fullName: string; preferredLocale: string } }>('/me/profile', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
   search: (query: string, locale: string) =>
     catalogRequest<SearchAnswer>(`/public/search?q=${encodeURIComponent(query)}&locale=${locale}`),
 

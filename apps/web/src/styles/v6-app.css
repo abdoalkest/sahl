@@ -1743,3 +1743,70 @@ textarea:focus-visible {
   outline: 2px solid var(--a-green);
   outline-offset: 2px;
 }
+
+/* ---------------------------------------------------- booking / order panel */
+.booking {
+  display: grid;
+  gap: var(--space-3, 12px);
+  margin-top: var(--space-5, 20px);
+  padding-top: var(--space-5, 20px);
+  border-top: 1px solid var(--line, #e6e2da);
+}
+.booking__title { font-size: clamp(1.05rem, 1.5vw, 1.3rem); margin: 0; }
+.booking__body { margin: 0; color: var(--ink-soft, #5a5a55); max-width: 58ch; }
+.booking__price { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.booking__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.booking__total { display: grid; gap: 6px; margin: 4px 0 0; padding: 14px 16px; background: var(--paper, #f7f5f0); }
+.booking__total > div { display: flex; justify-content: space-between; gap: 12px; }
+.booking__total dt { color: var(--ink-soft, #5a5a55); }
+.booking__total dd { margin: 0; font-variant-numeric: tabular-nums; }
+.booking__grand { border-top: 1px solid var(--line, #e6e2da); padding-top: 8px; font-weight: 700; }
+.booking__conflict { margin: 0; padding: 10px 14px; border-inline-start: 3px solid #b3261e; background: #fdf2f0; color: #7a1a14; }
+.booking__fine { margin: 0; font-size: 0.86rem; color: var(--ink-soft, #5a5a55); }
+.booking__ref { display: flex; align-items: center; gap: 10px; margin: 0; }
+.booking__ref strong { font-size: 1.1rem; letter-spacing: 0.04em; }
+.booking--done { border-top-color: #1f6b46; }
+@media (max-width: 560px) {
+  .booking__actions > * { flex: 1 1 100%; }
+}
+
+.booking > .sahl-badge { justify-self: start; }
+@media (max-width: 560px) {
+  .catalog__detail > *:not(.catalog__gallery) { margin-inline: 16px; }
+  .catalog__detail > *:last-child { margin-block-end: 22px; }
+}
+
+/* ------------------------------------------------------- notifications */
+.notif__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: var(--a-4, 16px); }
+.notif__count { margin: 0; color: var(--ink-soft, #5a5a55); }
+.notif__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-block-start: 1px solid var(--a-rule, #e6e2da); }
+.notif__row { display: grid; grid-template-columns: 10px 1fr; gap: 14px; padding: 18px 0; border-block-end: 1px solid var(--a-rule, #e6e2da); }
+.notif__dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: transparent; margin-block-start: 8px; }
+.notif__row.is-unread .notif__dot { background: var(--orange, #c45510); }
+.notif__title { margin: 0 0 4px; font-weight: 700; }
+.notif__text { margin: 0 0 6px; color: var(--ink-soft, #5a5a55); max-width: 62ch; }
+.notif__meta { margin: 0; display: flex; gap: 8px; font-size: 0.84rem; color: var(--ink-faint, #85847d); }
+.notif__foot { margin-block-start: var(--a-4, 16px); }
+.notif__foot a { color: var(--green, #14503b); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ------------------------------------------------------------ settings */
+.settings { display: grid; gap: var(--a-6, 28px); max-width: 780px; }
+.settings__block { display: grid; gap: 14px; padding: 24px; border: 1px solid var(--a-rule, #e6e2da); background: #fff; }
+.settings__block h2 { margin: 0; font-size: clamp(1.05rem, 1.4vw, 1.25rem); }
+.settings__facts { display: grid; gap: 12px; margin: 0; }
+.settings__facts > div { display: grid; grid-template-columns: minmax(120px, 180px) 1fr; gap: 12px; align-items: baseline; }
+.settings__facts dt { color: var(--ink-soft, #5a5a55); }
+.settings__facts dd { margin: 0; }
+.settings__note { margin: 0; color: var(--ink-soft, #5a5a55); max-width: 60ch; }
+.settings__saved { margin: 0; color: #1f6b46; }
+.settings__failed { margin: 0; color: #7a1a14; }
+@media (max-width: 560px) {
+  .settings__block { padding: 18px 16px; }
+  .settings__facts > div { grid-template-columns: 1fr; gap: 2px; }
+}
+
+@media (min-width: 700px) {
+  .booking input[name="quantity"],
+  .booking input[name="seats"] { max-width: 160px; }
+  .booking input[name="moveIn"] { max-width: 220px; }
+}

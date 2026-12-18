@@ -188,6 +188,27 @@ export function HomeV6() {
         </div>
       </div>
 
+      {state.status === 'error' && (
+        <div className="s6__container" style={{ paddingBlock: 'var(--s6-5)' }}>
+          <p
+            role="alert"
+            style={{
+              border: '1px solid #fde4e1',
+              background: '#fef3f2',
+              color: '#911b14',
+              padding: '14px 18px',
+              fontSize: '0.95rem',
+              lineHeight: 1.7,
+            }}
+          >
+            {L(
+              'مش قادرين نقرا قاعدة البيانات دلوقتي، فالأرقام والصفوف تحت ناقصة. جرّب تحديث الصفحة بعد شوية.',
+              'The database cannot be read right now, so the figures and rows below are incomplete. Reload in a moment.',
+            )}
+          </p>
+        </div>
+      )}
+
       <section className="s6__section">
         <div className="s6__container">
           <div className="s6__sectionhead">

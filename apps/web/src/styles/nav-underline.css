@@ -18,3 +18,8 @@
   height: 2px;
   background: currentColor;
 }
+
+/* A full-bleed band inside the day page must not push the page sideways. */
+.day {
+  overflow-x: clip;
+}

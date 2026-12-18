@@ -291,6 +291,9 @@ model VerificationDocument {
   /// Object-storage key, never a public URL: documents are served through an
   /// authenticated, permission-checked route only (16).
   fileKey               String
+  /// The bytes themselves. A serverless deployment has no writable disk and no
+  /// bucket, so the document lives with its row and never on a public path.
+  data                  Bytes?
   mimeType              String
   sizeBytes             Int
   status                DocumentStatus           @default(UPLOADED)

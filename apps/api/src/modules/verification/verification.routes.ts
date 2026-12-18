@@ -6,8 +6,8 @@ import { requireAuth, requireRole } from '../../middleware/auth.js';
 import {
   assertAllowedDocument,
   looksLikeDeclaredType,
+  newFileKey,
   readDocument,
-  saveDocument,
   deleteDocument,
 } from '../../lib/storage.js';
 import {
@@ -95,14 +95,14 @@ verificationRouter.put(
     const previous = await prisma.verificationDocument.findMany({
       where: { verificationRequestId: request.id, type: type as never, status: { in: ['UPLOADED', 'REJECTED'] } },
     });
-    const stored = await saveDocument(bytes, declared);
     const document = await prisma.verificationDocument.create({
       data: {
         verificationRequestId: request.id,
         type: type as never,
-        fileKey: stored.fileKey,
+        fileKey: newFileKey(declared),
+        data: new Uint8Array(bytes),
         mimeType: declared,
-        sizeBytes: stored.sizeBytes,
+        sizeBytes: bytes.length,
         status: 'UPLOADED',
       },
     });
@@ -155,7 +155,7 @@ verificationRouter.get(
     const isOwner = request?.userId === userId;
     const isAdmin = req.auth!.role === 'ADMIN';
     if (!isOwner && !isAdmin) throw new HttpError(403, 'FORBIDDEN', 'That document is not yours.');
-    const bytes = await readDocument(document.fileKey);
+    const bytes = document.data ?? (await readDocument(document.fileKey));
     res.setHeader('Content-Type', document.mimeType);
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('Cache-Control', 'private, no-store');

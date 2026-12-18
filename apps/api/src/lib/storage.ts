@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { HttpError } from './http.js';
 
@@ -11,7 +11,7 @@ import { HttpError } from './http.js';
  */
 const ROOT = path.resolve(process.env.DOCUMENT_ROOT ?? path.join(process.cwd(), 'var', 'verification-documents'));
 
-export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 
 export const ALLOWED_DOCUMENT_TYPES = [
   'image/jpeg',
@@ -36,7 +36,7 @@ export function assertAllowedDocument(mimeType: string | undefined, size: number
     throw new HttpError(422, 'VALIDATION_ERROR', 'The uploaded file is empty.', { field: 'document' });
   }
   if (size > MAX_DOCUMENT_BYTES) {
-    throw new HttpError(413, 'PAYLOAD_TOO_LARGE', 'Documents are limited to 5 MB.', {
+    throw new HttpError(413, 'PAYLOAD_TOO_LARGE', 'Documents are limited to 4 MB.', {
       field: 'document',
       maxBytes: MAX_DOCUMENT_BYTES,
     });
@@ -51,11 +51,13 @@ export function looksLikeDeclaredType(bytes: Buffer, mimeType: string): boolean 
   return false;
 }
 
-export async function saveDocument(bytes: Buffer, mimeType: string): Promise<{ fileKey: string; sizeBytes: number }> {
-  await mkdir(ROOT, { recursive: true });
-  const fileKey = `${randomUUID()}${EXTENSION[mimeType] ?? ''}`;
-  await writeFile(path.join(ROOT, fileKey), bytes, { mode: 0o600 });
-  return { fileKey, sizeBytes: bytes.length };
+/**
+ * The key is all that is made here. The bytes go into the document's own row:
+ * a serverless function has no writable disk that survives the next request, so
+ * a file on disk would vanish before the admin opened it.
+ */
+export function newFileKey(mimeType: string): string {
+  return `${randomUUID()}${EXTENSION[mimeType] ?? ''}`;
 }
 
 export async function readDocument(fileKey: string): Promise<Buffer> {
@@ -73,5 +75,9 @@ export function streamDocument(fileKey: string) {
 }
 
 export async function deleteDocument(fileKey: string): Promise<void> {
-  await rm(path.join(ROOT, path.basename(fileKey)), { force: true });
+  try {
+    await rm(path.join(ROOT, path.basename(fileKey)), { force: true });
+  } catch {
+    // Nothing on disk is the normal case once documents live in their rows.
+  }
 }

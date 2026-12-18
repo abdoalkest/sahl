@@ -205,6 +205,10 @@
   display: grid;
   gap: clamp(1.1rem, 3.4vw, 2rem);
 }
+/* Three, not three of the same: one tall arch and two shorter ones. */
+.hp__arch--housing { aspect-ratio: 4 / 4.8; }
+.hp__arch--transport,
+.hp__arch--offers { aspect-ratio: 4 / 3.1; }
 .hp__arch {
   position: relative;
   display: block;
@@ -261,7 +265,12 @@
 
 /* ------------------------------------------------- the full-bleed rectangle */
 .hp__widewrap {
-  padding-block: 0 clamp(2rem, 5vw, 3.5rem);
+  padding-block: clamp(1rem, 3vw, 2rem) clamp(2rem, 5vw, 3.5rem);
+}
+.hp__widehead {
+  max-width: 78rem;
+  margin-inline: auto;
+  padding-inline: var(--hp-pad);
 }
 .hp__wide {
   position: relative;
@@ -614,20 +623,22 @@
 @media (max-width: 719px) {
   /* the phone frame crops the street, so aim lower: bunting at the top, pavement
      and shopfronts where the headline sits. */
-  .hp__heroimg img { object-position: 50% 72%; }
+  .hp__heroimg img { object-position: 46% 62%; }
 }
 
 @media (min-width: 720px) {
   .hp__navlinks { display: flex; }
-  .hp__arches { grid-template-columns: 1.12fr 0.88fr; align-items: end; }
-  .hp__arch--housing { aspect-ratio: 4 / 5.1; }
-  .hp__arch--transport { aspect-ratio: 4 / 4.2; }
+  .hp__arches { grid-template-columns: 1.06fr 0.78fr 0.78fr; align-items: end; }
+  .hp__arch--housing { aspect-ratio: 4 / 5.2; }
+  .hp__arch--transport { aspect-ratio: 4 / 4.4; }
+  .hp__arch--offers { aspect-ratio: 4 / 3.7; }
   .hp__steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hp__foot { grid-template-columns: 1.5fr repeat(3, 1fr); }
 }
 
 @media (min-width: 1024px) {
   .hp__heroinner { padding-inline-start: clamp(3rem, 6vw, 7rem); }
-  .hp__arch--housing { aspect-ratio: 4 / 4.9; }
-  .hp__arch--transport { aspect-ratio: 4 / 4; }
+  .hp__arch--housing { aspect-ratio: 4 / 5.4; }
+  .hp__arch--transport { aspect-ratio: 4 / 4.6; }
+  .hp__arch--offers { aspect-ratio: 4 / 3.9; }
 }

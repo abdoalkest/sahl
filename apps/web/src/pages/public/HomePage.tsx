@@ -32,10 +32,10 @@ const PANELS: Array<{
   {
     key: 'offers',
     href: '/offers',
-    image: '/img/home/koshary.jpg',
-    title: ['أكل بخصم الطلبة', 'Food at student prices'],
-    line: ['عروض من مطاعم موثّقة، تطلبها للاستلام أو التوصيل، والسعر مثبت في الطلب.', 'Offers from verified kitchens, for pickup or delivery, with the price fixed on the order.'],
-    alt: ['طبق كشري بالحمص والبصل المحمر', 'A plate of koshary with chickpeas and fried onion'],
+    image: '/img/home/offers-cafe.jpg',
+    title: ['عروض المطاعم', 'Restaurant offers'],
+    line: ['خصومات من مطاعم موثّقة، للاستلام أو التوصيل، والسعر مثبت في الطلب.', 'Discounts from verified kitchens, for pickup or delivery, with the price fixed on the order.'],
+    alt: ['قهوة في الحسين بفوانيس وحجر دافي', 'A café front in old Cairo with lanterns and warm stone'],
   },
 ];
 
@@ -192,7 +192,7 @@ export function HomePage() {
           role="img"
           aria-label={L('شارع في طنطا بزينة معلقة وعربيات وطلاب ماشيين', 'A street in Tanta with hanging decorations, cars and students walking')}
         >
-          <img src="/img/home/hero-street.jpg" alt="" loading="eager" fetchPriority="high" />
+          <img src="/img/home/hero-dusk.jpg" alt="" loading="eager" fetchPriority="high" />
         </div>
         <div className="hp__heroscrim" aria-hidden="true" />
         <div className="hp__heroinner">
@@ -223,7 +223,7 @@ export function HomePage() {
           </p>
         </div>
         <div className="hp__arches">
-          {PANELS.filter((panel) => panel.key !== 'offers').map((panel, index) => {
+          {PANELS.map((panel, index) => {
             const line = countLine(panel.key);
             return (
               <Link
@@ -246,14 +246,22 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="hp__widewrap" aria-label={L('العروض', 'Offers')}>
+      <section className="hp__widewrap" aria-label={L('الأكل', 'Food')}>
+        <div className="hp__bandhead hp__widehead">
+          <h2>{L('أكل بخصم الطلبة', 'Food at student prices')}</h2>
+          <p>
+            {L(
+              'عروض من مطاعم موثّقة، للاستلام أو التوصيل، والسعر مثبت في الطلب.',
+              'Offers from verified kitchens, for pickup or delivery, with the price fixed on the order.',
+            )}
+          </p>
+        </div>
         <Link className="hp__wide" to={offers.href} data-reveal>
-          <img src={offers.image} alt={offers.alt[locale === 'ar' ? 0 : 1]} loading="lazy" />
+          <img src="/img/home/koshary.jpg" alt={L('طبق كشري بالحمص والبصل المحمر', 'A plate of koshary with chickpeas and fried onion')} loading="lazy" />
           <span className="hp__widescrim" aria-hidden="true" />
           <span className="hp__widebody">
-            <span className="hp__wideeyebrow">{L('عروض الطلبة', 'Student offers')}</span>
-            <span className="hp__widetitle">{offers.title[locale === 'ar' ? 0 : 1]}</span>
-            <span className="hp__wideline">{offers.line[locale === 'ar' ? 0 : 1]}</span>
+            <span className="hp__wideeyebrow">{L('من مطاعم طنطا', 'From kitchens in Tanta')}</span>
+            <span className="hp__wideline">{L('السعر اللي شفته على العرض هو اللي بيثبت في الطلب.', 'The price you saw on the offer is the price fixed on the order.')}</span>
             {countLine('offers') && <span className="hp__widecount">{countLine('offers')}</span>}
           </span>
         </Link>

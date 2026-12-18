@@ -42,6 +42,40 @@ export function DriverDashboardPage() {
   const at = next ? clock(next.departAt, locale) : null;
   const verification = data?.driver.verificationStatus ?? 'NOT_SUBMITTED';
 
+  const [tripForm, setTripForm] = useState({
+    originLabel: 'طنطا',
+    destinationLabel: 'جامعة طنطا',
+    departAt: '',
+    seatsTotal: '3',
+    seatPrice: '20',
+  });
+  const [tripNote, setTripNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const publishTrip = async () => {
+    setSaving(true);
+    setTripNote('');
+    try {
+      const created = await api.createTrip({
+        originLabel: tripForm.originLabel,
+        destinationLabel: tripForm.destinationLabel,
+        departAt: new Date(tripForm.departAt).toISOString(),
+        seatsTotal: Number(tripForm.seatsTotal),
+        seatPrice: tripForm.seatPrice,
+      });
+      await api.publishTrip(created.trip.id);
+      setTripNote(L('الرحلة اتنشرت وظهرت للطلبة.', 'The ride is published and visible to students.'));
+      const fresh = await api.driverDashboard();
+      setState({ status: 'ready', data: fresh });
+    } catch (error) {
+      setTripNote(
+        error instanceof ApiRequestError ? error.message : L('مش قادر أنشر الرحلة دلوقتي.', 'Could not publish that ride.'),
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <OpsShell
       eyebrow={L('سواق · طنطا', 'Driver · Tanta')}
@@ -73,6 +107,60 @@ export function DriverDashboardPage() {
     >
       {state.status === 'loading' && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
+
+      <OpsSection
+        title={L('انشر رحلة', 'Publish a ride')}
+        note={L(
+          'حدد المشوار والوقت وعدد الكراسي والسعر. الرحلة مش بتظهر للطلبة غير لما تنشر.',
+          'Set the route, time, seats and price. The ride stays hidden until you publish it.',
+        )}
+      >
+        <div className="ops__form">
+          <label>
+            {L('من', 'From')}
+            <input
+              value={tripForm.originLabel}
+              onChange={(event) => setTripForm({ ...tripForm, originLabel: event.target.value })}
+            />
+          </label>
+          <label>
+            {L('إلى', 'To')}
+            <input
+              value={tripForm.destinationLabel}
+              onChange={(event) => setTripForm({ ...tripForm, destinationLabel: event.target.value })}
+            />
+          </label>
+          <label>
+            {L('الوقت', 'Departure')}
+            <input
+              type="datetime-local"
+              value={tripForm.departAt}
+              onChange={(event) => setTripForm({ ...tripForm, departAt: event.target.value })}
+            />
+          </label>
+          <label>
+            {L('كراسي', 'Seats')}
+            <input
+              type="number"
+              min="1"
+              max="8"
+              value={tripForm.seatsTotal}
+              onChange={(event) => setTripForm({ ...tripForm, seatsTotal: event.target.value })}
+            />
+          </label>
+          <label>
+            {L('سعر الكرسي', 'Price per seat')}
+            <input
+              value={tripForm.seatPrice}
+              onChange={(event) => setTripForm({ ...tripForm, seatPrice: event.target.value })}
+            />
+          </label>
+          <button className="ops__act ops__act--solid" type="button" disabled={saving} onClick={publishTrip}>
+            {saving ? L('بنشر…', 'Publishing…') : L('انشر الرحلة', 'Publish the ride')}
+          </button>
+        </div>
+        {tripNote && <p className="ops__note">{tripNote}</p>}
+      </OpsSection>
 
       {data && (
         <div className="ops__two">

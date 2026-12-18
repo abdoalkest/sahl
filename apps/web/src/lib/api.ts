@@ -374,6 +374,25 @@ export const api = {
       { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
     ),
   driverDashboard: () => catalogRequest<DriverDashboard>('/provider/dashboard'),
+  createTrip: (body: {
+    originLabel: string;
+    destinationLabel: string;
+    departAt: string;
+    seatsTotal: number;
+    seatPrice: string;
+    description?: string;
+  }) =>
+    catalogRequest<{ trip: { id: string; status: string } }>('/provider/trips', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  publishTrip: (tripId: string) =>
+    catalogRequest<{ trip: { id: string; status: string } }>(`/provider/trips/${tripId}/publish`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }),
 
   decideBooking: (bookingId: string, decision: 'ACCEPT' | 'REJECT') =>
     catalogRequest<{ booking: { id: string; reference: string; status: string } }>(

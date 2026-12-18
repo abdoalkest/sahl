@@ -13,6 +13,10 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { PublicShell } from '../components/layout/Shell';
 import { HomePage } from '../pages/public/HomePage';
+import { HomeV6 } from '../pages/public/HomeV6';
+import { EditorialHome } from '../pages/public/variants/Editorial';
+import { BlocksHome } from '../pages/public/variants/Blocks';
+import { EngineeredHome } from '../pages/public/variants/Engineered';
 import { SimplePage } from '../pages/public/SimplePage';
 import { DesignSystemPage } from '../pages/design/DesignSystemPage';
 import { VerificationPage } from '../pages/dashboard/VerificationPage';
@@ -39,11 +43,12 @@ export function App() {
       <BrowserRouter>
         <ScrollLocation />
         <Routes>
-          <Route
-            path="/"
-            element={<HomePage />}
-          />
+          <Route path="/" element={<HomeV6 />} />
+          <Route path="/v5" element={<HomePage />} />
           {import.meta.env.DEV && (<>
+          <Route path="/d1" element={<EditorialHome />} />
+          <Route path="/d2" element={<BlocksHome />} />
+          <Route path="/d3" element={<EngineeredHome />} />
           <Route
             path="/design"
             element={

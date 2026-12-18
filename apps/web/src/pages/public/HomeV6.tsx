@@ -1,0 +1,484 @@
+import { Link } from 'react-router-dom';
+import { formatMoney } from '../../lib/format';
+import { usePublicHome } from './usePublicHome';
+import { useLocale } from '../../i18n/LocaleContext';
+import { useSceneMotion } from './variants/motion';
+import '../../styles/v6.css';
+
+const IMG = {
+  light: '/img/home/arch-calm.jpg',
+  room: '/img/home/room-calm.jpg',
+  road: '/img/home/road-calm.jpg',
+  food: '/img/home/food-calm.jpg',
+  desk: '/img/home/desk-calm.jpg',
+};
+
+function Check() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M4 10.5 8 14.5 16 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * The student home, on the catalogue composition: full-bleed hero with a text
+ * column, a credential strip, card rails four across, format cards, a figures
+ * band, a call-to-action band and a four-column footer.
+ */
+export function HomeV6() {
+  const root = useSceneMotion<HTMLDivElement>();
+  const { state } = usePublicHome();
+  const { locale, toggleLocale } = useLocale();
+  const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
+
+  const collections = state.status === 'ready' ? state.data.collections : null;
+  const counts = {
+    housing: collections?.properties.length ?? 0,
+    rides: collections?.trips.length ?? 0,
+    offers: collections?.offers.length ?? 0,
+    study: collections?.studySpots.length ?? 0,
+  };
+
+  const services = [
+    {
+      key: 'housing',
+      href: '/housing',
+      image: IMG.room,
+      alt: L('أوضة فاضية بنور النهار', 'An empty room in daylight'),
+      type: L('سكن', 'Housing'),
+      title: L('أوضة أو شقة قريبة من الجامعة', 'A room or flat near campus'),
+      provider: L('من أصحاب عقارات موثّقين', 'from verified owners'),
+      meta: counts.housing > 0 ? L(`${counts.housing} وحدة منشورة`, `${counts.housing} published`) : L('لسه مفيش منشور', 'nothing published yet'),
+      price: collections?.properties[0]?.monthlyRent ?? null,
+      unit: L('في الشهر', 'per month'),
+      live: counts.housing > 0,
+    },
+    {
+      key: 'rides',
+      href: '/transport',
+      image: IMG.road,
+      alt: L('طريق فاضي في نور النهار', 'An empty road in daylight'),
+      type: L('رحلات', 'Rides'),
+      title: L('مقعد في رحلة بين طنطا والجامعة', 'A seat between Tanta and the university'),
+      provider: L('من سواقين موثّقين', 'from verified drivers'),
+      meta: counts.rides > 0 ? L(`${counts.rides} رحلة منشورة`, `${counts.rides} published`) : L('لسه مفيش منشور', 'nothing published yet'),
+      price: collections?.trips[0]?.seatPrice ?? null,
+      unit: L('للمقعد', 'per seat'),
+      live: counts.rides > 0,
+    },
+    {
+      key: 'offers',
+      href: '/offers',
+      image: IMG.food,
+      alt: L('طبق أكل على سطح رمادي', 'A plate of food on a grey surface'),
+      type: L('عروض', 'Offers'),
+      title: L('عروض من مطاعم موثّقة', 'Offers from verified kitchens'),
+      provider: L('من مطاعم موثّقة', 'from verified restaurants'),
+      meta: counts.offers > 0 ? L(`${counts.offers} عرض متاح`, `${counts.offers} live`) : L('لسه مفيش منشور', 'nothing published yet'),
+      price: collections?.offers[0]?.price ?? null,
+      unit: L('للعرض', 'per offer'),
+      live: counts.offers > 0,
+    },
+    {
+      key: 'study',
+      href: '/study-spots',
+      image: IMG.desk,
+      alt: L('مكتب خشب جنب شباك بنور طبيعي', 'A wooden desk by a window'),
+      type: L('مذاكرة', 'Study spots'),
+      title: L('أماكن مذاكرة بالصور والمواعيد', 'Study spots with photos and hours'),
+      provider: L('أماكن قريبة من الجامعة', 'places near campus'),
+      meta: counts.study > 0 ? L(`${counts.study} مكان منشور`, `${counts.study} published`) : L('لسه مفيش منشور', 'nothing published yet'),
+      price: collections?.studySpots[0]?.priceFrom ?? null,
+      unit: L('للدخول', 'entry'),
+      live: counts.study > 0,
+    },
+  ];
+
+  return (
+    <div className="s6" ref={root}>
+      <header className="s6__header">
+        <div className="s6__container s6__headerin">
+          <Link className="s6__mark" to="/">
+            {L('سهل', 'SAHL')}
+          </Link>
+          <nav className="s6__nav" aria-label={L('أقسام الموقع', 'Sections')}>
+            <Link to="/housing">{L('السكن', 'Housing')}</Link>
+            <Link to="/transport">{L('الرحلات', 'Rides')}</Link>
+            <Link to="/study-spots">{L('المذاكرة', 'Study spots')}</Link>
+            <Link to="/offers">{L('العروض', 'Offers')}</Link>
+            <Link to="/about">{L('عن سهل', 'About')}</Link>
+          </nav>
+          <div className="s6__headeractions">
+            <button type="button" className="s6__lang" onClick={toggleLocale}>
+              {locale === 'ar' ? 'EN' : 'AR'}
+            </button>
+            <Link className="s6__signin" to="/login">
+              {L('دخول', 'Sign in')}
+            </Link>
+            <Link className="s6__btn s6__btn--small" to="/register">
+              {L('ابدأ حساب', 'Create account')}
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <section className="s6__hero">
+        <div className="s6__heroimg">
+          <img src={IMG.light} alt={L('شباك بنور الشمس على حيطة فاضية', 'A window with sunlight across an empty wall')} />
+        </div>
+        <div className="s6__container s6__heroin">
+          <p className="s6__heroeyebrow" data-reveal>
+            {L('طنطا · جامعة طنطا', 'Tanta · Tanta University')}
+          </p>
+          <h1 className="s6__herotitle" data-reveal style={{ ['--d' as string]: '60ms' }}>
+            {L('مشوارك، سكنك، وأكلك.', 'Your ride, your room, your food.')}
+          </h1>
+          <p className="s6__herosub" data-reveal style={{ ['--d' as string]: '120ms' }}>
+            {L(
+              'منصة طلاب طنطا: مقعد في رحلة، أوضة قريبة من الجامعة، وأكل بسعر الطلبة. السعر بيظهر قبل الطلب، وصاحب الخدمة لازم يكون موثّق.',
+              'For Tanta’s students: a seat on a ride, a room near campus, and food at student prices. The price shows before you ask, and every provider is verified.',
+            )}
+          </p>
+          <div className="s6__heroact" data-reveal style={{ ['--d' as string]: '180ms' }}>
+            <Link className="s6__btn s6__btn--onphoto" to="/register">
+              {L('ابدأ بحساب', 'Start an account')}
+            </Link>
+            <Link className="s6__btn s6__btn--outline-light" to="/services">
+              {L('شوف الخدمات', 'See the services')}
+            </Link>
+          </div>
+          <p className="s6__herocounts" data-reveal style={{ ['--d' as string]: '240ms' }}>
+            <span>
+              <b data-count data-to={String(counts.housing)}>
+                {counts.housing}
+              </b>{' '}
+              {L('عقار منشور', 'properties published')}
+            </span>
+            <span>
+              <b data-count data-to={String(counts.rides)}>
+                {counts.rides}
+              </b>{' '}
+              {L('رحلة منشورة', 'rides published')}
+            </span>
+            <span>
+              <b data-count data-to={String(counts.offers)}>
+                {counts.offers}
+              </b>{' '}
+              {L('عرض متاح', 'offers live')}
+            </span>
+          </p>
+        </div>
+      </section>
+
+      <div className="s6__trust">
+        <div className="s6__container s6__trustin">
+          {[
+            L('مراجعة بشرية لكل مزوّد', 'every provider reviewed by hand'),
+            L('السعر مثبت قبل الطلب', 'the price is fixed before you ask'),
+            L('أرقام من الجداول مباشرة', 'figures read from the tables'),
+            L('طلاب جامعة طنطا', 'Tanta University students'),
+            L('الغربية · طنطا', 'Gharbia · Tanta'),
+          ].map((item) => (
+            <span className="s6__trustitem" key={item}>
+              <Check />
+              {item}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <section className="s6__section">
+        <div className="s6__container">
+          <div className="s6__sectionhead">
+            <p className="s6__eyebrow">{L('الخدمات', 'The services')}</p>
+            <h2 className="s6__sectiontitle" data-reveal>
+              {L('أربع خدمات، وكلها بسعر ظاهر', 'Four services, every one with the price showing')}
+            </h2>
+            <p className="s6__sectionline" data-reveal style={{ ['--d' as string]: '60ms' }}>
+              {L(
+                'كل خدمة ليها صفحتها، وكل طلب ليه حالة، وكل صاحب خدمة بيتوثّق قبل ما ينشر.',
+                'Each service has its own page, every request has a state, and every provider is verified before publishing.',
+              )}
+            </p>
+          </div>
+          <div className="s6__rail">
+            {services.map((service, index) => (
+              <Link className="s6__card" to={service.href} key={service.key} data-reveal style={{ ['--d' as string]: `${index * 60}ms` }}>
+                <span className="s6__cardimg">
+                  <img src={service.image} alt={service.alt} loading={index > 1 ? 'lazy' : undefined} />
+                </span>
+                <span className="s6__cardbody">
+                  <span className="s6__cardtype">{service.type}</span>
+                  <span className="s6__cardtitle">{service.title}</span>
+                  <span className="s6__cardprovider">{service.provider}</span>
+                  <span className="s6__cardmeta">
+                    {service.price ? <span className="s6__cardprice">{formatMoney(service.price, locale)}</span> : null}
+                    {service.price ? <span>{service.unit}</span> : null}
+                    <span className={service.price ? 's6__dot' : ''}>{service.meta}</span>
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+          <div className="s6__sectionfoot">
+            <Link className="s6__textlink" to="/services">
+              {L('كل الخدمات', 'All the services')}
+            </Link>
+            <span className="s6__eyebrow">{L('الأسعار من الجداول', 'prices from the tables')}</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="s6__section s6__section--paper">
+        <div className="s6__container">
+          <div className="s6__sectionhead">
+            <p className="s6__eyebrow">{L('من المنصة', 'From the platform')}</p>
+            <h2 className="s6__sectiontitle" data-reveal>
+              {L('اللي منشور النهاردة', 'What is published today')}
+            </h2>
+            <p className="s6__sectionline" data-reveal style={{ ['--d' as string]: '60ms' }}>
+              {L(
+                'الصفوف اللي تحت اتسجلت للتجربة على قاعدة البيانات أثناء التجهيز، مش حجوزات حقيقية.',
+                'The rows below were recorded as test data on the database while the platform is being built. They are not real bookings.',
+              )}
+            </p>
+          </div>
+
+          <div className="s6__rail">
+            {collections && collections.properties.length > 0 ? (
+              collections.properties.slice(0, 4).map((property, index) => (
+                <Link className="s6__card" to={`/housing/${property.id}`} key={property.id} data-reveal style={{ ['--d' as string]: `${index * 50}ms` }}>
+                  <span className="s6__cardbody">
+                    <span className="s6__cardtype">{L('سكن', 'Housing')}</span>
+                    <span className="s6__cardtitle">{property.title}</span>
+                    <span className="s6__cardprovider">{property.area ?? L('طنطا', 'Tanta')}</span>
+                    <span className="s6__cardmeta">
+                      <span className="s6__cardprice">{formatMoney(property.monthlyRent, locale)}</span>
+                      <span>{L('في الشهر', 'per month')}</span>
+                      <span className="s6__dot">
+                        {property.rooms} {L('غرف', 'rooms')}
+                      </span>
+                      <span className="s6__dot">
+                        <span className="s6__badge s6__badge--quiet">{L('تجريبي', 'test row')}</span>
+                      </span>
+                    </span>
+                  </span>
+                </Link>
+              ))
+            ) : (
+              <p className="s6__sectionline">{L('مفيش وحدات منشورة دلوقتي.', 'Nothing published right now.')}</p>
+            )}
+          </div>
+
+          <div className="s6__rail" style={{ marginTop: 'var(--s6-4)' }}>
+            {collections && collections.trips.length > 0 ? (
+              collections.trips.slice(0, 4).map((trip, index) => (
+                <Link className="s6__card" to={`/transport/${trip.id}`} key={trip.id} data-reveal style={{ ['--d' as string]: `${index * 50}ms` }}>
+                  <span className="s6__cardbody">
+                    <span className="s6__cardtype">{L('رحلة', 'Ride')}</span>
+                    <span className="s6__cardtitle">
+                      {trip.originLabel} ← {trip.destinationLabel}
+                    </span>
+                    <span className="s6__cardprovider">{trip.driverName}</span>
+                    <span className="s6__cardmeta">
+                      <span className="s6__cardprice">{formatMoney(trip.seatPrice, locale)}</span>
+                      <span>{L('للمقعد', 'per seat')}</span>
+                      <span className="s6__dot">
+                        {trip.seatsAvailable} {L('مقعد', 'seats')}
+                      </span>
+                    </span>
+                  </span>
+                </Link>
+              ))
+            ) : (
+              <p className="s6__sectionline">{L('مفيش رحلات منشورة دلوقتي.', 'Nothing published right now.')}</p>
+            )}
+          </div>
+
+          <div className="s6__sectionfoot">
+            <Link className="s6__textlink" to="/housing">
+              {L('افتح السكن', 'Open housing')}
+            </Link>
+            <Link className="s6__textlink" to="/transport">
+              {L('افتح الرحلات', 'Open rides')}
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="s6__section">
+        <div className="s6__container">
+          <div className="s6__sectionhead">
+            <p className="s6__eyebrow">{L('الخطوات', 'The steps')}</p>
+            <h2 className="s6__sectiontitle" data-reveal>
+              {L('إزاي بتبدأ', 'How it starts')}
+            </h2>
+          </div>
+          <div className="s6__steps">
+            {[
+              {
+                n: '01',
+                title: L('حساب وكارنيه', 'An account and a student card'),
+                text: L('بتسجل ببياناتك وبريدك، وبتأكد رقمك، وبتدخل على حسابك.', 'You register with your details and email, confirm your number, and sign in.'),
+                specs: [L('٥ دقايق', 'five minutes'), L('من غير رسوم', 'no fees'), L('تأكيد على الرقم', 'phone confirmed')],
+              },
+              {
+                n: '02',
+                title: L('تختار وتطلب', 'You choose and ask'),
+                text: L('مقعد أو أوضة أو عرض. السعر بيظهر قبل الطلب وصاحب الخدمة موثّق.', 'A seat, a room or an offer. The price shows before you ask and the provider is verified.'),
+                specs: [L('السعر ظاهر قبل الطلب', 'price before you ask'), L('مزوّد موثّق', 'verified provider'), L('تفاصيل كاملة', 'full details')],
+              },
+              {
+                n: '03',
+                title: L('بيوصلك رد', 'You get an answer'),
+                text: L('كل طلب له حالة، وكل رد بيتسجل في حسابك.', 'Every request has a state, and every answer is recorded on your account.'),
+                specs: [L('حالة لكل طلب', 'a state per request'), L('كل رد مسجل', 'every answer logged'), L('من غير مكالمات', 'no phone calls')],
+              },
+            ].map((step, index) => (
+              <div className="s6__step" key={step.n} data-reveal style={{ ['--d' as string]: `${index * 70}ms` }}>
+                <span className="s6__stepnum">{step.n}</span>
+                <p className="s6__steptitle">{step.title}</p>
+                <p className="s6__steptext">{step.text}</p>
+                <ul className="s6__stepspecs">
+                  {step.specs.map((spec) => (
+                    <li key={spec}>{spec}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="s6__stats">
+        <div className="s6__container s6__statsin">
+          <div className="s6__statshead">
+            <p className="s6__eyebrow" style={{ color: 'var(--s6-mint)' }}>
+              {L('المنصة في أرقام', 'The platform in numbers')}
+            </p>
+            <h2 data-reveal>{L('أرقام من الجداول، مش أمثلة.', 'Figures from the tables, not examples.')}</h2>
+            <p>
+              {L(
+                'كل رقم هنا مقروء من قاعدة البيانات لحظة فتح الصفحة، والصفوف التجريبية معلّمة على الصفحة.',
+                'Every figure here is read from the database as the page opens, and the test rows are labelled on the page.',
+              )}
+            </p>
+          </div>
+          <div className="s6__statsgrid">
+            {[
+              [counts.housing, L('عقار منشور', 'properties published')],
+              [counts.rides, L('رحلة منشورة', 'rides published')],
+              [counts.offers, L('عرض متاح', 'offers live')],
+              [counts.study, L('مكان مذاكرة', 'study spots')],
+            ].map(([value, label]) => (
+              <div className="s6__stat" key={String(label)}>
+                <b data-count data-to={String(value)}>
+                  {value}
+                </b>
+                <span>{label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="s6__section">
+        <div className="s6__container">
+          <div className="s6__sectionhead">
+            <p className="s6__eyebrow">{L('قواعد سهل', 'The SAHL rules')}</p>
+            <h2 className="s6__sectiontitle" data-reveal>
+              {L('أربع قواعد بتحكم كل صفحة', 'Four rules that hold every page')}
+            </h2>
+          </div>
+          <div className="s6__values">
+            {[
+              {
+                title: L('مفيش وسيط بياخد على كل خطوة', 'No middleman on every step'),
+                text: L('السعر اللي بتشوفه هو اللي بتدفعه، ومن غير عمولة مخفية على الطالب.', 'The price you see is the price you pay, with no hidden commission on the student.'),
+              },
+              {
+                title: L('التوثيق قبل النشر', 'Verified before publishing'),
+                text: L('صاحب العقار أو السواق أو المطعم بيتوثّق من الإدارة قبل ما أي حاجة تظهر.', 'An owner, a driver or a restaurant is verified by the admin before anything appears.'),
+              },
+              {
+                title: L('كل طلب له حالة', 'Every request has a state'),
+                text: L('من الطلب للقبول للتنفيذ، وكل تغيير بيتسجل وممكن تراجعه.', 'From request to acceptance to delivery, and every change is recorded and reviewable.'),
+              },
+              {
+                title: L('الأرقام من الجداول', 'Figures from the tables'),
+                text: L('مفيش أرقام تجميلية على الصفحة، والصفوف التجريبية مكتوب عليها إنها تجريبية.', 'No decorative numbers, and test rows say on the page that they are test rows.'),
+              },
+            ].map((value, index) => (
+              <div className="s6__value" key={value.title} data-reveal style={{ ['--d' as string]: `${index * 60}ms` }}>
+                <Check />
+                <div>
+                  <p className="s6__valuetitle">{value.title}</p>
+                  <p className="s6__valuetext">{value.text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="s6__band">
+        <div className="s6__bandimg">
+          <img src={IMG.room} alt={L('أوضة فاضية بنور النهار على الأرض الخشب', 'An empty room with daylight across a wooden floor')} loading="lazy" />
+        </div>
+        <div className="s6__bandtype">
+          <h2 data-reveal>{L('ابدأ من حساب واحد', 'Start from one account')}</h2>
+          <p data-reveal style={{ ['--d' as string]: '70ms' }}>
+            {L(
+              'بتسجل مرة، وبتستخدم الحساب في السكن والرحلات والعروض والمذاكرة، وبتتابع كل طلب من مكان واحد.',
+              'Register once, and use the account for housing, rides, offers and study spots, tracking every request from one place.',
+            )}
+          </p>
+          <div data-reveal style={{ ['--d' as string]: '130ms' }}>
+            <Link className="s6__btn s6__btn--onphoto" to="/register">
+              {L('ابدأ بحساب', 'Start an account')}
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <footer className="s6__footer">
+        <div className="s6__container s6__footerin">
+          <div className="s6__footcols">
+            <div className="s6__footcol">
+              <p className="s6__foothead">{L('الخدمات', 'Services')}</p>
+              <Link to="/housing">{L('السكن', 'Housing')}</Link>
+              <Link to="/transport">{L('الرحلات', 'Rides')}</Link>
+              <Link to="/study-spots">{L('المذاكرة', 'Study spots')}</Link>
+              <Link to="/offers">{L('العروض', 'Offers')}</Link>
+            </div>
+            <div className="s6__footcol">
+              <p className="s6__foothead">{L('الحساب', 'Account')}</p>
+              <Link to="/register">{L('حساب جديد', 'New account')}</Link>
+              <Link to="/login">{L('دخول', 'Sign in')}</Link>
+              <Link to="/verify">{L('تأكيد الرقم', 'Verify your number')}</Link>
+              <Link to="/dashboard/student">{L('حسابي', 'My account')}</Link>
+            </div>
+            <div className="s6__footcol">
+              <p className="s6__foothead">{L('عن سهل', 'About SAHL')}</p>
+              <Link to="/about">{L('عن المنصة', 'About the platform')}</Link>
+              <Link to="/services">{L('الخدمات', 'Services')}</Link>
+              <Link to="/contact">{L('تواصل معنا', 'Contact')}</Link>
+            </div>
+            <div className="s6__footcol">
+              <p className="s6__foothead">{L('المساعدة', 'Help')}</p>
+              <Link to="/faq">{L('أسئلة متكررة', 'FAQ')}</Link>
+              <Link to="/transport-policy">{L('سياسة الرحلات', 'Ride policy')}</Link>
+              <Link to="/payment-policy">{L('سياسة الدفع', 'Payment policy')}</Link>
+              <Link to="/privacy">{L('الخصوصية', 'Privacy')}</Link>
+            </div>
+          </div>
+          <div className="s6__footbottom">
+            <span>{L('سهل · منصة طلاب طنطا · الغربية', 'SAHL · for Tanta’s students · Gharbia')}</span>
+            <span>{L('عربي · إنجليزي', 'Arabic · English')}</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

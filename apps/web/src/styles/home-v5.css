@@ -353,6 +353,12 @@
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(50%, 0, 0); }
 }
+
+/* Motion off: the strip becomes a normal swipeable row instead of drifting. */
+@media (prefers-reduced-motion: reduce) {
+  .hp__marquee { overflow-x: auto; mask-image: none; -webkit-mask-image: none; }
+  .hp__track { animation: none; transform: none; }
+}
 .hp__medal {
   inline-size: clamp(7.5rem, 19vw, 11rem);
   display: grid;

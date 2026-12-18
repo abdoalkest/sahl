@@ -77,6 +77,7 @@ function useScene() {
       frame = window.requestAnimationFrame(() => {
         frame = 0;
         const y = window.scrollY;
+        node.dataset.nav = y > 48 ? 'solid' : 'clear';
         const hero = node.querySelector<HTMLElement>('.hp__heroimg');
         const words = node.querySelector<HTMLElement>('.hp__heroinner');
         if (hero && y < window.innerHeight * 1.4) hero.style.transform = `translate3d(0, ${y * 0.28}px, 0)`;
@@ -86,6 +87,7 @@ function useScene() {
         }
       });
     };
+    node.dataset.nav = 'clear';
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
 
@@ -311,8 +313,8 @@ export function HomePage() {
         </div>
         <p className="hp__credits">
           {L(
-            'الصور من Unsplash بترخيص Unsplash المجاني، مش صور من إعلانات حقيقية.',
-            'Photographs from Unsplash under the Unsplash Licence. They are not photographs of real listings.',
+            'الصور من Unsplash وPexels بتراخيصهم المجانية، مش صور من إعلانات حقيقية.',
+            'Photographs from Unsplash and Pexels under their free licences. They are not photographs of real listings.',
           )}
         </p>
       </footer>

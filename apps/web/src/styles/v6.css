@@ -455,3 +455,61 @@
   .s6__step { padding: var(--s6-6); }
   .s6__footerin { padding-block: var(--s6-8) var(--s6-5); }
 }
+
+/* ------------------------------------------------- start-here shortcuts */
+/* Three cards a student can act on: one per row on a phone, three across from
+   900px. Each is a grid of its own so the text keeps a normal measure. */
+.s6__actions {
+  display: grid;
+  gap: var(--s6-4);
+  grid-template-columns: 1fr;
+}
+
+.s6__action {
+  display: grid;
+  gap: var(--s6-2);
+  align-content: start;
+  min-width: 0;
+  padding: var(--s6-5);
+  border: 1px solid var(--s6-line);
+  background: #fff;
+  transition: border-color 0.15s ease;
+}
+
+.s6__action:hover {
+  border-color: var(--s6-green);
+}
+
+.s6__actiontitle {
+  font-size: var(--s6-t-md);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--s6-green);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.s6__actiontext {
+  font-size: var(--s6-t-sm);
+  line-height: 1.7;
+  color: var(--s6-grey);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.s6__actiongo {
+  margin-top: var(--s6-2);
+  font-size: var(--s6-t-md);
+  color: #c45510;
+}
+
+@media (min-width: 760px) {
+  .s6__actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s6-5);
+  }
+
+  .s6__action {
+    padding: var(--s6-6);
+  }
+}

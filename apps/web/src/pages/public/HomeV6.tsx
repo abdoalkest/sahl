@@ -391,7 +391,7 @@ export function HomeV6() {
               {L('إيه اللي محتاجه النهاردة؟', 'What do you need today?')}
             </h2>
           </div>
-          <div className="s6__values">
+          <div className="s6__actions">
             {[
               {
                 href: '/housing',
@@ -410,16 +410,17 @@ export function HomeV6() {
               },
             ].map((action, index) => (
               <Link
-                className="s6__value"
+                className="s6__action"
                 to={action.href}
                 key={action.href}
                 data-reveal
                 style={{ ['--d' as string]: `${index * 60}ms` }}
               >
-                <div>
-                  <p className="s6__valuetitle">{action.title}</p>
-                  <p className="s6__valuetext">{action.text}</p>
-                </div>
+                <p className="s6__actiontitle">{action.title}</p>
+                <p className="s6__actiontext">{action.text}</p>
+                <span className="s6__actiongo" aria-hidden="true">
+                  {locale === 'ar' ? '←' : '→'}
+                </span>
               </Link>
             ))}
           </div>

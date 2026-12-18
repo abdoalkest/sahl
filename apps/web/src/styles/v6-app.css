@@ -1816,3 +1816,70 @@ textarea:focus-visible {
 @media (max-width: 640px) {
   .search-page { padding-block: var(--a-4) var(--a-6); gap: var(--a-4); }
 }
+
+/* ---------- one quiet "more" menu so the bar stays three things wide ------ */
+.sahl-more { position: relative; }
+.sahl-more__summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sahl-more__summary::-webkit-details-marker { display: none; }
+.sahl-more__summary::after {
+  content: '';
+  inline-size: 6px;
+  block-size: 6px;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+  opacity: 0.65;
+}
+.sahl-more[open] > .sahl-more__summary { color: var(--a-green); }
+.sahl-more__list {
+  position: absolute;
+  inset-block-start: calc(100% + 10px);
+  inset-inline-end: 0;
+  min-inline-size: 190px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--a-rule);
+  box-shadow: 0 18px 40px rgba(16, 40, 30, 0.1);
+  z-index: 40;
+}
+.sahl-more__link {
+  display: block;
+  padding: 10px 12px;
+  color: var(--a-ink);
+  text-decoration: none;
+  font-size: var(--a-16);
+}
+.sahl-more__link:hover { background: var(--a-paper); color: var(--a-green); }
+/* one weight, one size, one baseline for every header control */
+.sahl-header__actions { display: flex; align-items: center; gap: 10px; }
+.sahl-header__nav { display: flex; align-items: center; gap: clamp(14px, 1.6vw, 26px); }
+.sahl-searchtoggle, .sahl-header__burger { inline-size: 40px; block-size: 40px; display: grid; place-items: center; }
+
+/* the bar keeps three things and a menu: below the desktop rail the links fold into the burger */
+@media (max-width: 1023px) {
+  .sahl-header__nav { display: none; }
+}
+@media (max-width: 899px) {
+  .sahl-header__actions > a[href="/login"] { display: none; }
+}
+@media (max-width: 420px) {
+  .sahl-header__actions > a[href="/register"] { display: none; }
+  .sahl-header__inner { gap: 8px; }
+}
+
+/* one search affordance per width, and no burger while the rail is visible */
+@media (min-width: 1080px) {
+  .sahl-searchtoggle { display: none; }
+}
+@media (min-width: 1024px) {
+  .sahl-header__burger { display: none; }
+}
+[dir='rtl'] .sahl-more__summary::after { transform: rotate(-45deg) translateY(-1px); }

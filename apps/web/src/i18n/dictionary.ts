@@ -13,6 +13,8 @@ export const dictionary = {
   'nav.home': { ar: 'الرئيسية', en: 'Home' },
   'nav.services': { ar: 'الخدمات', en: 'Services' },
   'nav.offers': { ar: 'العروض', en: 'Offers' },
+  'nav.housing': { ar: 'السكن', en: 'Housing' },
+  'nav.more': { ar: 'المزيد', en: 'More' },
   'nav.about': { ar: 'من نحن', en: 'About' },
   'nav.faq': { ar: 'الأسئلة الشائعة', en: 'FAQ' },
   'nav.contact': { ar: 'تواصل معنا', en: 'Contact' },

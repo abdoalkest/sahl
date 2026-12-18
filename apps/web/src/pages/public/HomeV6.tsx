@@ -158,9 +158,6 @@ export function HomeV6() {
                 <path d="M16 16l4.5 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
               </svg>
             </button>
-            <button type="button" className="s6__lang" onClick={toggleLocale}>
-              {locale === 'ar' ? 'EN' : 'AR'}
-            </button>
             <Link className="s6__signin" to="/login">
               {L('دخول', 'Sign in')}
             </Link>

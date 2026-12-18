@@ -90,6 +90,11 @@ const PUBLIC_LINKS = [
   { to: '/', key: 'nav.home' as const, icon: 'home' },
   { to: '/services', key: 'nav.services' as const, icon: 'list' },
   { to: '/offers', key: 'nav.offers' as const, icon: 'tag' },
+  { to: '/housing', key: 'nav.housing' as const, icon: 'home' },
+] as const;
+
+/** Everything else lives behind one quiet menu, so the bar stays three things wide. */
+const MORE_LINKS = [
   { to: '/about', key: 'nav.about' as const, icon: 'info' },
   { to: '/faq', key: 'nav.faq' as const, icon: 'help' },
   { to: '/contact', key: 'nav.contact' as const, icon: 'mail' },
@@ -142,6 +147,18 @@ export function PublicHeader() {
               {t(link.key)}
             </NavLink>
           ))}
+          <details className="sahl-more">
+            <summary className="sahl-header__link sahl-more__summary">{t('nav.more')}</summary>
+            <ul className="sahl-more__list">
+              {MORE_LINKS.map((link) => (
+                <li key={link.to}>
+                  <NavLink to={link.to} className="sahl-more__link">
+                    {t(link.key)}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </details>
         </nav>
 
         <div className="sahl-header__actions">
@@ -182,7 +199,6 @@ export function PublicHeader() {
           >
             <SearchIcon size={20} />
           </button>
-          <LanguageToggle />
           {account ? (
             <Button size="sm" to={ROLE_HOME_PATH[account.role]}>
               {t('dash.account')}
@@ -212,7 +228,7 @@ export function PublicHeader() {
       {open && (
         <div className="sahl-mobile-menu" id="sahl-mobile-menu">
           <nav aria-label={t('nav.openMenu')}>
-            {PUBLIC_LINKS.map((link) => {
+            {[...PUBLIC_LINKS, ...MORE_LINKS].map((link) => {
               const Icon = MENU_ICONS[link.icon];
               return (
                 <NavLink key={link.to} to={link.to} className="sahl-mobile-menu__link">

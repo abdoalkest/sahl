@@ -1810,3 +1810,9 @@ textarea:focus-visible {
   .booking input[name="seats"] { max-width: 160px; }
   .booking input[name="moveIn"] { max-width: 220px; }
 }
+
+/* a results page closes on its content instead of leaving a screen of air */
+.search-page { padding-block: var(--a-5) var(--a-8); gap: var(--a-5); }
+@media (max-width: 640px) {
+  .search-page { padding-block: var(--a-4) var(--a-6); gap: var(--a-4); }
+}

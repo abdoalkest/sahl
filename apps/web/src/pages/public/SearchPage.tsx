@@ -67,7 +67,7 @@ export function SearchPage() {
         </div>
       </header>
 
-      <div className="container page-body">
+      <div className="container page-body search-page">
         {state.status === 'idle' && (
           <p className="search__hint">{L('اكتب كلمتين على الأقل عشان نبدأ.', 'Type at least two letters to start.')}</p>
         )}

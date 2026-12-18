@@ -68,6 +68,8 @@ function statusForCode(code: ApiErrorCode): number {
     case 'RATE_LIMITED':
       return 429;
     case 'DATABASE_NOT_CONFIGURED':
+    case 'PHONE_PENDING':
+      return 403;
     case 'DATABASE_UNAVAILABLE':
       return 503;
     default:

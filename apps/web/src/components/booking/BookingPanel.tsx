@@ -201,6 +201,12 @@ export function BookingPanel({
     } catch (error) {
       if (error instanceof ApiRequestError && error.code === 'CONFLICT') {
         setConflict(error.message);
+      } else if (error instanceof ApiRequestError && error.code === 'PHONE_PENDING') {
+        setFailure(
+          ar
+            ? 'موبايلك قيد المراجعة، هنفعّله قريب.'
+            : 'Your mobile number is under review. We will activate it soon.',
+        );
       } else if (error instanceof ApiRequestError && error.code === 'FORBIDDEN') {
         setFailure(ar ? 'لازم توثّق حسابك قبل الطلب.' : 'Verify your account before sending this.');
       } else if (error instanceof ApiRequestError && error.code === 'UNAUTHORIZED') {

@@ -15,6 +15,8 @@ export function AdminOverviewPage() {
     data?: AdminOverview;
     message?: string;
   }>({ status: 'loading' });
+  const [phones, setPhones] = useState<{ id: string; fullName: string; phone: string; email: string }[]>([]);
+  const [phoneNote, setPhoneNote] = useState<string>('');
 
   useEffect(() => {
     let cancelled = false;
@@ -28,11 +30,27 @@ export function AdminOverviewPage() {
           message: error instanceof ApiRequestError ? error.message : L('حصل خطأ', 'Something went wrong'),
         });
       });
+    api
+      .pendingPhones()
+      .then((data) => !cancelled && setPhones(data.users))
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const confirmPhone = async (userId: string) => {
+    try {
+      await api.verifyPhone(userId);
+      setPhones((rows) => rows.filter((row) => row.id !== userId));
+      setPhoneNote(L('اتوثّق الموبايل، واتسجل في سجل المراجعة.', 'Mobile verified and written to the audit log.'));
+    } catch (error) {
+      setPhoneNote(
+        error instanceof ApiRequestError ? error.message : L('مش قادر أوثّق الموبايل دلوقتي.', 'Could not verify that number.'),
+      );
+    }
+  };
 
   const data = state.data;
   const oldest = data?.queue[0] ?? null;
@@ -72,6 +90,31 @@ export function AdminOverviewPage() {
     >
       {state.status === 'loading' && <p className="ops__state-line">{L('بنجهز الصفحة', 'Reading the platform')}</p>}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
+
+      {phones.length > 0 && (
+        <OpsSection
+          title={L('موبايلات محتاجة توثيق', 'Mobiles waiting to be verified')}
+          note={L(
+            'مفيش رسايل SMS متوصّلة، فالتوثيق بيتم هنا بضغطة، وكل ضغطة بتتسجل باسمك ووقتها.',
+            'No SMS is connected, so numbers are confirmed here by hand. Every click is logged with your name and the time.',
+          )}
+        >
+          {phoneNote && <p className="ops__note">{phoneNote}</p>}
+          <div className="ops__list">
+            {phones.map((row) => (
+              <div className="ops__row" key={row.id}>
+                <div>
+                  <b>{row.fullName}</b>
+                  <span className="ops__muted"> · {phone(row.phone)} · {row.email}</span>
+                </div>
+                <button className="ops__act ops__act--solid" type="button" onClick={() => confirmPhone(row.id)}>
+                  {L('وثّق الموبايل', 'Verify the mobile')}
+                </button>
+              </div>
+            ))}
+          </div>
+        </OpsSection>
+      )}
 
       {data && (
         <div className="ops__two">

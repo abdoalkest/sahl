@@ -356,6 +356,23 @@ export const api = {
     ),
 
   adminOverview: () => catalogRequest<AdminOverview>('/admin/overview'),
+  pendingPhones: () =>
+    catalogRequest<{
+      users: {
+        id: string;
+        fullName: string;
+        email: string;
+        phone: string;
+        role: string;
+        emailVerified: boolean;
+        createdAt: string;
+      }[];
+    }>('/admin/phones'),
+  verifyPhone: (userId: string) =>
+    catalogRequest<{ user: { id: string; phone: string; phoneVerified: boolean }; verifiedAt?: string }>(
+      `/admin/phones/${userId}/verify`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+    ),
   driverDashboard: () => catalogRequest<DriverDashboard>('/provider/dashboard'),
 
   decideBooking: (bookingId: string, decision: 'ACCEPT' | 'REJECT') =>

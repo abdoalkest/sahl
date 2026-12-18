@@ -82,6 +82,16 @@ export function requireVerified(req: Request, _res: Response, next: NextFunction
     return;
   }
   if (!req.auth.emailVerified || !req.auth.phoneVerified) {
+    if (req.auth.emailVerified && !req.auth.phoneVerified) {
+      next(
+        new HttpError(
+          403,
+          'PHONE_PENDING',
+          'Your mobile number is under review. We will activate it soon.',
+        ),
+      );
+      return;
+    }
     next(
       new HttpError(
         403,

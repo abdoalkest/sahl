@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router11;
+    module2.exports = Router12;
     module2.exports.Route = Route;
-    function Router11(options) {
-      if (!(this instanceof Router11)) {
-        return new Router11(options);
+    function Router12(options) {
+      if (!(this instanceof Router12)) {
+        return new Router12(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router11.prototype = function() {
+    Router12.prototype = function() {
     };
-    Router11.prototype.param = function param(name, fn) {
+    Router12.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router11.prototype.handle = function handle(req, res, callback) {
+    Router12.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router11.prototype.use = function use(handler) {
+    Router12.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router11.prototype.route = function route(path2) {
+    Router12.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router11.prototype.listRoutes = function listRoutes() {
+    Router12.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router11.prototype[method] = function(path2) {
+      Router12.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router11 = require_router();
+    var Router12 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router11({
+            router = new Router12({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router11 = require_router();
+    var Router12 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router11.Route;
-    exports2.Router = Router11;
+    exports2.Route = Router12.Route;
+    exports2.Router = Router12;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -47700,6 +47700,8 @@ function statusForCode(code) {
     case "RATE_LIMITED":
       return 429;
     case "DATABASE_NOT_CONFIGURED":
+    case "PHONE_PENDING":
+      return 403;
     case "DATABASE_UNAVAILABLE":
       return 503;
     default:
@@ -47941,7 +47943,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express11 = __toESM(require_express2(), 1);
+var import_express12 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -49948,6 +49950,16 @@ function requireVerified(req, _res, next) {
     return;
   }
   if (!req.auth.emailVerified || !req.auth.phoneVerified) {
+    if (req.auth.emailVerified && !req.auth.phoneVerified) {
+      next(
+        new HttpError(
+          403,
+          "PHONE_PENDING",
+          "Your mobile number is under review. We will activate it soon."
+        )
+      );
+      return;
+    }
     next(
       new HttpError(
         403,
@@ -51685,13 +51697,95 @@ adminOverviewRouter.get(
   })
 );
 
-// apps/api/src/modules/booking/booking.routes.ts
+// apps/api/src/modules/dashboard/admin.phone.routes.ts
 var import_express9 = __toESM(require_express2(), 1);
+init_prisma();
+init_http();
+var adminPhoneRouter = (0, import_express9.Router)();
+adminPhoneRouter.use(requireAuth, requireRole("ADMIN"));
+adminPhoneRouter.get(
+  "/phones",
+  asyncHandler(async (_req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const users = await prisma2.user.findMany({
+      where: { phoneVerifiedAt: null, status: "ACTIVE" },
+      orderBy: { createdAt: "asc" },
+      take: 30,
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        role: true,
+        emailVerifiedAt: true,
+        createdAt: true
+      }
+    });
+    sendData(res, {
+      users: users.map((user) => ({
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        emailVerified: Boolean(user.emailVerifiedAt),
+        createdAt: user.createdAt
+      }))
+    });
+  })
+);
+adminPhoneRouter.post(
+  "/phones/:userId/verify",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const userId = String(req.params.userId);
+    const user = await prisma2.user.findUnique({
+      where: { id: userId },
+      select: { id: true, fullName: true, phone: true, phoneVerifiedAt: true }
+    });
+    if (!user) throw HttpError.notFound("That account does not exist.");
+    if (user.phoneVerifiedAt) {
+      sendData(res, { user: { id: user.id, phone: user.phone, phoneVerified: true }, already: true });
+      return;
+    }
+    const now = /* @__PURE__ */ new Date();
+    const updated = await prisma2.$transaction(async (tx) => {
+      const row = await tx.user.update({
+        where: { id: user.id },
+        data: { phoneVerifiedAt: now },
+        select: { id: true, phone: true, phoneVerifiedAt: true }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "PHONE_VERIFIED_BY_ADMIN",
+          entityType: "User",
+          entityId: user.id,
+          before: { phoneVerifiedAt: null },
+          after: { phoneVerifiedAt: now.toISOString() },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return row;
+    });
+    sendData(res, {
+      user: { id: updated.id, phone: updated.phone, phoneVerified: Boolean(updated.phoneVerifiedAt) },
+      verifiedAt: updated.phoneVerifiedAt,
+      by: req.auth.userId
+    });
+  })
+);
+
+// apps/api/src/modules/booking/booking.routes.ts
+var import_express10 = __toESM(require_express2(), 1);
 var import_node_crypto7 = require("crypto");
 init_zod();
 init_prisma();
 init_http();
-var bookingRouter = (0, import_express9.Router)();
+var bookingRouter = (0, import_express10.Router)();
 var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto7.randomBytes)(3).toString("hex").toUpperCase()}`;
 var cents = (value) => Math.round(Number(value ?? 0) * 100);
 var money4 = (value) => (value / 100).toFixed(2);
@@ -52388,11 +52482,11 @@ bookingRouter.post(
 );
 
 // apps/api/src/modules/ai/ai.routes.ts
-var import_express10 = __toESM(require_express2(), 1);
+var import_express11 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var aiRouter = (0, import_express10.Router)();
+var aiRouter = (0, import_express11.Router)();
 var askInput = external_exports.object({
   message: external_exports.string().trim().min(2).max(600),
   locale: external_exports.enum(["ar", "en"]).default("ar"),
@@ -52564,7 +52658,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express11.default)();
+  const app2 = (0, import_express12.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -52574,8 +52668,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express11.default.json({ limit: "256kb" }));
-  app2.use(import_express11.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express12.default.json({ limit: "256kb" }));
+  app2.use(import_express12.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -52594,6 +52688,7 @@ function createApp() {
   app2.use("/api/v1/verification", verificationRouter);
   app2.use("/api/v1/admin", adminVerificationRouter);
   app2.use("/api/v1/admin", adminOverviewRouter);
+  app2.use("/api/v1/admin", adminPhoneRouter);
   app2.use("/api/v1/provider", providerRouter);
   app2.use("/api/v1/provider", providerDashboardRouter);
   app2.use("/api/v1", bookingRouter);

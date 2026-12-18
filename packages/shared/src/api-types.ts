@@ -11,6 +11,7 @@ export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
+  | 'PHONE_PENDING'
   | 'CONFLICT'
   | 'VERIFICATION_REQUIRED'
   | 'PAYLOAD_TOO_LARGE'

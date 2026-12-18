@@ -13,6 +13,7 @@ import { providerRouter } from './modules/provider/provider.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { providerDashboardRouter } from './modules/dashboard/provider.dashboard.routes.js';
 import { adminOverviewRouter } from './modules/dashboard/admin.overview.routes.js';
+import { adminPhoneRouter } from './modules/dashboard/admin.phone.routes.js';
 import { bookingRouter } from './modules/booking/booking.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { attachAuth } from './middleware/auth.js';
@@ -54,6 +55,7 @@ export function createApp(): Express {
   app.use('/api/v1/verification', verificationRouter);
   app.use('/api/v1/admin', adminVerificationRouter);
   app.use('/api/v1/admin', adminOverviewRouter);
+  app.use('/api/v1/admin', adminPhoneRouter);
   app.use('/api/v1/provider', providerRouter);
   app.use('/api/v1/provider', providerDashboardRouter);
   app.use('/api/v1', bookingRouter);

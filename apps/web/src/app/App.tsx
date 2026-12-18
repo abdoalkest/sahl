@@ -1,4 +1,12 @@
 import { useEffect } from 'react';
+import { Navigate } from 'react-router-dom';
+import { ROLE_HOME_PATH, type Role } from '@sahl/shared';
+import { AuthProvider, useAuth } from '../auth/AuthContext';
+import { SignInPage } from '../pages/auth/SignInPage';
+import { RegisterPage } from '../pages/auth/RegisterPage';
+import { VerifyPage } from '../pages/auth/VerifyPage';
+import { ForgotPasswordPage, ResetPasswordPage } from '../pages/auth/PasswordPages';
+import { Spinner } from '../components/ui/primitives';
 import { CatalogPage } from '../pages/public/CatalogPage';
 import { Information } from '../pages/public/Information';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -20,6 +28,7 @@ function Planned({ title, subtitle }: { title: Localized; subtitle?: Localized }
 export function App() {
   return (
     <LocaleProvider>
+      <AuthProvider>
       <BrowserRouter>
         <ScrollLocation />
         <Routes>
@@ -40,13 +49,12 @@ export function App() {
               </PublicShell>
             }
           />
-          <Route path="/dashboard/student" element={<DashboardPage role="STUDENT" />} />
-          <Route path="/dashboard/driver" element={<DashboardPage role="DRIVER" />} />
-          <Route path="/dashboard/property" element={<DashboardPage role="PROPERTY_OWNER" />} />
-          <Route path="/dashboard/restaurant" element={<DashboardPage role="RESTAURANT_OWNER" />} />
-          <Route path="/dashboard/admin" element={<DashboardPage role="ADMIN" />} />
-
           </>)}
+          <Route path="/dashboard/student" element={<RequireRole role="STUDENT"><DashboardPage role="STUDENT" /></RequireRole>} />
+          <Route path="/dashboard/driver" element={<RequireRole role="DRIVER"><DashboardPage role="DRIVER" /></RequireRole>} />
+          <Route path="/dashboard/property" element={<RequireRole role="PROPERTY_OWNER"><DashboardPage role="PROPERTY_OWNER" /></RequireRole>} />
+          <Route path="/dashboard/restaurant" element={<RequireRole role="RESTAURANT_OWNER"><DashboardPage role="RESTAURANT_OWNER" /></RequireRole>} />
+          <Route path="/dashboard/admin" element={<RequireRole role="ADMIN"><DashboardPage role="ADMIN" /></RequireRole>} />
 
           {(['offers','transport','housing','study-spots'] as const).flatMap(service => [
             <Route key={service} path={`/${service}`} element={<PublicShell><CatalogPage service={service}/></PublicShell>} />,
@@ -55,18 +63,11 @@ export function App() {
           {(['about','services','faq','contact','privacy','terms','transport-policy','payment-policy','ai'] as const).map(page =>
             <Route key={page} path={`/${page}`} element={<PublicShell><Information page={page}/></PublicShell>} />,
           )}
-          <Route
-            path="/login"
-            element={
-              <Planned title={["تسجيل الدخول", "Sign in"]} />
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              <Planned title={["إنشاء حساب", "Create account"]} subtitle={["لكل دور نموذج تسجيل مختلف: طالب، سائق، صاحب سكن، صاحب نشاط.", "Separate registration forms are planned for students, drivers, property owners and businesses."]} />
-            }
-          />
+          <Route path="/login" element={<SignInPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/verify" element={<VerifyPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route
             path="/join"
             element={
@@ -81,8 +82,32 @@ export function App() {
           />
         </Routes>
       </BrowserRouter>
+      </AuthProvider>
     </LocaleProvider>
   );
+}
+
+/**
+ * A guarded area. The API is the authority on every request; this only keeps a
+ * signed-out visitor from staring at a shell that will never fill.
+ */
+function RequireRole({ role, children }: { role: Role; children: React.ReactNode }) {
+  const { state } = useAuth();
+  const location = useLocation();
+  if (state.status === 'loading') {
+    return (
+      <div className="auth-loading">
+        <Spinner label="Loading" />
+      </div>
+    );
+  }
+  if (state.status === 'signedOut') {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
+  if (state.me.user.role !== role) {
+    return <Navigate to={ROLE_HOME_PATH[state.me.user.role]} replace />;
+  }
+  return <>{children}</>;
 }
 
 function ScrollLocation() {

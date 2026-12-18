@@ -1,0 +1,459 @@
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { Prisma, type PrismaClient, type User } from '@prisma/client';
+import type { AuthMe, AuthSession, Role, SessionUser } from '@sahl/shared';
+import { env } from '../../env.js';
+import { HttpError } from '../../lib/http.js';
+import { hashPassword, verifyPassword } from '../../lib/password.js';
+import { hashToken } from '../../middleware/auth.js';
+import { logger } from '../../lib/logger.js';
+
+const SESSION_DAYS = 30;
+const CODE_MINUTES = 10;
+const CODE_ATTEMPTS = 5;
+
+export const devCodeDelivery = env.nodeEnv !== 'production';
+
+export function toSessionUser(user: User): SessionUser {
+  return {
+    id: user.id,
+    email: user.email,
+    phone: user.phone,
+    fullName: user.fullName,
+    role: user.role,
+    status: user.status,
+    preferredLocale: user.preferredLocale,
+    emailVerified: user.emailVerifiedAt !== null,
+    phoneVerified: user.phoneVerifiedAt !== null,
+    createdAt: user.createdAt.toISOString(),
+    lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+  };
+}
+
+export type SessionMeta = { ipAddress: string | null; userAgent: string | null };
+
+/**
+ * The session token exists in the client's cookie only. What the database keeps
+ * is its SHA-256, so a database read cannot be replayed as a live login, and
+ * revoking a session is a single row update that takes effect on the next call.
+ */
+export async function createSession(
+  prisma: PrismaClient,
+  userId: string,
+  meta: SessionMeta,
+): Promise<{ token: string; expiresAt: Date }> {
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
+  await prisma.userSession.create({
+    data: {
+      userId,
+      tokenHash: hashToken(token),
+      expiresAt,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent?.slice(0, 300) ?? null,
+    },
+  });
+  return { token, expiresAt };
+}
+
+function codeHash(code: string, userId: string, purpose: string): string {
+  return createHash('sha256').update(`${code}:${userId}:${purpose}`).digest('hex');
+}
+
+/**
+ * Codes are six digits, hashed, single use, ten minutes, five attempts. Delivery
+ * is logged rather than sent: no mail or SMS provider is connected in this
+ * build, so outside development the code cannot leave the server and the
+ * response says so instead of pretending a message went out.
+ */
+async function issueCode(
+  prisma: PrismaClient,
+  user: User,
+  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET',
+): Promise<string> {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const target = purpose === 'PHONE_VERIFICATION' ? user.phone : user.email;
+  await prisma.$transaction([
+    prisma.verificationCode.updateMany({
+      where: { userId: user.id, purpose, consumedAt: null },
+      data: { consumedAt: new Date() },
+    }),
+    prisma.verificationCode.create({
+      data: {
+        userId: user.id,
+        purpose,
+        target,
+        codeHash: codeHash(code, user.id, purpose),
+        expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000),
+      },
+    }),
+  ]);
+  if (devCodeDelivery) {
+    logger.info('verification_code_issued', { userId: user.id, purpose, target, code });
+  } else {
+    logger.warn('verification_code_not_delivered', {
+      userId: user.id,
+      purpose,
+      reason: 'no mail or sms provider configured',
+    });
+  }
+  return code;
+}
+
+async function consumeCode(
+  prisma: PrismaClient,
+  user: User,
+  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET',
+  code: string,
+): Promise<void> {
+  const record = await prisma.verificationCode.findFirst({
+    where: { userId: user.id, purpose, consumedAt: null },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!record) throw new HttpError(422, 'VALIDATION_ERROR', 'Ask for a new code first.');
+  if (record.expiresAt.getTime() <= Date.now()) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'That code has expired. Ask for a new one.');
+  }
+  if (record.attempts >= CODE_ATTEMPTS) {
+    throw new HttpError(429, 'RATE_LIMITED', 'Too many wrong attempts. Ask for a new code.');
+  }
+  if (record.codeHash !== codeHash(code.trim(), user.id, purpose)) {
+    await prisma.verificationCode.update({
+      where: { id: record.id },
+      data: { attempts: { increment: 1 } },
+    });
+    throw new HttpError(422, 'VALIDATION_ERROR', 'That code is not right.');
+  }
+  await prisma.verificationCode.update({
+    where: { id: record.id },
+    data: { consumedAt: new Date() },
+  });
+}
+
+function slugify(value: string): string {
+  const latin = value
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return latin.length >= 3 ? latin : 'business';
+}
+
+export type RegisterInput = {
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+  locale: 'AR' | 'EN';
+  role: Exclude<Role, 'ADMIN'>;
+  city?: string;
+  student?: { university: string; faculty: string; academicYear: string; studentNumber: string };
+  business?: {
+    name: string;
+    businessType: 'RESTAURANT' | 'CAFE' | 'STORE' | 'SERVICE_PROVIDER';
+    area: string;
+    addressLine: string;
+    phone: string;
+    description?: string;
+  };
+};
+
+export async function register(
+  prisma: PrismaClient,
+  input: RegisterInput,
+  meta: SessionMeta,
+): Promise<{ user: User; token: string; devCodes: { email: string; phone: string } }> {
+  const passwordHash = await hashPassword(input.password);
+  let user: User;
+  try {
+    user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email: input.email,
+          phone: input.phone,
+          passwordHash,
+          fullName: input.fullName,
+          role: input.role,
+          preferredLocale: input.locale,
+          ...(input.role === 'STUDENT' && input.student
+            ? {
+                studentProfile: {
+                  create: {
+                    university: input.student.university,
+                    faculty: input.student.faculty,
+                    academicYear: input.student.academicYear,
+                    studentNumber: input.student.studentNumber,
+                    city: input.city ?? null,
+                  },
+                },
+              }
+            : {}),
+          ...(input.role === 'DRIVER'
+            ? { driverProfile: { create: { city: input.city ?? null } } }
+            : {}),
+          ...(input.role === 'PROPERTY_OWNER'
+            ? { propertyOwnerProfile: { create: { city: input.city ?? null } } }
+            : {}),
+        },
+      });
+      if (input.role === 'RESTAURANT_OWNER' && input.business) {
+        const suffix = randomBytes(3).toString('hex');
+        await tx.restaurant.create({
+          data: {
+            ownerId: created.id,
+            name: input.business.name,
+            slug: `${slugify(input.business.name)}-${suffix}`,
+            businessType: input.business.businessType,
+            description: input.business.description ?? null,
+            addressLine: input.business.addressLine,
+            area: input.business.area,
+            phone: input.business.phone,
+            verificationStatus: 'NOT_SUBMITTED',
+            isActive: false,
+          },
+        });
+      }
+      return created;
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const field = String((error.meta?.target as string[] | undefined)?.[0] ?? 'email');
+      throw new HttpError(
+        409,
+        'CONFLICT',
+        field === 'phone'
+          ? 'This mobile number already has an account.'
+          : 'This email already has an account.',
+        { field },
+      );
+    }
+    throw error;
+  }
+
+  const devCodes = {
+    email: await issueCode(prisma, user, 'EMAIL_VERIFICATION'),
+    phone: await issueCode(prisma, user, 'PHONE_VERIFICATION'),
+  };
+  const { token } = await createSession(prisma, user.id, meta);
+  return { user, token, devCodes };
+}
+
+/** A small in-process guard against password guessing on one account. */
+const failures = new Map<string, { count: number; firstAt: number }>();
+const FAILURE_WINDOW = 15 * 60_000;
+const FAILURE_LIMIT = 10;
+
+function noteFailure(key: string): void {
+  const now = Date.now();
+  const entry = failures.get(key);
+  if (!entry || now - entry.firstAt > FAILURE_WINDOW) {
+    failures.set(key, { count: 1, firstAt: now });
+    return;
+  }
+  entry.count += 1;
+}
+
+export async function login(
+  prisma: PrismaClient,
+  email: string,
+  password: string,
+  meta: SessionMeta,
+): Promise<{ user: User; token: string }> {
+  const key = email;
+  const entry = failures.get(key);
+  if (entry && Date.now() - entry.firstAt <= FAILURE_WINDOW && entry.count >= FAILURE_LIMIT) {
+    throw new HttpError(429, 'RATE_LIMITED', 'Too many attempts. Try again in a few minutes.');
+  }
+  const user = await prisma.user.findUnique({ where: { email } });
+  const matches = user ? await verifyPassword(password, user.passwordHash) : false;
+  if (!user || !matches) {
+    noteFailure(key);
+    throw new HttpError(401, 'UNAUTHORIZED', 'Email or password is not correct.');
+  }
+  if (user.deletedAt || user.status !== 'ACTIVE') {
+    throw new HttpError(403, 'FORBIDDEN', 'This account is not active. Contact support.');
+  }
+  failures.delete(key);
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  const { token } = await createSession(prisma, user.id, meta);
+  return { user, token };
+}
+
+export async function me(prisma: PrismaClient, userId: string, currentSessionId: string): Promise<AuthMe> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      studentProfile: true,
+      driverProfile: true,
+      propertyOwnerProfile: true,
+      restaurants: { select: { id: true, name: true, verificationStatus: true }, take: 1 },
+      verificationRequests: { orderBy: { submittedAt: 'desc' }, take: 1 },
+      sessions: {
+        where: { revokedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+      },
+    },
+  });
+  if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
+
+  const profile: Record<string, string | null> | null =
+    user.role === 'STUDENT'
+      ? {
+          university: user.studentProfile?.university ?? null,
+          faculty: user.studentProfile?.faculty ?? null,
+          academicYear: user.studentProfile?.academicYear ?? null,
+          studentNumber: user.studentProfile?.studentNumber ?? null,
+          city: user.studentProfile?.city ?? null,
+        }
+      : user.role === 'DRIVER'
+        ? { city: user.driverProfile?.city ?? null }
+        : user.role === 'PROPERTY_OWNER'
+          ? { city: user.propertyOwnerProfile?.city ?? null }
+          : null;
+
+  const request = user.verificationRequests[0] ?? null;
+  return {
+    user: toSessionUser(user),
+    profile,
+    business: user.restaurants[0] ?? null,
+    verification: request
+      ? {
+          role: request.role,
+          status: request.status,
+          submittedAt: request.submittedAt.toISOString(),
+          decisionReason: request.decisionReason,
+        }
+      : null,
+    sessions: user.sessions.map((session) => ({
+      id: session.id,
+      createdAt: session.createdAt.toISOString(),
+      expiresAt: session.expiresAt.toISOString(),
+      ipAddress: session.ipAddress,
+      userAgent: session.userAgent,
+      current: session.id === currentSessionId,
+    })),
+  };
+}
+
+export async function revokeSession(prisma: PrismaClient, userId: string, sessionId: string): Promise<void> {
+  const result = await prisma.userSession.updateMany({
+    where: { id: sessionId, userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  if (result.count === 0) throw new HttpError(404, 'NOT_FOUND', 'That session is not active.');
+}
+
+export async function revokeOtherSessions(
+  prisma: PrismaClient,
+  userId: string,
+  keepSessionId: string,
+): Promise<number> {
+  const result = await prisma.userSession.updateMany({
+    where: { userId, revokedAt: null, id: { not: keepSessionId } },
+    data: { revokedAt: new Date() },
+  });
+  return result.count;
+}
+
+export async function revokeAllSessions(prisma: PrismaClient, userId: string): Promise<void> {
+  await prisma.userSession.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}
+
+export async function resendCode(
+  prisma: PrismaClient,
+  userId: string,
+  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION',
+): Promise<string> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
+  if (purpose === 'EMAIL_VERIFICATION' && user.emailVerifiedAt) {
+    throw new HttpError(409, 'CONFLICT', 'Your email is already confirmed.');
+  }
+  if (purpose === 'PHONE_VERIFICATION' && user.phoneVerifiedAt) {
+    throw new HttpError(409, 'CONFLICT', 'Your mobile number is already confirmed.');
+  }
+  return issueCode(prisma, user, purpose);
+}
+
+export async function verifyCode(
+  prisma: PrismaClient,
+  userId: string,
+  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION',
+  code: string,
+): Promise<User> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
+  await consumeCode(prisma, user, purpose, code);
+  return prisma.user.update({
+    where: { id: user.id },
+    data:
+      purpose === 'EMAIL_VERIFICATION'
+        ? { emailVerifiedAt: user.emailVerifiedAt ?? new Date() }
+        : { phoneVerifiedAt: user.phoneVerifiedAt ?? new Date() },
+  });
+}
+
+export async function requestPasswordReset(prisma: PrismaClient, email: string): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { email } });
+  // The answer is the same whether or not the address exists.
+  if (!user || user.deletedAt) return;
+  await issueCode(prisma, user, 'PASSWORD_RESET');
+}
+
+export async function resetPassword(
+  prisma: PrismaClient,
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) throw new HttpError(422, 'VALIDATION_ERROR', 'That code is not right.');
+  await consumeCode(prisma, user, 'PASSWORD_RESET', code);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await hashPassword(newPassword) },
+  });
+  // A reset ends every existing session: whoever had the old password is out.
+  await revokeAllSessions(prisma, user.id);
+}
+
+export async function changePassword(
+  prisma: PrismaClient,
+  userId: string,
+  currentSessionId: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
+  if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'Your current password is not right.');
+  }
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await hashPassword(newPassword) },
+  });
+  await prisma.userSession.updateMany({
+    where: { userId, revokedAt: null, id: { not: currentSessionId } },
+    data: { revokedAt: new Date() },
+  });
+}
+
+export function toAuthSession(session: {
+  id: string;
+  createdAt: Date;
+  expiresAt: Date;
+  ipAddress: string | null;
+  userAgent: string | null;
+}): AuthSession {
+  return {
+    id: session.id,
+    createdAt: session.createdAt.toISOString(),
+    expiresAt: session.expiresAt.toISOString(),
+    ipAddress: session.ipAddress,
+    userAgent: session.userAgent,
+    current: false,
+  };
+}

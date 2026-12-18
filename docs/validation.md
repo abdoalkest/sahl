@@ -7,3 +7,12 @@
 - **Blocked:** Neon credentials and project/branch verification. Local PostgreSQL proof is not evidence that Neon is wired.
 
 The final Chrome capture checked Arabic RTL and English LTR at 390, 768 and 1440 CSS pixels for the homepage, and desktop previews for the component library and each dashboard in both directions. The English mobile overflow measured on the first pass was removed. Screenshots use the empty local database, not Neon. The component gallery uses placeholders only as labeled UI specimens.
+
+
+## Accounts, 18 Dec 2026
+
+Run against a fresh local PostgreSQL database (`sahl_accounts`) with the API on port 4000 and the web app on 5173.
+
+- `tools/verify-auth.mjs` drives the API directly: registration for all four self-registerable roles, duplicate email and duplicate phone refused with the offending field named, weak password and foreign number refused, wrong password refused, sign-in with a differently-cased email, `/auth/me` closed without a session, a wrong confirmation code refused, the right one accepted and then refused on reuse, resend voiding the previous code, revoking the other session, an unknown address getting the same 202 as a real one, password reset refusing a wrong code then accepting the right one and ending every session, and a password change keeping only the current session. Rows afterwards: one user per role, four email codes, five phone codes, one reset code, seven sessions of which four revoked, one restaurant in `NOT_SUBMITTED`, and scrypt hashes 126 characters long.
+- `tools/verify-accounts.mjs` drives the browser: registering a student, confirming both codes from the development note, the student dashboard showing that account, signing out, a guarded dashboard redirecting to sign-in with a `next` parameter, signing in again, another role's dashboard redirecting home, the forgot and reset screens, the old password refused and the new one accepted, every other role signing in to its own dashboard, the admin account signing in, and English on the registration and dashboard screens. 25 screenshots at 390 and 1440 in Arabic plus two in English, all with zero horizontal overflow and zero console errors.
+- Cookie check on a real sign-in: `HttpOnly; SameSite=Lax`, and a cross-origin POST with a live cookie is refused with 403.

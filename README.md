@@ -2,6 +2,10 @@
 
 Student-life services for Tanta and Tanta University. Arabic is the default; English is available from the language switch. This is a foundation, not a launch or a live marketplace.
 
+## Accounts
+
+Registration and sign-in run against the database: four self-registerable roles, each with its own form, plus an admin account provisioned from the server. Sessions are database rows behind an HttpOnly cookie, email and phone confirmation use hashed single-use codes, and password reset ends every existing session. No mail or SMS provider is wired yet, so in development the code is shown on the confirmation screen and logged by the API; production needs a provider before anyone can confirm an account.
+
 ## Run it
 
 Use Node 22.12+ and npm. From the repository root:
@@ -18,7 +22,7 @@ The API can run without a database. It reports that state and does not invent in
 
 ## Layout
 
-- `apps/web` contains the React/Vite storefront and the development-only design and dashboard previews.
+- `apps/web` contains the React/Vite storefront, the account screens, and the five role dashboards behind sign-in. The design-system page at `/design` is development-only.
 - `apps/api` contains the Express API, Prisma schema and SQL migration.
 - `packages/shared` holds the API contracts, roles, translations and independent workflow state definitions. The monorepo lets both apps update those contracts in one change while remaining independently runnable.
 

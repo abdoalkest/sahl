@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ROLE_LABELS, SERVICE_CATALOGUE, type Role } from '@sahl/shared';
 import { useLocale } from '../../i18n/LocaleContext';
+import { useAuth } from '../../auth/AuthContext';
+import { ROLE_HOME_PATH } from '@sahl/shared';
 import {
   AlertIcon,
   BellIcon,
@@ -93,6 +95,8 @@ const PUBLIC_LINKS = [
 
 export function PublicHeader() {
   const { t } = useLocale();
+  const { state } = useAuth();
+  const account = state.status === 'signedIn' ? state.me.user : null;
   const [open, setOpen] = useState(false);
   const location = useLocation();
 
@@ -129,12 +133,20 @@ export function PublicHeader() {
 
         <div className="sahl-header__actions">
           <LanguageToggle />
-          <Button variant="ghost" size="sm" to="/login">
-            {t('nav.login')}
-          </Button>
-          <Button size="sm" to="/register">
-            {t('nav.register')}
-          </Button>
+          {account ? (
+            <Button size="sm" to={ROLE_HOME_PATH[account.role]}>
+              {t('dash.account')}
+            </Button>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" to="/login">
+                {t('nav.login')}
+              </Button>
+              <Button size="sm" to="/register">
+                {t('nav.register')}
+              </Button>
+            </>
+          )}
           <IconButton
             label={open ? t('nav.closeMenu') : t('nav.openMenu')}
             className="sahl-header__burger"
@@ -157,12 +169,20 @@ export function PublicHeader() {
             ))}
           </nav>
           <div className="sahl-mobile-menu__actions">
-            <Button variant="secondary" block to="/login">
-              {t('nav.login')}
-            </Button>
-            <Button block to="/register">
-              {t('nav.register')}
-            </Button>
+            {account ? (
+              <Button block to={ROLE_HOME_PATH[account.role]}>
+                {t('dash.account')}
+              </Button>
+            ) : (
+              <>
+                <Button variant="secondary" block to="/login">
+                  {t('nav.login')}
+                </Button>
+                <Button block to="/register">
+                  {t('nav.register')}
+                </Button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -309,8 +329,11 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   const { t, pick, locale } = useLocale();
+  const { state, signOut } = useAuth();
+  const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const groups = DASHBOARD_NAV[role];
+  const account = state.status === 'signedIn' ? state.me.user : null;
 
   return (
     <div className="sahl-dash">
@@ -370,7 +393,14 @@ export function DashboardShell({
           <Link to="/" className="sahl-dash__foot-link">
             {t('dash.backToSite')}
           </Link>
-          <button type="button" className="sahl-dash__foot-link">
+          <button
+            type="button"
+            className="sahl-dash__foot-link"
+            onClick={async () => {
+              await signOut();
+              navigate('/');
+            }}
+          >
             <LogoutIcon size={16} />
             {t('dash.signOut')}
           </button>
@@ -406,9 +436,10 @@ export function DashboardShell({
             <IconButton label={t('dash.notifications')}>
               <BellIcon />
             </IconButton>
-            <IconButton label={t('dash.account')}>
-              <UserIcon />
-            </IconButton>
+            <span className="sahl-dash__account">
+              <UserIcon size={16} />
+              {account ? account.fullName : ''}
+            </span>
             <span className="sahl-dash__search">
               <SearchIcon size={18} />
             </span>

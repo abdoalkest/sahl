@@ -1,0 +1,95 @@
+import type { NextFunction, Request, Response } from 'express';
+import { createHash } from 'node:crypto';
+import type { Role } from '@sahl/shared';
+import { getPrisma } from '../db/prisma.js';
+import { HttpError } from '../lib/http.js';
+
+export const SESSION_COOKIE = 'sahl_session';
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export function readCookie(req: Request, name: string): string | null {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() !== name) continue;
+    const raw = part.slice(index + 1).trim();
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves the cookie to a live session. The database is the authority: a
+ * revoked session, an expired one, a suspended account or a deleted user all
+ * end here, no matter what the client still holds.
+ */
+export async function attachAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  const token = readCookie(req, SESSION_COOKIE);
+  if (!token) return next();
+  const prisma = getPrisma();
+  if (!prisma) return next();
+  const session = await prisma.userSession.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { user: true },
+  });
+  if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return next();
+  if (session.user.status !== 'ACTIVE' || session.user.deletedAt) return next();
+  req.auth = {
+    userId: session.userId,
+    sessionId: session.id,
+    role: session.user.role,
+    emailVerified: session.user.emailVerifiedAt !== null,
+    phoneVerified: session.user.phoneVerifiedAt !== null,
+  };
+  next();
+}
+
+export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.auth) {
+    next(new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.'));
+    return;
+  }
+  next();
+}
+
+export function requireRole(...roles: Role[]) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.auth) {
+      next(new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.'));
+      return;
+    }
+    if (!roles.includes(req.auth.role)) {
+      next(new HttpError(403, 'FORBIDDEN', 'This account cannot open that area.'));
+      return;
+    }
+    next();
+  };
+}
+
+/** Actions that commit something to another person need a verified account. */
+export function requireVerified(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.auth) {
+    next(new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.'));
+    return;
+  }
+  if (!req.auth.emailVerified || !req.auth.phoneVerified) {
+    next(
+      new HttpError(
+        403,
+        'FORBIDDEN',
+        'Confirm your email and mobile number before doing this.',
+      ),
+    );
+    return;
+  }
+  next();
+}

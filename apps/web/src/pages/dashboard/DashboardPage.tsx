@@ -12,6 +12,8 @@ import {
   DashboardShell,
   DashboardStatGrid,
 } from '../../components/layout/Shell';
+import { AccountPanel, SessionsPanel, VerificationPanel } from './AccountSections';
+import { useAuth } from '../../auth/AuthContext';
 
 type Stat = { ar: string; en: string };
 type SectionConfig = {
@@ -230,23 +232,54 @@ export function DashboardPage({ role }: { role: Role }) {
     />
   );
 
+  const { state } = useAuth();
+  const account = state.status === 'signedIn' ? state.me.user : null;
+  const verification = state.status === 'signedIn' ? state.me.verification : null;
+  const studentReady = account ? account.emailVerified && account.phoneVerified : false;
+  const verificationLabel = account?.role === 'STUDENT'
+    ? studentReady
+      ? locale === 'ar' ? 'الحساب مؤكد' : 'Account confirmed'
+      : locale === 'ar' ? 'فيه بيانات مش مؤكدة' : 'Some details unconfirmed'
+    : verification
+    ? verification.status === 'VERIFIED'
+      ? locale === 'ar' ? 'موثّق' : 'Verified'
+      : verification.status === 'REJECTED'
+        ? locale === 'ar' ? 'مرفوض' : 'Rejected'
+        : verification.status === 'SUSPENDED'
+          ? locale === 'ar' ? 'موقوف' : 'Suspended'
+          : locale === 'ar' ? 'قيد المراجعة' : 'In review'
+    : locale === 'ar' ? 'لم يُقدَّم' : 'Not submitted';
+
   return (
     <DashboardShell
       role={role}
       activeKey={activeKey}
       title={t(DASHBOARD_TITLE_KEY[role])}
-      subtitle={t('dash.shellNote')}
+      subtitle={account ? account.fullName : t('dash.shellNote')}
       actions={
         <>
-          <Badge tone="neutral" dot>
-            {t('dash.verificationState')}: {locale === 'ar' ? 'لم يُقدَّم' : 'Not submitted'}
+          <Badge
+            tone={
+              account?.role === 'STUDENT'
+                ? studentReady ? 'success' : 'warning'
+                : verification?.status === 'VERIFIED' ? 'success' : 'neutral'
+            }
+            dot
+          >
+            {account?.role === 'STUDENT' ? '' : `${t('dash.verificationState')}: `}
+            {verificationLabel}
           </Badge>
-          <Badge tone="warning" dot>
-            {t('dash.verifiedGate')}
-          </Badge>
+          {(!account?.emailVerified || !account?.phoneVerified) && (
+            <Badge tone="warning" dot>
+              {locale === 'ar' ? 'فيه بيانات مش مؤكدة' : 'Some details are not confirmed'}
+            </Badge>
+          )}
         </>
       }
     >
+      <AccountPanel />
+      <VerificationPanel />
+      <SessionsPanel />
       <DashboardStatGrid items={stats.map((stat) => ({ label: pick(stat), hint: t('dash.noData') }))} />
 
       {sections.map((section) => (

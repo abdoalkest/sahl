@@ -7,6 +7,9 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { publicRouter } from './modules/public/public.routes.js';
+import { authRouter } from './modules/auth/auth.routes.js';
+import { attachAuth } from './middleware/auth.js';
+import { sameOriginOnly } from './middleware/same-origin.js';
 
 export function createApp(): Express {
   const app = express();
@@ -36,7 +39,10 @@ export function createApp(): Express {
     }),
   );
 
+  app.use('/api/v1', sameOriginOnly);
+  app.use('/api/v1', attachAuth);
   app.use('/api/v1', healthRouter);
+  app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/public', publicRouter);
 
   app.use(notFoundHandler);

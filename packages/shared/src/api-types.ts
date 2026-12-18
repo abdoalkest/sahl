@@ -11,6 +11,7 @@ export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
+  | 'CONFLICT'
   | 'RATE_LIMITED'
   | 'DATABASE_NOT_CONFIGURED'
   | 'DATABASE_UNAVAILABLE'
@@ -90,6 +91,8 @@ export type HealthReport = {
   time: string;
 };
 
+import type { Role } from './roles.js';
+
 export type CatalogRecord = {
   id: string;
   title: string;
@@ -108,3 +111,41 @@ export type CatalogRecord = {
   extras: Record<string, string | number | boolean | null>;
 };
 export type CatalogResults = { items: CatalogRecord[]; hasMore: boolean; page: number };
+
+/** The signed-in account, as the API describes it to its own client. */
+export type SessionUser = {
+  id: string;
+  email: string;
+  phone: string;
+  fullName: string;
+  role: Role;
+  status: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+  preferredLocale: 'AR' | 'EN';
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+};
+
+export type AuthSession = {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  current: boolean;
+};
+
+export type AuthMe = {
+  user: SessionUser;
+  profile: Record<string, string | null> | null;
+  business: { id: string; name: string; verificationStatus: string } | null;
+  verification: { role: Role; status: string; submittedAt: string | null; decisionReason: string | null } | null;
+  sessions: AuthSession[];
+};
+
+export type AuthResult = {
+  user: SessionUser;
+  /** Only ever present outside production, where no mail or SMS provider is wired yet. */
+  devCodes?: { email?: string; phone?: string };
+};

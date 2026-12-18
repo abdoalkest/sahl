@@ -605,12 +605,23 @@
     transform: translateX(100%);
   }
 
-  .sahl-dash__sidebar.is-open {
+  .sahl-dash__sidebar.is-open,
+  /* The RTL closed rule is more specific than .is-open, so it is repeated here. */
+  :root[dir='rtl'] .sahl-dash__sidebar.is-open {
     transform: translateX(0);
   }
 
   .sahl-dash__close {
     display: inline-flex;
+  }
+
+  /* Sign out stays reachable at the foot of a long drawer instead of below the fold. */
+  .sahl-dash__sidebar-foot {
+    position: sticky;
+    inset-block-end: 0;
+    padding-block: var(--space-3);
+    background: var(--color-surface);
+    border-block-start: 1px solid var(--color-border);
   }
 
   .sahl-dash__burger {

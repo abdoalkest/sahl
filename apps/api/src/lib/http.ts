@@ -59,6 +59,8 @@ function statusForCode(code: ApiErrorCode): number {
       return 403;
     case 'NOT_FOUND':
       return 404;
+    case 'CONFLICT':
+      return 409;
     case 'RATE_LIMITED':
       return 429;
     case 'DATABASE_NOT_CONFIGURED':

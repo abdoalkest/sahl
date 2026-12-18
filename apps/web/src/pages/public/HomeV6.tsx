@@ -3,6 +3,7 @@ import { formatMoney } from '../../lib/format';
 import { usePublicHome } from './usePublicHome';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useSceneMotion } from './variants/motion';
+import { placeLabel } from '../../lib/places';
 import '../../styles/v6.css';
 
 const IMG = {
@@ -273,7 +274,7 @@ export function HomeV6() {
                   <span className="s6__cardbody">
                     <span className="s6__cardtype">{L('سكن', 'Housing')}</span>
                     <span className="s6__cardtitle">{property.title}</span>
-                    <span className="s6__cardprovider">{property.area ?? L('طنطا', 'Tanta')}</span>
+                    <span className="s6__cardprovider">{property.area ? placeLabel(property.area, locale) : L('طنطا', 'Tanta')}</span>
                     <span className="s6__cardmeta">
                       <span className="s6__cardprice">{formatMoney(property.monthlyRent, locale)}</span>
                       <span>{L('في الشهر', 'per month')}</span>

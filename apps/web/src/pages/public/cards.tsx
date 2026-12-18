@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { placeLabel } from '../../lib/places';
 import type { OfferCard, PropertyCard, StudySpotCard, TripCard } from '@sahl/shared';
 import {
   BUSINESS_TYPE_LABELS,

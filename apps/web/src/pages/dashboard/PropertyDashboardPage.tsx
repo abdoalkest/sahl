@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type PropertyDashboard } from '../../lib/api';
+import { placeLabel } from '../../lib/places';
 import { formatMoney, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { HOUSING, PROPERTY, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
@@ -73,7 +74,7 @@ export function PropertyDashboardPage() {
             <span>{today(locale)}</span>
             <span>
               <b>{data.counts.published}</b> {L('وحدة منشورة', 'published')}
-              {data.properties[0] ? ` · ${data.properties[0].area}, ${data.properties[0].city}` : ''}
+              {data.properties[0] ? ` · ${placeLabel(data.properties[0].area, locale)}، ${placeLabel(data.properties[0].city, locale)}` : ''}
             </span>
           </>
         ) : (
@@ -109,7 +110,7 @@ export function PropertyDashboardPage() {
                   {request.message
                     ? request.message
                     : L(
-                        `${request.area}، ${request.city}. الطلب وصلك ${waited(request.createdAt, locale)}.`,
+                        `${placeLabel(request.area, locale)}، ${placeLabel(request.city, locale)}. الطلب وصلك ${waited(request.createdAt, locale)}.`,
                         `${request.area}, ${request.city}. The request has been ${waited(request.createdAt, locale)}.`,
                       )}
                 </p>
@@ -184,7 +185,7 @@ export function PropertyDashboardPage() {
                           {row.student} · {row.property}
                         </p>
                         <p className="ops__rowmeta">
-                          {row.area}، {row.city} · {formatMoney(row.monthlyRent, locale)}
+                          {placeLabel(row.area, locale)}، {placeLabel(row.city, locale)} · {formatMoney(row.monthlyRent, locale)}
                           {row.moveIn
                             ? ` · ${L('السكن من', 'move in')} ${dayLine(row.moveIn, locale)}`
                             : ''}
@@ -213,7 +214,7 @@ export function PropertyDashboardPage() {
                   {data.properties.map((property) => (
                     <article className="ops__row" key={property.id}>
                       <p className="ops__rowwhen">
-                        {property.area}، {property.city}
+                        {placeLabel(property.area, locale)}، {placeLabel(property.city, locale)}
                       </p>
                       <div>
                         <p className="ops__rowtitle">{property.title}</p>

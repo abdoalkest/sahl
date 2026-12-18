@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type RestaurantDashboard } from '../../lib/api';
+import { placeLabel } from '../../lib/places';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { OFFER, ORDER, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
@@ -68,7 +69,7 @@ export function RestaurantDashboardPage() {
         data ? (
           <>
             <span>{today(locale)}</span>
-            {data.business.area && <span>{data.business.area}، طنطا</span>}
+            {data.business.area && <span>{placeLabel(data.business.area, locale)}، {placeLabel('Tanta', locale)}</span>}
             <span>
               <b>{data.counts.approvedOffers}</b> {L('عرض منشور', 'published offers')}
             </span>

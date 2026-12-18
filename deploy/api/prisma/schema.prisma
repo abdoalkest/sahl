@@ -1,0 +1,1368 @@
+// SAHL database schema - Neon PostgreSQL + Prisma.
+//
+// Rules this file follows, from the master specification:
+//   * money is Decimal with a fixed scale, never Float                        (18)
+//   * every role has its own profile and its own registration                 (3, 4)
+//   * verification is a first-class record with an audit trail                (4.6, 11.3)
+//   * order, ride booking, housing request and payment status
+//     are separate machines with separate history tables                      (15)
+//   * documents and identity data are never public                            (16)
+//
+// Food orders originate from offers. Study spots support discovery only.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Identity, roles and sessions
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum Role {
+  STUDENT
+  DRIVER
+  PROPERTY_OWNER
+  RESTAURANT_OWNER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum Locale {
+  AR
+  EN
+}
+
+model User {
+  id              String     @id @default(cuid())
+  email           String     @unique
+  phone           String     @unique
+  passwordHash    String
+  fullName        String
+  role            Role
+  status          UserStatus @default(ACTIVE)
+  preferredLocale Locale     @default(AR)
+  emailVerifiedAt DateTime?  @db.Timestamptz(6)
+  phoneVerifiedAt DateTime?  @db.Timestamptz(6)
+  lastLoginAt     DateTime?  @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
+  deletedAt       DateTime?  @db.Timestamptz(6)
+
+  studentProfile       StudentProfile?
+  driverProfile        DriverProfile?
+  propertyOwnerProfile PropertyOwnerProfile?
+  restaurants          Restaurant[]
+  sessions             UserSession[]
+  verificationCodes    VerificationCode[]
+  verificationRequests VerificationRequest[]
+  notifications        Notification[]
+  reviews              Review[]
+  complaintsFiled      Complaint[]           @relation("ComplaintReporter")
+  complaintsHandled    Complaint[]           @relation("ComplaintHandler")
+  favorites            Favorite[]
+  orders               Order[]
+  deliveryAddresses    DeliveryAddress[]
+  rideBookings         RideBooking[]
+  housingRequests      HousingRequest[]
+  auditLogs            AuditLog[]
+  aiConversations      AiConversation[]
+  aiUsageLogs          AiUsageLog[]
+  offersApproved       Offer[]               @relation("OfferApprover")
+  pagesUpdated         ContentPage[]
+  reservations         Reservation[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+/// Permission catalogue, so staff permissions are data rather than code (11.15).
+model Permission {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  group     String
+  labelAr   String
+  labelEn   String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  rolePermissions RolePermission[]
+
+  @@index([group])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  role         Role
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+
+  @@unique([role, permissionId])
+  @@map("role_permissions")
+}
+
+model UserSession {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  ipAddress String?
+  userAgent String?
+  expiresAt DateTime  @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, expiresAt])
+  @@map("user_sessions")
+}
+
+enum VerificationCodePurpose {
+  EMAIL_VERIFICATION
+  PHONE_VERIFICATION
+  PASSWORD_RESET
+}
+
+/// One-time codes are stored hashed, with an attempt counter and a hard expiry (6.4).
+model VerificationCode {
+  id         String                  @id @default(cuid())
+  userId     String
+  user       User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    VerificationCodePurpose
+  target     String
+  codeHash   String
+  attempts   Int                     @default(0)
+  expiresAt  DateTime                @db.Timestamptz(6)
+  consumedAt DateTime?               @db.Timestamptz(6)
+  createdAt  DateTime                @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, purpose, expiresAt])
+  @@map("verification_codes")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Role profiles
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+model StudentProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  university    String
+  faculty       String
+  academicYear  String
+  studentNumber String
+  avatarUrl     String?
+  city          String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([university])
+  @@map("student_profiles")
+}
+
+model DriverProfile {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// National ID is encrypted by the application layer and never returned by any API.
+  nationalIdCiphertext String?
+  city                 String?
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+
+  vehicles Vehicle[]
+  trips    RideTrip[]
+
+  @@map("driver_profiles")
+}
+
+model PropertyOwnerProfile {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// National ID is encrypted by the application layer and never returned by any API.
+  nationalIdCiphertext String?
+  city                 String?
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+
+  properties Property[]
+
+  @@map("property_owner_profiles")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Verification
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum VerificationStatus {
+  NOT_SUBMITTED
+  PENDING_REVIEW
+  UNDER_REVIEW
+  ADDITIONAL_DOCUMENTS_REQUIRED
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum VerificationDocumentType {
+  NATIONAL_ID_FRONT
+  NATIONAL_ID_BACK
+  DRIVING_LICENSE
+  VEHICLE_REGISTRATION
+  VEHICLE_INSURANCE
+  STUDENT_CARD
+  PROFILE_PHOTO
+  PROPERTY_DEED
+  RENTAL_RIGHT_PROOF
+  COMMERCIAL_REGISTER
+  TAX_CARD
+  BUSINESS_AUTHORIZATION
+  OTHER
+}
+
+enum DocumentStatus {
+  UPLOADED
+  ACCEPTED
+  REJECTED
+  SUPERSEDED
+}
+
+/// The record an admin decides on. The decision keeps who decided, when, why,
+/// and the internal notes that stay internal (11.3).
+model VerificationRequest {
+  id             String             @id @default(cuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           Role
+  status         VerificationStatus @default(PENDING_REVIEW)
+  submittedAt    DateTime           @default(now()) @db.Timestamptz(6)
+  reviewedById   String?
+  reviewedAt     DateTime?          @db.Timestamptz(6)
+  decidedAt      DateTime?          @db.Timestamptz(6)
+  decisionReason String?
+  internalNotes  String?
+  createdAt      DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(6)
+
+  documents VerificationDocument[]
+
+  @@index([status, role])
+  @@index([userId, role])
+  @@map("verification_requests")
+}
+
+model VerificationDocument {
+  id                    String                   @id @default(cuid())
+  verificationRequestId String
+  verificationRequest   VerificationRequest      @relation(fields: [verificationRequestId], references: [id], onDelete: Cascade)
+  vehicleId             String?
+  vehicle               Vehicle?                 @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  type                  VerificationDocumentType
+  /// Object-storage key, never a public URL: documents are served through an
+  /// authenticated, permission-checked route only (16).
+  fileKey               String
+  mimeType              String
+  sizeBytes             Int
+  status                DocumentStatus           @default(UPLOADED)
+  reviewNote            String?
+  uploadedAt            DateTime                 @default(now()) @db.Timestamptz(6)
+  reviewedAt            DateTime?                @db.Timestamptz(6)
+
+  @@index([verificationRequestId, type])
+  @@map("verification_documents")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Transportation
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum TripStatus {
+  DRAFT
+  PUBLISHED
+  FULL
+  CANCELLED
+  COMPLETED
+}
+
+model Vehicle {
+  id              String             @id @default(cuid())
+  driverProfileId String
+  driverProfile   DriverProfile      @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  make            String
+  model           String
+  year            Int?
+  plateNumber     String             @unique
+  color           String?
+  seats           Int
+  status          VerificationStatus @default(PENDING_REVIEW)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(6)
+
+  trips     RideTrip[]
+  documents VerificationDocument[]
+
+  @@index([driverProfileId, status])
+  @@map("vehicles")
+}
+
+model RideTrip {
+  id               String        @id @default(cuid())
+  driverProfileId  String
+  driverProfile    DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  vehicleId        String
+  vehicle          Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  originLabel      String
+  originLat        Decimal?      @db.Decimal(9, 6)
+  originLng        Decimal?      @db.Decimal(9, 6)
+  destinationLabel String
+  destinationLat   Decimal?      @db.Decimal(9, 6)
+  destinationLng   Decimal?      @db.Decimal(9, 6)
+  departAt         DateTime      @db.Timestamptz(6)
+  seatsTotal       Int
+  seatsBooked      Int           @default(0)
+  /// Price per seat in EGP.
+  seatPrice        Decimal       @db.Decimal(10, 2)
+  description      String?
+  status           TripStatus    @default(DRAFT)
+  publishedAt      DateTime?     @db.Timestamptz(6)
+  cancelledReason  String?
+  createdAt        DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(6)
+
+  bookings RideBooking[]
+
+  @@index([status, departAt])
+  @@index([originLabel, destinationLabel])
+  @@map("ride_trips")
+}
+
+enum RideBookingStatus {
+  REQUESTED
+  ACCEPTED
+  REJECTED
+  CANCELLED_BY_STUDENT
+  CANCELLED_BY_DRIVER
+  COMPLETED
+  NO_SHOW
+}
+
+model RideBooking {
+  id           String            @id @default(cuid())
+  reference    String            @unique
+  tripId       String
+  trip         RideTrip          @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  studentId    String
+  student      User              @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  seats        Int               @default(1)
+  totalAmount  Decimal           @db.Decimal(10, 2)
+  status       RideBookingStatus @default(REQUESTED)
+  note         String?
+  decidedAt    DateTime?         @db.Timestamptz(6)
+  cancelReason String?
+  createdAt    DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(6)
+
+  statusEvents RideBookingStatusEvent[]
+  payments     Payment[]
+
+  @@index([studentId, status])
+  @@index([tripId, status])
+  @@map("ride_bookings")
+}
+
+model RideBookingStatusEvent {
+  id         String             @id @default(cuid())
+  bookingId  String
+  booking    RideBooking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  fromStatus RideBookingStatus?
+  toStatus   RideBookingStatus
+  actorId    String?
+  reason     String?
+  createdAt  DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@index([bookingId, createdAt])
+  @@map("ride_booking_status_events")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Student housing
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum PropertyType {
+  FULL_APARTMENT
+  ROOM
+  SHARED_HOUSING
+}
+
+enum FurnishingStatus {
+  FURNISHED
+  SEMI_FURNISHED
+  UNFURNISHED
+}
+
+enum PropertyStatus {
+  DRAFT
+  PENDING_REVIEW
+  AVAILABLE
+  RESERVED
+  UNAVAILABLE
+  REJECTED
+  SUSPENDED
+}
+
+model Property {
+  id             String               @id @default(cuid())
+  ownerProfileId String
+  ownerProfile   PropertyOwnerProfile @relation(fields: [ownerProfileId], references: [id], onDelete: Cascade)
+  title          String
+  description    String
+  propertyType   PropertyType
+  addressLine    String
+  area           String
+  city           String               @default("Tanta")
+  latitude       Decimal?             @db.Decimal(9, 6)
+  longitude      Decimal?             @db.Decimal(9, 6)
+  monthlyRent    Decimal              @db.Decimal(10, 2)
+  rooms          Int
+  bathrooms      Int                  @default(1)
+  areaSqm        Decimal?             @db.Decimal(6, 2)
+  furnishing     FurnishingStatus
+  amenities      String[]
+  nearUniversity Boolean              @default(true)
+  status         PropertyStatus       @default(DRAFT)
+  publishedAt    DateTime?            @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
+
+  images   PropertyImage[]
+  requests HousingRequest[]
+
+  @@index([status, area])
+  @@index([ownerProfileId, status])
+  @@map("properties")
+}
+
+model PropertyImage {
+  id         String   @id @default(cuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  url        String
+  alt        String?
+  position   Int      @default(0)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([propertyId, position])
+  @@map("property_images")
+}
+
+enum HousingRequestStatus {
+  SUBMITTED
+  VIEWED
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  COMPLETED
+}
+
+model HousingRequest {
+  id              String               @id @default(cuid())
+  reference       String               @unique
+  propertyId      String
+  property        Property             @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  studentId       String
+  student         User                 @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  status          HousingRequestStatus @default(SUBMITTED)
+  message         String?
+  contactPhone    String
+  preferredMoveIn DateTime?            @db.Date
+  decidedAt       DateTime?            @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @db.Timestamptz(6)
+
+  statusEvents HousingRequestStatusEvent[]
+
+  @@index([studentId, status])
+  @@index([propertyId, status])
+  @@map("housing_requests")
+}
+
+model HousingRequestStatusEvent {
+  id         String                @id @default(cuid())
+  requestId  String
+  request    HousingRequest        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  fromStatus HousingRequestStatus?
+  toStatus   HousingRequestStatus
+  actorId    String?
+  reason     String?
+  createdAt  DateTime              @default(now()) @db.Timestamptz(6)
+
+  @@index([requestId, createdAt])
+  @@map("housing_request_status_events")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Study spots
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum StudySpotCategory {
+  LIBRARY
+  QUIET_CAFE
+  COWORKING
+  STUDY_SPACE
+}
+
+enum StudySpotStatus {
+  DRAFT
+  PUBLISHED
+  SUSPENDED
+}
+
+model StudySpot {
+  id             String            @id @default(cuid())
+  slug           String            @unique
+  name           String
+  category       StudySpotCategory
+  description    String?
+  addressLine    String
+  area           String
+  latitude       Decimal?          @db.Decimal(9, 6)
+  longitude      Decimal?          @db.Decimal(9, 6)
+  nearUniversity Boolean           @default(true)
+  wifi           Boolean           @default(false)
+  powerOutlets   Boolean           @default(false)
+  amenities      String[]          @default([])
+  quiet          Boolean           @default(false)
+  priceFrom      Decimal?          @db.Decimal(10, 2)
+  priceNote      String?
+  status         StudySpotStatus   @default(DRAFT)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(6)
+
+  images       StudySpotImage[]
+  openingHours OpeningHours[]
+
+  @@index([status, area])
+  @@map("study_spots")
+}
+
+model StudySpotImage {
+  id          String    @id @default(cuid())
+  studySpotId String
+  studySpot   StudySpot @relation(fields: [studySpotId], references: [id], onDelete: Cascade)
+  url         String
+  alt         String?
+  position    Int       @default(0)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([studySpotId, position])
+  @@map("study_spot_images")
+}
+
+enum DayOfWeek {
+  SUNDAY
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+}
+
+/// Opening hours for a restaurant or a study spot. Exactly one owner column is
+/// set; a database check enforces that.
+model OpeningHours {
+  id           String      @id @default(cuid())
+  restaurantId String?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  studySpotId  String?
+  studySpot    StudySpot?  @relation(fields: [studySpotId], references: [id], onDelete: Cascade)
+  day          DayOfWeek
+  /// Minutes from midnight, so 09:30 is 570: timezone-free and comparable.
+  opensMinute  Int
+  closesMinute Int
+  isClosed     Boolean     @default(false)
+
+  @@unique([restaurantId, day])
+  @@unique([studySpotId, day])
+  @@map("opening_hours")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Restaurants and cafes (business entity only)
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum BusinessType {
+  RESTAURANT
+  CAFE
+  STORE
+  SERVICE_PROVIDER
+}
+
+/// The restaurant and cafe business. Under the owner's 18 Dec 2026 amendment a
+/// business publishes its food as offers and a student books the offer; there is
+/// no public restaurant page. This table exists so an offer has a real provider
+/// to hang off, with its verification state and its contact details.
+model Restaurant {
+  id                 String             @id @default(cuid())
+  ownerId            String
+  owner              User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  name               String
+  slug               String             @unique
+  businessType       BusinessType
+  description        String?
+  addressLine        String
+  area               String
+  city               String             @default("Tanta")
+  latitude           Decimal?           @db.Decimal(9, 6)
+  longitude          Decimal?           @db.Decimal(9, 6)
+  phone              String
+  logoUrl            String?
+  coverImageUrl      String?
+  verificationStatus VerificationStatus @default(PENDING_REVIEW)
+  isActive           Boolean            @default(false)
+  approvedAt         DateTime?          @db.Timestamptz(6)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(6)
+
+  offers       Offer[]
+  orders       Order[]
+  openingHours OpeningHours[]
+  tables       RestaurantTable[]
+  reservations Reservation[]
+
+  @@index([verificationStatus, isActive])
+  @@index([area, businessType])
+  @@map("restaurants")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Offers
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum OfferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  EXPIRED
+  SUSPENDED
+}
+
+enum OfferKind {
+  FOOD
+  STUDENT_DISCOUNT
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+  NONE
+}
+
+model OfferCategory {
+  id       String @id @default(cuid())
+  slug     String @unique
+  nameAr   String
+  nameEn   String
+  position Int    @default(0)
+
+  offers Offer[]
+
+  @@map("offer_categories")
+}
+
+/// An approved offer published by a business and shown to students (2.5).
+/// `price` carries the price of a published food item, because restaurants
+/// publish food from their dashboard as offers (owner amendment, 18 Dec 2026).
+model Offer {
+  id                 String         @id @default(cuid())
+  kind               OfferKind      @default(STUDENT_DISCOUNT)
+  quantityAvailable  Int?
+  pickupEnabled      Boolean        @default(false)
+  deliveryEnabled    Boolean        @default(false)
+  deliveryFee        Decimal?       @db.Decimal(10, 2)
+  preparationMinutes Int?
+  businessType       BusinessType
+  restaurantId       String?
+  restaurant         Restaurant?    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  categoryId         String?
+  category           OfferCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  title              String
+  titleEn            String?
+  description        String
+  descriptionEn      String?
+  discountType       DiscountType   @default(NONE)
+  discountValue      Decimal?       @db.Decimal(5, 2)
+  price              Decimal?       @db.Decimal(10, 2)
+  currency           String         @default("EGP")
+  code               String?
+  terms              String?
+  imageUrl           String?
+  city               String         @default("Tanta")
+  area               String?
+  startsAt           DateTime       @db.Timestamptz(6)
+  endsAt             DateTime       @db.Timestamptz(6)
+  status             OfferStatus    @default(DRAFT)
+  submittedAt        DateTime?      @db.Timestamptz(6)
+  approvedAt         DateTime?      @db.Timestamptz(6)
+  approvedById       String?
+  approvedBy         User?          @relation("OfferApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectionReason    String?
+  createdAt          DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(6)
+
+  orderItems OrderItem[]
+
+  @@index([status, endsAt])
+  @@index([restaurantId, status])
+  @@map("offers")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Orders (a student orders from an offer, never from a menu)
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum OrderStatus {
+  NEW
+  ACCEPTED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  COMPLETED
+  CANCELLED
+}
+
+enum FulfillmentType {
+  PICKUP
+  DELIVERY
+}
+
+/// A delivery address belongs to the student and is reused across orders (8).
+/// A physical table a kitchen can hold for a student (spec 10.10).
+model RestaurantTable {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  label        String
+  seats        Int
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+
+  reservations Reservation[]
+
+  @@unique([restaurantId, label])
+  @@map("restaurant_tables")
+}
+
+/// A student holding a table at a kitchen (spec 7.7). The status machine is its
+/// own, separate from orders and payments.
+model Reservation {
+  id           String            @id @default(cuid())
+  reference    String            @unique
+  restaurantId String
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  tableId      String?
+  table        RestaurantTable?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  studentId    String
+  student      User              @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  startsAt     DateTime          @db.Timestamptz(6)
+  partySize    Int
+  status       ReservationStatus @default(REQUESTED)
+  note         String?
+  contactPhone String
+  decidedAt    DateTime?         @db.Timestamptz(6)
+  cancelReason String?
+  createdAt    DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(6)
+
+  statusEvents ReservationStatusEvent[]
+
+  @@index([studentId, status])
+  @@index([restaurantId, startsAt])
+  @@map("reservations")
+}
+
+model ReservationStatusEvent {
+  id            String             @id @default(cuid())
+  reservationId String
+  reservation   Reservation        @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  fromStatus    ReservationStatus?
+  toStatus      ReservationStatus
+  actorId       String?
+  reason        String?
+  createdAt     DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@index([reservationId, createdAt])
+  @@map("reservation_status_events")
+}
+
+enum ReservationStatus {
+  REQUESTED
+  CONFIRMED
+  DECLINED
+  SEATED
+  CANCELLED_BY_STUDENT
+  CANCELLED_BY_RESTAURANT
+  NO_SHOW
+  COMPLETED
+}
+
+model DeliveryAddress {
+  id        String   @id @default(cuid())
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  label     String?
+  line1     String
+  area      String
+  city      String   @default("Tanta")
+  notes     String?
+  phone     String
+  latitude  Decimal? @db.Decimal(9, 6)
+  longitude Decimal? @db.Decimal(9, 6)
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  orders Order[]
+
+  @@index([studentId])
+  @@map("delivery_addresses")
+}
+
+/// The food order a student places from an offer (owner decision, 18 Dec 2026).
+/// The order keeps its own status machine, separate from the payment's.
+model Order {
+  id                String           @id @default(cuid())
+  reference         String           @unique
+  restaurantId      String
+  restaurant        Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  studentId         String
+  student           User             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  fulfillmentType   FulfillmentType
+  deliveryAddressId String?
+  deliveryAddress   DeliveryAddress? @relation(fields: [deliveryAddressId], references: [id], onDelete: SetNull)
+  subtotal          Decimal          @db.Decimal(12, 2)
+  deliveryFee       Decimal          @default(0) @db.Decimal(10, 2)
+  total             Decimal          @db.Decimal(12, 2)
+  currency          String           @default("EGP")
+  status            OrderStatus      @default(NEW)
+  note              String?
+  rejectionReason   String?
+  estimatedReadyAt  DateTime?        @db.Timestamptz(6)
+  completedAt       DateTime?        @db.Timestamptz(6)
+  cancelledAt       DateTime?        @db.Timestamptz(6)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(6)
+
+  items        OrderItem[]
+  statusEvents OrderStatusEvent[]
+  payments     Payment[]
+
+  @@index([studentId, status])
+  @@index([restaurantId, status, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id            String  @id @default(cuid())
+  orderId       String
+  order         Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  offerId       String
+  offer         Offer   @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  /// Title and price are snapshotted so a later edit to the offer never rewrites
+  /// the history of a placed order.
+  titleSnapshot String
+  unitPrice     Decimal @db.Decimal(10, 2)
+  quantity      Int     @default(1)
+  lineTotal     Decimal @db.Decimal(12, 2)
+  note          String?
+
+  @@index([orderId])
+  @@index([offerId])
+  @@map("order_items")
+}
+
+model OrderStatusEvent {
+  id         String       @id @default(cuid())
+  orderId    String
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  actorId    String?
+  reason     String?
+  createdAt  DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_events")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Payments (own machine, never merged with an order or a booking)
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  CASH_ON_PICKUP
+  ONLINE
+}
+
+/// The kind of transaction that this payment covers.
+enum PaymentPurpose {
+  RIDE_BOOKING
+  HOUSING_REQUEST
+  RESTAURANT
+}
+
+model Payment {
+  id             String         @id @default(cuid())
+  reference      String         @unique
+  purpose        PaymentPurpose
+  amount         Decimal        @db.Decimal(12, 2)
+  refundedAmount Decimal        @default(0) @db.Decimal(12, 2)
+  currency       String         @default("EGP")
+  method         PaymentMethod
+  status         PaymentStatus  @default(PENDING)
+  provider       String?
+  providerRef    String?
+  rideBookingId  String?
+  rideBooking    RideBooking?   @relation(fields: [rideBookingId], references: [id], onDelete: Restrict)
+  orderId        String?
+  order          Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payerId        String?
+  note           String?
+  paidAt         DateTime?      @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(6)
+
+  events PaymentStatusEvent[]
+
+  @@index([status, createdAt])
+  @@index([purpose, status])
+  @@index([orderId])
+  @@map("payments")
+}
+
+model PaymentStatusEvent {
+  id              String         @id @default(cuid())
+  paymentId       String
+  payment         Payment        @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  fromStatus      PaymentStatus?
+  toStatus        PaymentStatus
+  actorId         String?
+  providerPayload Json?
+  reason          String?
+  createdAt       DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@index([paymentId, createdAt])
+  @@map("payment_status_events")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Favourites and reviews
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum FavoriteTargetType {
+  PROPERTY
+  TRIP
+  STUDY_SPOT
+  OFFER
+  RESTAURANT
+}
+
+model Favorite {
+  id         String             @id @default(cuid())
+  userId     String
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetType FavoriteTargetType
+  targetId   String
+  createdAt  DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@unique([userId, targetType, targetId])
+  @@map("favorites")
+}
+
+enum ReviewTargetType {
+  TRIP
+  PROPERTY
+  STUDY_SPOT
+  OFFER
+  RESTAURANT
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+  FLAGGED
+}
+
+/// A review may only be written after a completed transaction, so it carries the
+/// record that proves the experience happened (14).
+model Review {
+  id         String           @id @default(cuid())
+  authorId   String
+  author     User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  targetType ReviewTargetType
+  targetId   String
+  rating     Int
+  comment    String?
+  sourceType String?
+  sourceId   String?
+  status     ReviewStatus     @default(PUBLISHED)
+  createdAt  DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime         @updatedAt @db.Timestamptz(6)
+
+  @@unique([authorId, targetType, targetId])
+  @@index([targetType, targetId, status])
+  @@map("reviews")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Notifications
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum NotificationType {
+  ACCOUNT
+  VERIFICATION
+  RIDE
+  HOUSING
+  OFFER
+  PAYMENT
+  COMPLAINT
+  SYSTEM
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  titleAr   String
+  titleEn   String
+  bodyAr    String
+  bodyEn    String
+  data      Json?
+  readAt    DateTime?        @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Complaints and reports
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum ComplaintTargetType {
+  USER
+  TRIP
+  PROPERTY
+  RESTAURANT
+  OFFER
+  REVIEW
+  OTHER
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+  REJECTED
+}
+
+model Complaint {
+  id          String              @id @default(cuid())
+  reference   String              @unique
+  reporterId  String
+  reporter    User                @relation("ComplaintReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType  ComplaintTargetType
+  targetId    String?
+  category    String
+  description String
+  status      ComplaintStatus     @default(OPEN)
+  handledById String?
+  handledBy   User?               @relation("ComplaintHandler", fields: [handledById], references: [id], onDelete: SetNull)
+  resolution  String?
+  resolvedAt  DateTime?           @db.Timestamptz(6)
+  createdAt   DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime            @updatedAt @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([reporterId, status])
+  @@map("complaints")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Audit log
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+/// Every sensitive action lands here: admin operations, verification decisions,
+/// data edits, permission changes (11.16).
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * SAHL AI
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum AiConversationSurface {
+  PUBLIC_PAGE
+  FLOATING_BUTTON
+  STUDENT_DASHBOARD
+  ADMIN_COPILOT
+  STUDY_COMPANION
+}
+
+model AiConversation {
+  id        String                @id @default(cuid())
+  userId    String?
+  user      User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  surface   AiConversationSurface
+  title     String?
+  locale    Locale                @default(AR)
+  createdAt DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime              @updatedAt @db.Timestamptz(6)
+
+  messages AiMessage[]
+  usage    AiUsageLog[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+  TOOL
+  SYSTEM
+}
+
+model AiMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           AiMessageRole
+  content        String
+  /// Retrieval citations (listing ids the answer was grounded in) so an answer can
+  /// never present invented inventory as real (12.10).
+  citations      Json?
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+model AiUsageLog {
+  id             String          @id @default(cuid())
+  userId         String?
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  conversationId String?
+  conversation   AiConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  feature        String
+  model          String
+  inputTokens    Int             @default(0)
+  outputTokens   Int             @default(0)
+  costUsd        Decimal?        @db.Decimal(10, 6)
+  latencyMs      Int?
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+
+  @@index([feature, createdAt])
+  @@map("ai_usage_logs")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Content management and settings
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model ContentPage {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  titleAr     String
+  titleEn     String
+  bodyAr      String
+  bodyEn      String
+  status      ContentStatus @default(DRAFT)
+  updatedById String?
+  updatedBy   User?         @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  publishedAt DateTime?     @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6)
+
+  @@map("content_pages")
+}
+
+model FaqEntry {
+  id         String        @id @default(cuid())
+  questionAr String
+  questionEn String
+  answerAr   String
+  answerEn   String
+  category   String
+  position   Int           @default(0)
+  status     ContentStatus @default(PUBLISHED)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime      @updatedAt @db.Timestamptz(6)
+
+  @@index([category, position])
+  @@map("faq_entries")
+}
+
+model ContactMessage {
+  id        String    @id @default(cuid())
+  fullName  String
+  email     String
+  phone     String?
+  topic     String
+  message   String
+  handledAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([handledAt, createdAt])
+  @@map("contact_messages")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("system_settings")
+}

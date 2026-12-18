@@ -1883,3 +1883,7 @@ textarea:focus-visible {
   .sahl-header__burger { display: none; }
 }
 [dir='rtl'] .sahl-more__summary::after { transform: rotate(-45deg) translateY(-1px); }
+@media (min-width: 1080px) {
+  .sahl-header .sahl-searchtoggle { display: none !important; }
+  .sahl-header .sahl-header__burger { display: none !important; }
+}

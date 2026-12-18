@@ -1,0 +1,141 @@
+/**
+ * Words the four provider screens share: status names, roles, documents, and the
+ * two date shapes they use. Kept out of the pages so a status can never read two
+ * different ways on two screens.
+ */
+import { isolate } from './format';
+
+type Pair = readonly [string, string];
+export type Locale = 'ar' | 'en';
+
+export const TRIP: Record<string, Pair> = {
+  DRAFT: ['مسودة', 'Draft'],
+  PUBLISHED: ['منشورة', 'Published'],
+  FULL: ['مكتملة المقاعد', 'Full'],
+  CANCELLED: ['ملغية', 'Cancelled'],
+  COMPLETED: ['خلصت', 'Completed'],
+};
+
+export const BOOKING: Record<string, Pair> = {
+  REQUESTED: ['مستني ردك', 'Waiting on you'],
+  ACCEPTED: ['مقبول', 'Accepted'],
+  REJECTED: ['مرفوض', 'Rejected'],
+  CANCELLED_BY_STUDENT: ['الطالب لغى', 'Cancelled by student'],
+  CANCELLED_BY_DRIVER: ['لغيتها', 'Cancelled by you'],
+  COMPLETED: ['خلصت', 'Completed'],
+  NO_SHOW: ['الطالب مجاش', 'No show'],
+};
+
+export const PROPERTY: Record<string, Pair> = {
+  DRAFT: ['مسودة', 'Draft'],
+  PENDING_REVIEW: ['تحت المراجعة', 'In review'],
+  AVAILABLE: ['منشورة', 'Published'],
+  RESERVED: ['محجوزة', 'Reserved'],
+  UNAVAILABLE: ['مقفولة', 'Closed'],
+  REJECTED: ['مرفوضة', 'Rejected'],
+  SUSPENDED: ['موقوفة', 'Suspended'],
+};
+
+export const HOUSING: Record<string, Pair> = {
+  SUBMITTED: ['طلب جديد', 'New request'],
+  VIEWED: ['اتشاف', 'Seen'],
+  ACCEPTED: ['مقبول', 'Accepted'],
+  DECLINED: ['مرفوض', 'Declined'],
+  WITHDRAWN: ['الطالب سحبه', 'Withdrawn'],
+  COMPLETED: ['خلص', 'Completed'],
+};
+
+export const ORDER: Record<string, Pair> = {
+  NEW: ['وصل جديد', 'New'],
+  ACCEPTED: ['مقبول', 'Accepted'],
+  PREPARING: ['بيتجهز', 'Preparing'],
+  READY: ['جاهز', 'Ready'],
+  OUT_FOR_DELIVERY: ['في الطريق', 'On the way'],
+  COMPLETED: ['خلص', 'Completed'],
+  CANCELLED: ['ملغي', 'Cancelled'],
+};
+
+export const OFFER: Record<string, Pair> = {
+  DRAFT: ['مسودة', 'Draft'],
+  PENDING_APPROVAL: ['مستني الموافقة', 'Awaiting approval'],
+  APPROVED: ['منشور', 'Published'],
+  REJECTED: ['مرفوض', 'Rejected'],
+  EXPIRED: ['خلص وقته', 'Expired'],
+  SUSPENDED: ['موقوف', 'Suspended'],
+};
+
+export const VERIFICATION: Record<string, Pair> = {
+  NOT_SUBMITTED: ['التوثيق مش مبعت', 'Verification not sent'],
+  PENDING_REVIEW: ['التوثيق تحت المراجعة', 'Verification in review'],
+  UNDER_REVIEW: ['التوثيق تحت المراجعة', 'Verification in review'],
+  ADDITIONAL_DOCUMENTS_REQUIRED: ['ناقص مستندات', 'Documents missing'],
+  VERIFIED: ['موثّق', 'Verified'],
+  REJECTED: ['التوثيق مرفوض', 'Verification rejected'],
+  SUSPENDED: ['موقوف', 'Suspended'],
+};
+
+export const ROLE: Record<string, Pair> = {
+  DRIVER: ['سواق', 'Driver'],
+  PROPERTY_OWNER: ['صاحب سكن', 'Property owner'],
+  RESTAURANT_OWNER: ['صاحب مطعم', 'Restaurant owner'],
+  STUDENT: ['طالب', 'Student'],
+  ADMIN: ['إدارة', 'Admin'],
+};
+
+export const DOCUMENT: Record<string, Pair> = {
+  NATIONAL_ID_FRONT: ['البطاقة الشخصية', 'National ID'],
+  NATIONAL_ID_BACK: ['ظهر البطاقة', 'National ID (back)'],
+  DRIVING_LICENSE: ['رخصة القيادة', 'Driving licence'],
+  VEHICLE_REGISTRATION: ['رخصة السيارة', 'Vehicle registration'],
+  PROPERTY_DEED: ['ملكية العقار', 'Ownership paper'],
+  COMMERCIAL_REGISTER: ['السجل التجاري', 'Commercial register'],
+  TAX_CARD: ['البطاقة الضريبية', 'Tax card'],
+};
+
+export function word(map: Record<string, Pair>, key: string, locale: Locale): string {
+  return map[key]?.[locale === 'ar' ? 0 : 1] ?? key;
+}
+
+/** Hours and minutes, Western digits, with the Arabic morning/evening mark. */
+export function clock(iso: string, locale: Locale): { time: string; meridiem: string } {
+  const parts = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(new Date(iso));
+  const hour = parts.find((part) => part.type === 'hour')?.value ?? '';
+  const minute = parts.find((part) => part.type === 'minute')?.value ?? '';
+  const period = parts.find((part) => part.type === 'dayPeriod')?.value ?? '';
+  const morning = /^(am|a\.m\.)$/i.test(period.trim()) || period.includes('ص');
+  return { time: `${hour}:${minute}`, meridiem: morning ? (locale === 'ar' ? 'ص' : 'am') : locale === 'ar' ? 'م' : 'pm' };
+}
+
+export function dayLine(iso: string, locale: Locale): string {
+  return isolate(
+    new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }).format(new Date(iso)),
+  );
+}
+
+/** How long a row has been sitting there, in whole hours once it passes one. */
+export function waited(iso: string, locale: Locale): string {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (minutes < 60) {
+    return locale === 'ar'
+      ? `مستني من ${minutes} دقيقة`
+      : `waiting ${minutes} min`;
+  }
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) {
+    return locale === 'ar' ? `مستني من ${hours} ساعة` : `waiting ${hours} h`;
+  }
+  const days = Math.round(hours / 24);
+  return locale === 'ar' ? `مستني من ${days} يوم` : `waiting ${days} d`;
+}
+
+export function today(locale: Locale): string {
+  return dayLine(new Date().toISOString(), locale);
+}

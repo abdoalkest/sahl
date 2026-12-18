@@ -159,6 +159,7 @@ export type DriverDashboard = {
     seats: number;
     totalAmount: string | null;
     note: string | null;
+    status: string;
     createdAt: string;
   }>;
   rides: Array<{
@@ -173,7 +174,103 @@ export type DriverDashboard = {
   }>;
 };
 
+export type PropertyDashboard = {
+  owner: { fullName: string; verificationStatus: string };
+  counts: { waiting: number; published: number; inReview: number; monthlyValue: string | null };
+  requests: Array<{
+    id: string;
+    reference: string;
+    student: string;
+    property: string;
+    area: string;
+    city: string;
+    monthlyRent: string | null;
+    message: string | null;
+    moveIn: string | null;
+    createdAt: string;
+    status: string;
+  }>;
+  properties: Array<{
+    id: string;
+    title: string;
+    area: string;
+    city: string;
+    monthlyRent: string | null;
+    status: string;
+    requests: number;
+    createdAt: string;
+  }>;
+};
+
+export type RestaurantDashboard = {
+  business: { name: string | null; area: string | null; verificationStatus: string; active: boolean };
+  counts: { waiting: number; inProgress: number; approvedOffers: number; sales: string | null };
+  orders: Array<{
+    id: string;
+    reference: string;
+    student: string;
+    itemCount: number;
+    total: string | null;
+    status: string;
+    fulfillmentType: string;
+    createdAt: string;
+    firstItem: string | null;
+  }>;
+  offers: Array<{ id: string; title: string; price: string | null; status: string; quantityAvailable: number | null }>;
+};
+
+export type AdminOverview = {
+  queue: Array<{
+    id: string;
+    role: string;
+    status: string;
+    applicant: string;
+    phone: string | null;
+    submittedAt: string;
+    documents: Array<{ type: string; status: string }>;
+  }>;
+  verification: Array<{ status: string; count: number }>;
+  totals: {
+    accounts: number;
+    students: number;
+    drivers: number;
+    owners: number;
+    restaurants: number;
+    activeRestaurants: number;
+    offers: number;
+    pendingOffers: number;
+    trips: number;
+    bookings: number;
+    properties: number;
+    housingRequests: number;
+    orders: number;
+    newOrders: number;
+    openComplaints: number;
+  };
+};
+
 export const api = {
+  propertyDashboard: () => catalogRequest<PropertyDashboard>('/provider/dashboard/property'),
+
+  decideHousingRequest: (requestId: string, decision: 'ACCEPT' | 'DECLINE') =>
+    catalogRequest<{ request: { id: string; reference: string; status: string } }>(
+      `/provider/housing-requests/${requestId}/decision`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decision }),
+      },
+    ),
+
+  restaurantDashboard: () => catalogRequest<RestaurantDashboard>('/provider/dashboard/restaurant'),
+
+  acceptOrder: (orderId: string) =>
+    catalogRequest<{ order: { id: string; reference: string; status: string } }>(
+      `/provider/orders/${orderId}/accept`,
+      { method: 'POST' },
+    ),
+
+  adminOverview: () => catalogRequest<AdminOverview>('/admin/overview'),
   driverDashboard: () => catalogRequest<DriverDashboard>('/provider/dashboard'),
 
   decideBooking: (bookingId: string, decision: 'ACCEPT' | 'REJECT') =>

@@ -27,6 +27,17 @@ export function formatMoney(value: string | number | null, locale: 'ar' | 'en'):
   return isolate(locale === 'ar' ? `${formatted} جنيه` : `EGP ${formatted}`);
 }
 
+/** The same money, split so a big numeral can sit next to its unit without wrapping. */
+export function moneyParts(value: string | number | null, locale: 'ar' | 'en'): { amount: string; unit: string } {
+  if (value === null) return { amount: '—', unit: '' };
+  const amount = typeof value === 'string' ? Number(value) : value;
+  if (!Number.isFinite(amount)) return { amount: '—', unit: '' };
+  return {
+    amount: new Intl.NumberFormat(LOCALE[locale], { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount),
+    unit: locale === 'ar' ? 'جنيه' : 'EGP',
+  };
+}
+
 export function formatDateTime(iso: string, locale: 'ar' | 'en'): string {
   return isolate(
     new Intl.DateTimeFormat(LOCALE[locale], {

@@ -1,0 +1,22 @@
+import { readFileSync } from 'node:fs';
+import { PrismaClient } from '@prisma/client';
+(async () => {
+const env = readFileSync('apps/api/.env', 'utf8');
+const url = /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim().replace(/^"|"$/g, '');
+const prisma = new PrismaClient({ datasources: { db: { url: url! } } });
+const rest = await prisma.restaurant.findMany({ select: { id: true, ownerId: true, name: true, slug: true, area: true, businessType: true, isActive: true, verificationStatus: true, addressLine: true, phone: true } });
+console.log('RESTAURANTS', JSON.stringify(rest, null, 0));
+const offers = await prisma.offer.findMany({ select: { id: true, restaurantId: true, title: true, titleEn: true, description: true, price: true, currency: true, status: true, quantityAvailable: true, pickupEnabled: true, deliveryEnabled: true, startsAt: true, endsAt: true, imageUrl: true, businessType: true } });
+console.log('OFFERS', JSON.stringify(offers.map(o=>({...o, price: o.price?.toString(), startsAt: o.startsAt.toISOString(), endsAt: o.endsAt.toISOString()})), null, 0));
+const orders = await prisma.order.findMany({ include: { items: true, student: true, restaurant: true } });
+console.log('ORDERS', JSON.stringify(orders.map(o=>({...o, total: o.total.toString(), subtotal: o.subtotal.toString(), deliveryFee: o.deliveryFee.toString(), createdAt: o.createdAt.toISOString(), updatedAt: undefined, student: o.student.fullName, restaurant: o.restaurant.name, items: o.items.map(i=>i)})), null, 0));
+const vdocs = await prisma.verificationDocument.findMany({ select: { id: true, requestId: true, type: true, status: true, fileName: true } });
+console.log('VDOCS', JSON.stringify(vdocs.slice(0,10), null, 0));
+const prof = await prisma.driverProfile.findFirst({ where: { userId: 'cmxt2pexb0008fq69u3kdxsvq' } });
+console.log('DRIVERPROFILE', JSON.stringify(prof, (k,v)=> typeof v === 'object' && v !== null && 'toString' in v && typeof (v as any).toString === 'function' && !Array.isArray(v) ? String(v) : v));
+const veh = await prisma.vehicle.findMany();
+console.log('VEHICLES', JSON.stringify(veh.map(v=>({...v, createdAt: undefined, updatedAt: undefined})), (k,v)=> typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date) && typeof (v as any).toString === 'function' ? String(v) : v));
+const op = await prisma.propertyOwnerProfile.findMany({ select: { id: true, userId: true, companyName: true, nationalIdNumber: true } });
+console.log('OWNERPROFILES', JSON.stringify(op, null, 0));
+await prisma.$disconnect();
+})().catch(e=>{console.error(e);process.exit(1)});

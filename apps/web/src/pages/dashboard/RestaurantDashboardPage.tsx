@@ -1,0 +1,240 @@
+import { useEffect, useState } from 'react';
+import { useLocale } from '../../i18n/LocaleContext';
+import { useAuth } from '../../auth/AuthContext';
+import { api, ApiRequestError, type RestaurantDashboard } from '../../lib/api';
+import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
+import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { OFFER, ORDER, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
+
+export function RestaurantDashboardPage() {
+  const { locale } = useLocale();
+  const { state: authState } = useAuth();
+  const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
+  const [state, setState] = useState<{
+    status: 'loading' | 'ready' | 'error';
+    data?: RestaurantDashboard;
+    message?: string;
+  }>({ status: 'loading' });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .restaurantDashboard()
+      .then((data) => !cancelled && setState({ status: 'ready', data }))
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setState({
+          status: 'error',
+          message: error instanceof ApiRequestError ? error.message : L('حصل خطأ', 'Something went wrong'),
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function accept(id: string) {
+    setBusy(id);
+    setNotice(null);
+    try {
+      await api.acceptOrder(id);
+      const fresh = await api.restaurantDashboard();
+      setState({ status: 'ready', data: fresh });
+      setNotice(L('قبلت الأوردر، ابدأ التجهيز.', 'Order accepted, start preparing.'));
+    } catch (error) {
+      setNotice(error instanceof ApiRequestError ? error.message : L('مقدرتش أنفذ الطلب', 'That did not go through'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const data = state.data;
+  const account = authState.status === 'signedIn' ? authState.me.user : null;
+  const name = data?.business.name ?? account?.fullName ?? '';
+  const initials = name.trim().charAt(0) || 'م';
+  const live = data?.orders[0] ?? null;
+  const verification = data?.business.verificationStatus ?? 'NOT_SUBMITTED';
+  const liveAt = live ? clock(live.createdAt, locale) : null;
+
+  return (
+    <OpsShell
+      eyebrow={L('مطعم · طنطا', 'Restaurant · Tanta')}
+      title={name}
+      initials={initials}
+      meta={
+        data ? (
+          <>
+            <span>{today(locale)}</span>
+            {data.business.area && <span>{data.business.area}، طنطا</span>}
+            <span>
+              <b>{data.counts.approvedOffers}</b> {L('عرض منشور', 'published offers')}
+            </span>
+          </>
+        ) : (
+          <span>{today(locale)}</span>
+        )
+      }
+      status={{
+        text: word(VERIFICATION, verification, locale),
+        tone: verification === 'VERIFIED' ? 'ok' : verification === 'NOT_SUBMITTED' ? 'warn' : 'quiet',
+        to: verification === 'VERIFIED' ? undefined : '/dashboard/verification',
+      }}
+    >
+      {state.status === 'loading' && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
+      {state.status === 'error' && <p className="ops__error">{state.message}</p>}
+      {notice && <p className="ops__state-line">{notice}</p>}
+
+      {data && (
+        <div className="ops__two">
+          <div className="ops__side">
+            {live && liveAt ? (
+              <section className="ops__anchor" aria-label={L('أوردر شغال', 'An order in progress')}>
+                <p className="ops__alabel">{L('أوردر شغال', 'In the kitchen now')}</p>
+                <h2 className="ops__atitle">
+                  {live.firstItem ?? L('أوردر', 'Order')} · {live.student}
+                </h2>
+                <div className="ops__atime">
+                  <b>{moneyParts(live.total, locale).amount}</b>
+                  <span>
+                    {moneyParts(live.total, locale).unit} · {word(ORDER, live.status, locale)}
+                  </span>
+                </div>
+                <p className="ops__aline">
+                  {L(
+                    `${live.reference} · ${live.fulfillmentType === 'PICKUP' ? 'استلام من المطعم' : 'توصيل للطالب'}، وصل ${liveAt.time} ${liveAt.meridiem}.`,
+                    `${live.reference} · ${live.fulfillmentType === 'PICKUP' ? 'Pickup' : 'Delivery'}, placed at ${liveAt.time} ${liveAt.meridiem}.`,
+                  )}
+                </p>
+                <div className="ops__arow">
+                  <a className="ops__act ops__act--solid" href="#orders">
+                    {L('كل الأوردرات', 'All orders')}
+                  </a>
+                  {live.status === 'NEW' && (
+                    <button
+                      type="button"
+                      className="ops__act"
+                      disabled={busy === live.id}
+                      onClick={() => void accept(live.id)}
+                    >
+                      {L('اقبل الأوردر', 'Accept order')}
+                    </button>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <OpsEmpty
+                title={L('مفيش أوردر شغال', 'Nothing in the kitchen')}
+                note={L('لما طالب يطلب من عرض منشور، الأوردر يظهر هنا.', 'When a student orders a published offer, it appears here.')}
+              />
+            )}
+
+            <div className="ops__figures">
+              <div className="ops__fig">
+                <p className="ops__figvalue">
+                  {data.counts.inProgress}
+                  <small>{L('أوردر', 'orders')}</small>
+                </p>
+                <p className="ops__figlabel">{L('شغال دلوقتي', 'in progress')}</p>
+              </div>
+              <div className="ops__fig">
+                <p className="ops__figvalue">
+                  {data.counts.approvedOffers}
+                  <small>{L('عرض', 'offers')}</small>
+                </p>
+                <p className="ops__figlabel">{L('منشور للطلبة', 'live to students')}</p>
+              </div>
+              <div className="ops__fig ops__fig--accent">
+                <p className="ops__figvalue">
+                  {moneyParts(data.counts.sales ?? 0, locale).amount}
+                  <small>{moneyParts(data.counts.sales ?? 0, locale).unit}</small>
+                </p>
+                <p className="ops__figlabel">{L('مبيعات الأوردرات المكتملة', 'completed sales')}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="ops__main">
+            <OpsSection
+              title={L('الأوردرات', 'Orders')}
+              note={data.counts.waiting > 0 ? L(`${data.counts.waiting} جديد`, `${data.counts.waiting} new`) : undefined}
+            >
+              {data.orders.length === 0 ? (
+                <OpsEmpty
+                  title={L('مفيش أوردرات لسه', 'No orders yet')}
+                  note={L(
+                    'الأوردرات بتيجي من العروض المنشورة، مش من قائمة أكل.',
+                    'Orders come from published offers, never from a menu.',
+                  )}
+                />
+              ) : (
+                <div className="ops__list" id="orders">
+                  {data.orders.map((order) => {
+                    const at = clock(order.createdAt, locale);
+                    return (
+                      <article className="ops__row" key={order.id}>
+                        <p className="ops__rowwhen">
+                          {dayLine(order.createdAt, locale)} · {at.time} {at.meridiem}
+                        </p>
+                        <div>
+                          <p className="ops__rowtitle">
+                            {order.reference} · {order.student}
+                          </p>
+                          <p className="ops__rowmeta">
+                            {order.firstItem ?? L('أوردر', 'Order')}
+                            {' · '}
+                            {order.fulfillmentType === 'PICKUP' ? L('استلام', 'Pickup') : L('توصيل', 'Delivery')}
+                          </p>
+                        </div>
+                        <div className="ops__rowend">
+                          <b>{formatMoney(order.total, locale)}</b>
+                          <span className="ops__pill ops__pill--quiet">{word(ORDER, order.status, locale)}</span>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </OpsSection>
+
+            <OpsSection
+              title={L('عروضك', 'Your offers')}
+              note={data.offers.length ? L(`${data.offers.length} عرض`, `${data.offers.length} offers`) : undefined}
+            >
+              {data.offers.length === 0 ? (
+                <OpsEmpty
+                  title={L('مفيش عروض منشورة', 'No offers published')}
+                  note={L('انشر عرض، وبعد موافقة الإدارة يظهر للطلبة.', 'Publish an offer and it goes live to students once approved.')}
+                />
+              ) : (
+                <div className="ops__list">
+                  {data.offers.map((offer) => (
+                    <article className="ops__row" key={offer.id}>
+                      <p className="ops__rowwhen">{word(OFFER, offer.status, locale)}</p>
+                      <div>
+                        <p className="ops__rowtitle">{offer.title}</p>
+                        <p className="ops__rowmeta">
+                          {offer.quantityAvailable === null
+                            ? L('من غير حد للكمية', 'No quantity limit')
+                            : L(
+                                `${formatNumber(offer.quantityAvailable, locale)} متاح`,
+                                `${formatNumber(offer.quantityAvailable, locale)} available`,
+                              )}
+                        </p>
+                      </div>
+                      <div className="ops__rowend">
+                        <b>{formatMoney(offer.price, locale)}</b>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </OpsSection>
+          </div>
+        </div>
+      )}
+    </OpsShell>
+  );
+}

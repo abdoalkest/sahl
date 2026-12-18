@@ -23,11 +23,11 @@ const PANELS: Array<{
   },
   {
     key: 'transport',
-    href: '/rides',
+    href: '/transport',
     image: '/img/home/road.jpg',
     title: ['مقعد في رحلة', 'A seat on a ride'],
     line: ['رحلات بين طنطا والجامعة والمدن اللي حواليها، بسعر المقعد قبل ما تحجز.', 'Rides between Tanta, the university and the towns around it, with the seat price before you book.'],
-    alt: ['شارع في مدينة ساحلية بصف نخل وعربيات', 'A city street with palms and cars'],
+    alt: ['شارع في الإسكندرية بتاكسي ماشي ودكاكين مضيئة', 'An Alexandria street with a moving taxi and lit shopfronts'],
   },
   {
     key: 'offers',
@@ -41,7 +41,7 @@ const PANELS: Array<{
 
 /** Editorial photographs of the country around the students. Credited in the footer. */
 const LIFE: Array<{ image: string; caption: Copy }> = [
-  { image: '/img/home/life-street.jpg', caption: ['شارع بمنارات', 'A street of minarets'] },
+  { image: '/img/home/life-street.jpg', caption: ['غروب على القاهرة', 'Sunset over Cairo'] },
   { image: '/img/home/life-tea.jpg', caption: ['شاي على النار', 'Tea on the fire'] },
   { image: '/img/home/life-nile.jpg', caption: ['النيل', 'The Nile'] },
   { image: '/img/home/life-oldcity.jpg', caption: ['حارة قديمة', 'An old quarter'] },
@@ -172,7 +172,7 @@ export function HomePage() {
         </Link>
         <nav className="hp__navlinks" aria-label={L('أقسام الموقع', 'Sections')}>
           <Link to="/housing">{L('السكن', 'Housing')}</Link>
-          <Link to="/rides">{L('الرحلات', 'Rides')}</Link>
+          <Link to="/transport">{L('الرحلات', 'Rides')}</Link>
           <Link to="/study-spots">{L('المذاكرة', 'Study spots')}</Link>
           <Link to="/offers">{L('العروض', 'Offers')}</Link>
         </nav>
@@ -381,7 +381,7 @@ export function HomePage() {
         <div className="hp__footcol">
           <p className="hp__foothead">{L('الخدمات', 'Services')}</p>
           <Link to="/housing">{L('السكن', 'Housing')}</Link>
-          <Link to="/rides">{L('الرحلات', 'Rides')}</Link>
+          <Link to="/transport">{L('الرحلات', 'Rides')}</Link>
           <Link to="/study-spots">{L('أماكن المذاكرة', 'Study spots')}</Link>
           <Link to="/offers">{L('العروض', 'Offers')}</Link>
         </div>

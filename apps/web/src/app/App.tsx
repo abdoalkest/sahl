@@ -20,6 +20,9 @@ import { AdminQueuePage } from '../pages/admin/AdminQueuePage';
 import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { StudentDayPage } from '../pages/dashboard/StudentDayPage';
 import { DriverDashboardPage } from '../pages/dashboard/DriverDashboardPage';
+import { PropertyDashboardPage } from '../pages/dashboard/PropertyDashboardPage';
+import { RestaurantDashboardPage } from '../pages/dashboard/RestaurantDashboardPage';
+import { AdminOverviewPage } from '../pages/admin/AdminOverviewPage';
 
 type Localized = readonly [string, string];
 
@@ -52,9 +55,9 @@ export function App() {
           </>)}
           <Route path="/dashboard/student" element={<RequireRole role="STUDENT"><StudentDayPage /></RequireRole>} />
           <Route path="/dashboard/driver" element={<RequireRole role="DRIVER"><DriverDashboardPage /></RequireRole>} />
-          <Route path="/dashboard/property" element={<RequireRole role="PROPERTY_OWNER"><DashboardPage role="PROPERTY_OWNER" /></RequireRole>} />
-          <Route path="/dashboard/restaurant" element={<RequireRole role="RESTAURANT_OWNER"><DashboardPage role="RESTAURANT_OWNER" /></RequireRole>} />
-          <Route path="/dashboard/admin" element={<RequireRole role="ADMIN"><DashboardPage role="ADMIN" /></RequireRole>} />
+          <Route path="/dashboard/property" element={<RequireRole role="PROPERTY_OWNER"><PropertyDashboardPage /></RequireRole>} />
+          <Route path="/dashboard/restaurant" element={<RequireRole role="RESTAURANT_OWNER"><RestaurantDashboardPage /></RequireRole>} />
+          <Route path="/dashboard/admin" element={<RequireRole role="ADMIN"><AdminOverviewPage /></RequireRole>} />
           <Route
             path="/dashboard/verification"
             element={

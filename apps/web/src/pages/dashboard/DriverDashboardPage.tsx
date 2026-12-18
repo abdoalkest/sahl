@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type DriverDashboard } from '../../lib/api';
-import { formatMoney, moneyParts } from '../../lib/format';
+import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { BOOKING, TRIP, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
 
@@ -42,24 +42,60 @@ export function DriverDashboardPage() {
   const at = next ? clock(next.departAt, locale) : null;
   const verification = data?.driver.verificationStatus ?? 'NOT_SUBMITTED';
 
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const [tripForm, setTripForm] = useState({
-    originLabel: 'طنطا',
-    destinationLabel: 'جامعة طنطا',
-    departAt: '',
+    originLabel: L('طنطا', 'Tanta'),
+    destinationLabel: L('جامعة طنطا', 'Tanta University'),
     seatsTotal: '3',
     seatPrice: '20',
+    day: String(tomorrow.getDate()),
+    month: String(tomorrow.getMonth()),
+    year: String(tomorrow.getFullYear()),
+    hour: '8',
+    minute: '0',
+    meridiem: 'am' as 'am' | 'pm',
   });
   const [tripNote, setTripNote] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // The date is built from the parts the driver picked, in their own language,
+  // and read back to them in the same words before anything is published.
+  const departAt = (() => {
+    const hour = Number(tripForm.hour) % 12;
+    const at = new Date(
+      Number(tripForm.year),
+      Number(tripForm.month),
+      Number(tripForm.day),
+      tripForm.meridiem === 'pm' ? hour + 12 : hour,
+      Number(tripForm.minute),
+    );
+    return at;
+  })();
+  const departLine = `${dayLine(departAt.toISOString(), locale)} · ${clock(departAt.toISOString(), locale).time} ${
+    clock(departAt.toISOString(), locale).meridiem
+  }`;
+  const monthName = (index: number) =>
+    new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'long' }).format(
+      new Date(Number(tripForm.year), index, 1),
+    );
+  const years = [new Date().getFullYear(), new Date().getFullYear() + 1];
+
   const publishTrip = async () => {
+    if (Number.isNaN(departAt.getTime()) || departAt.getTime() <= Date.now()) {
+      setTripNote(L('اختار وقت بعد دلوقتي عشان الرحلة تظهر للطلبة.', 'Pick a time after now so the ride can be booked.'));
+      return;
+    }
+    if (!tripForm.seatPrice.trim() || Number(tripForm.seatPrice) <= 0) {
+      setTripNote(L('حدد سعر الكرسي بالجنيه.', 'Set the price of a seat in pounds.'));
+      return;
+    }
     setSaving(true);
     setTripNote('');
     try {
       const created = await api.createTrip({
         originLabel: tripForm.originLabel,
         destinationLabel: tripForm.destinationLabel,
-        departAt: new Date(tripForm.departAt).toISOString(),
+        departAt: departAt.toISOString(),
         seatsTotal: Number(tripForm.seatsTotal),
         seatPrice: tripForm.seatPrice,
       });
@@ -131,14 +167,6 @@ export function DriverDashboardPage() {
             />
           </label>
           <label>
-            {L('الوقت', 'Departure')}
-            <input
-              type="datetime-local"
-              value={tripForm.departAt}
-              onChange={(event) => setTripForm({ ...tripForm, departAt: event.target.value })}
-            />
-          </label>
-          <label>
             {L('كراسي', 'Seats')}
             <input
               type="number"
@@ -149,15 +177,96 @@ export function DriverDashboardPage() {
             />
           </label>
           <label>
-            {L('سعر الكرسي', 'Price per seat')}
+            {L('سعر الكرسي (جنيه)', 'Price a seat (EGP)')}
             <input
+              inputMode="decimal"
               value={tripForm.seatPrice}
               onChange={(event) => setTripForm({ ...tripForm, seatPrice: event.target.value })}
             />
           </label>
+
+          <div className="ops__form-wide ops__when">
+            <span className="ops__whenlabel">{L('ميعاد الرحلة', 'When it leaves')}</span>
+            <div className="ops__whenrow">
+              <select
+                aria-label={L('اليوم', 'Day')}
+                value={tripForm.day}
+                onChange={(event) => setTripForm({ ...tripForm, day: event.target.value })}
+              >
+                {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
+                  <option key={day} value={day}>
+                    {formatNumber(day, locale)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={L('الشهر', 'Month')}
+                value={tripForm.month}
+                onChange={(event) => setTripForm({ ...tripForm, month: event.target.value })}
+              >
+                {Array.from({ length: 12 }, (_, index) => index).map((month) => (
+                  <option key={month} value={month}>
+                    {monthName(month)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={L('السنة', 'Year')}
+                value={tripForm.year}
+                onChange={(event) => setTripForm({ ...tripForm, year: event.target.value })}
+              >
+                {years.map((year) => (
+                  <option key={year} value={year}>
+                    {formatNumber(year, locale)}
+                  </option>
+                ))}
+              </select>
+              <span className="ops__whendot" aria-hidden="true">
+                ·
+              </span>
+              <select
+                aria-label={L('الساعة', 'Hour')}
+                value={tripForm.hour}
+                onChange={(event) => setTripForm({ ...tripForm, hour: event.target.value })}
+              >
+                {Array.from({ length: 12 }, (_, index) => index + 1).map((hour) => (
+                  <option key={hour} value={hour}>
+                    {formatNumber(hour, locale)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={L('الدقيقة', 'Minute')}
+                value={tripForm.minute}
+                onChange={(event) => setTripForm({ ...tripForm, minute: event.target.value })}
+              >
+                {['0', '15', '30', '45'].map((minute) => (
+                  <option key={minute} value={minute}>
+                    {minute.padStart(2, '0')}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={L('ص/م', 'am/pm')}
+                value={tripForm.meridiem}
+                onChange={(event) =>
+                  setTripForm({ ...tripForm, meridiem: event.target.value === 'pm' ? 'pm' : 'am' })
+                }
+              >
+                <option value="am">{L('ص', 'am')}</option>
+                <option value="pm">{L('م', 'pm')}</option>
+              </select>
+            </div>
+            <p className="ops__muted">{departLine}</p>
+          </div>
+        </div>
+        <div className="ops__formfoot">
           <button className="ops__act ops__act--solid" type="button" disabled={saving} onClick={publishTrip}>
             {saving ? L('بنشر…', 'Publishing…') : L('انشر الرحلة', 'Publish the ride')}
           </button>
+          <span className="ops__muted">
+            {L('الرحلة متظهرش للطلبة غير لما تنشر.', 'The ride stays hidden until you publish it.')}
+          </span>
         </div>
         {tripNote && <p className="ops__note">{tripNote}</p>}
       </OpsSection>

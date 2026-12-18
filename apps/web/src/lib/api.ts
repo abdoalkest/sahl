@@ -269,6 +269,23 @@ export type AdminOverview = {
   };
 };
 
+export type ComplaintRow = {
+  id: string;
+  reference: string;
+  targetType: string;
+  targetId: string | null;
+  category: string;
+  description: string;
+  status: string;
+  resolution: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+};
+
+export type AdminComplaintRow = ComplaintRow & {
+  reporter: { fullName: string; email: string; phone: string; role: string };
+};
+
 export type SearchGroup = { service: string; items: CatalogRecord[] };
 export type SearchAnswer = { query: string; groups: SearchGroup[] };
 
@@ -443,4 +460,21 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
+  myComplaints: () => catalogRequest<{ complaints: ComplaintRow[] }>('/me/complaints'),
+  fileComplaint: (body: {
+    targetType: 'TRIP' | 'PROPERTY' | 'RESTAURANT' | 'OFFER' | 'USER' | 'OTHER';
+    targetId?: string;
+    category: 'ORDER' | 'RIDE' | 'HOUSING' | 'RESERVATION' | 'ACCOUNT' | 'PAYMENT' | 'OTHER';
+    description: string;
+  }) => postJson<{ complaint: { id: string; reference: string; status: string; createdAt: string } }>('/me/complaints', body),
+  adminComplaints: (status = 'OPEN') =>
+    catalogRequest<{ complaints: AdminComplaintRow[]; counts: Array<{ status: string; count: number }> }>(
+      `/admin/complaints?status=${encodeURIComponent(status)}`,
+    ),
+  decideComplaint: (complaintId: string, body: { decision: 'IN_REVIEW' | 'RESOLVED' | 'REJECTED' | 'CLOSED'; resolution?: string }) =>
+    postJson<{ complaint: { id: string; reference: string; status: string; resolution: string | null; resolvedAt: string | null } }>(
+      `/admin/complaints/${complaintId}/decision`,
+      body,
+    ),
 };
+

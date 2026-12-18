@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
-import { api, ApiRequestError, type AdminOverview } from '../../lib/api';
+import { api, ApiRequestError, type AdminComplaintRow, type AdminOverview } from '../../lib/api';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
-import { DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
+import { COMPLAINT, COMPLAINT_CATEGORY, DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
 
 const STATE_ORDER = ['PENDING_REVIEW', 'VERIFIED', 'REJECTED', 'ADDITIONAL_DOCUMENTS_REQUIRED', 'NOT_SUBMITTED'];
 
@@ -17,6 +17,11 @@ export function AdminOverviewPage() {
   }>({ status: 'loading' });
   const [phones, setPhones] = useState<{ id: string; fullName: string; phone: string; email: string }[]>([]);
   const [phoneNote, setPhoneNote] = useState<string>('');
+  const [complaints, setComplaints] = useState<AdminComplaintRow[] | null>(null);
+  const [complaintOpen, setComplaintOpen] = useState<string | null>(null);
+  const [resolution, setResolution] = useState('');
+  const [complaintNote, setComplaintNote] = useState<string>('');
+  const [complaintBusy, setComplaintBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,6 +39,10 @@ export function AdminOverviewPage() {
       .pendingPhones()
       .then((data) => !cancelled && setPhones(data.users))
       .catch(() => undefined);
+    api
+      .adminComplaints('OPEN')
+      .then((data) => !cancelled && setComplaints(data.complaints))
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -49,6 +58,48 @@ export function AdminOverviewPage() {
       setPhoneNote(
         error instanceof ApiRequestError ? error.message : L('مش قادر أوثّق الموبايل دلوقتي.', 'Could not verify that number.'),
       );
+    }
+  };
+
+  const loadComplaints = async () => {
+    try {
+      const fresh = await api.adminComplaints('OPEN');
+      setComplaints(fresh.complaints);
+    } catch {
+      // The lane keeps the rows it already has; the note below says what failed.
+    }
+  };
+
+  const decideComplaint = async (
+    row: AdminComplaintRow,
+    decision: 'IN_REVIEW' | 'RESOLVED' | 'REJECTED',
+  ) => {
+    const answer = resolution.trim();
+    if (decision !== 'IN_REVIEW' && answer.length === 0) {
+      setComplaintNote(L('اكتب الرد اللي هيوصل للطالب قبل ما تقفل الشكوى.', 'Write the answer the student will read before closing it.'));
+      return;
+    }
+    setComplaintBusy(true);
+    setComplaintNote('');
+    try {
+      await api.decideComplaint(row.id, { decision, resolution: answer || undefined });
+      setResolution('');
+      setComplaintOpen(null);
+      await loadComplaints();
+      setComplaintNote(
+        decision === 'IN_REVIEW'
+          ? L(`الشكوى ${row.reference} بقت تحت المراجعة باسمك.`, `${row.reference} is now in review under your name.`)
+          : L(
+              `الشكوى ${row.reference} اتقفلت، والرد وصل الطالب كإشعار واتسجل في سجل المراجعة.`,
+              `${row.reference} is closed. The answer reached the student as a notification and is in the audit log.`,
+            ),
+      );
+    } catch (error) {
+      setComplaintNote(
+        error instanceof ApiRequestError ? error.message : L('مش قادر أسجل القرار دلوقتي.', 'Could not record that decision.'),
+      );
+    } finally {
+      setComplaintBusy(false);
     }
   };
 
@@ -115,6 +166,96 @@ export function AdminOverviewPage() {
           </div>
         </OpsSection>
       )}
+
+      <OpsSection
+        title={L('الشكاوى المفتوحة', 'Open complaints')}
+        note={
+          complaints && complaints.length > 0
+            ? L(`${complaints.length} شكوى مستنية رد`, `${complaints.length} waiting on an answer`)
+            : L('مفيش شكاوى مفتوحة', 'Nothing open')
+        }
+      >
+        {complaintNote && <p className="ops__note">{complaintNote}</p>}
+        {complaints === null && <p className="ops__state-line">{L('بنجهز الشكاوى', 'Reading complaints')}</p>}
+        {complaints && complaints.length === 0 && (
+          <OpsEmpty
+            title={L('مفيش شكاوى مفتوحة', 'No open complaints')}
+            note={L('أي شكوى الطالب يفتحها من حسابه بتظهر هنا برقمها.', 'A complaint filed from a student account lands here with its reference.')}
+          />
+        )}
+        {complaints && complaints.length > 0 && (
+          <div className="ops__list">
+            {complaints.map((row) => (
+              <article className="ops__row ops__row--wide" key={row.id}>
+                <p className="ops__rowwhen">
+                  {dayLine(row.createdAt, locale)} · {waited(row.createdAt, locale)}
+                </p>
+                <div>
+                  <p className="ops__rowtitle">
+                    {row.reference} · {word(COMPLAINT_CATEGORY, row.category, locale)}
+                    {row.targetId ? ` · ${row.targetId}` : ''}
+                  </p>
+                  <p className="ops__rowmeta">
+                    {row.reporter.fullName} · {word(ROLE, row.reporter.role, locale)} · {phone(row.reporter.phone)}
+                  </p>
+                  <p className="ops__rowmeta">{row.description}</p>
+                  {complaintOpen === row.id && (
+                    <div className="ops__answer">
+                      <label>
+                        {L('الرد اللي هيوصل الطالب', 'The answer the student reads')}
+                        <textarea
+                          rows={2}
+                          value={resolution}
+                          onChange={(event) => setResolution(event.target.value)}
+                        />
+                      </label>
+                      <div className="ops__formfoot">
+                        <button
+                          className="ops__act ops__act--solid"
+                          type="button"
+                          disabled={complaintBusy}
+                          onClick={() => void decideComplaint(row, 'RESOLVED')}
+                        >
+                          {L('اقفلها بالرد', 'Close with the answer')}
+                        </button>
+                        <button
+                          className="ops__act"
+                          type="button"
+                          disabled={complaintBusy}
+                          onClick={() => void decideComplaint(row, 'REJECTED')}
+                        >
+                          {L('ارفضها', 'Reject it')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="ops__rowend">
+                  <span className="ops__pill ops__pill--warn">{word(COMPLAINT, row.status, locale)}</span>
+                  {complaintOpen === row.id ? (
+                    <button className="ops__act" type="button" onClick={() => setComplaintOpen(null)}>
+                      {L('إلغاء', 'Cancel')}
+                    </button>
+                  ) : (
+                    <button
+                      className="ops__act"
+                      type="button"
+                      disabled={complaintBusy}
+                      onClick={() => {
+                        setComplaintOpen(row.id);
+                        setResolution('');
+                        if (row.status === 'OPEN') void decideComplaint(row, 'IN_REVIEW');
+                      }}
+                    >
+                      {L('راجعها', 'Answer it')}
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </OpsSection>
 
       {data && (
         <div className="ops__two">

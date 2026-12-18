@@ -290,6 +290,7 @@ export function StudentDayPage() {
               <Link to="/housing">{L('السكن', 'Housing')}</Link>
               <Link to="/study-spots">{L('أماكن المذاكرة', 'Study spots')}</Link>
               <Link to="/offers">{L('العروض', 'Offers')}</Link>
+              <Link to="/complaints">{L('الشكاوى', 'Complaints')}</Link>
               <Link to="/dashboard/verification">{L('حسابي', 'My account')}</Link>
             </nav>
           </>

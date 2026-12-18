@@ -31,6 +31,7 @@ import { DriverDashboardPage } from '../pages/dashboard/DriverDashboardPage';
 import { PropertyDashboardPage } from '../pages/dashboard/PropertyDashboardPage';
 import { RestaurantDashboardPage } from '../pages/dashboard/RestaurantDashboardPage';
 import { AdminOverviewPage } from '../pages/admin/AdminOverviewPage';
+import { ComplaintsPage } from '../pages/app/ComplaintsPage';
 
 type Localized = readonly [string, string];
 
@@ -52,6 +53,7 @@ export function App() {
           <Route path="/search" element={<PublicShell><SearchPage /></PublicShell>} />
           <Route path="/assistant" element={<AssistantPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/complaints" element={<RequireSignIn><ComplaintsPage /></RequireSignIn>} />
           <Route path="/settings" element={<SettingsPage />} />
           {import.meta.env.DEV && (<>
           <Route path="/d1" element={<EditorialHome />} />
@@ -131,6 +133,22 @@ function RequireAnyRole({ roles, children }: { roles: Role[]; children: React.Re
   }
   if (!roles.includes(state.me.user.role)) {
     return <Navigate to={ROLE_HOME_PATH[state.me.user.role]} replace />;
+  }
+  return <>{children}</>;
+}
+
+function RequireSignIn({ children }: { children: React.ReactNode }) {
+  const { state } = useAuth();
+  const location = useLocation();
+  if (state.status === 'loading') {
+    return (
+      <div className="auth-loading">
+        <Spinner label="Loading" />
+      </div>
+    );
+  }
+  if (state.status === 'signedOut') {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
   return <>{children}</>;
 }

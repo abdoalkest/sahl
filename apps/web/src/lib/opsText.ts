@@ -85,6 +85,24 @@ export const VERIFICATION: Record<string, Pair> = {
   SUSPENDED: ['موقوف', 'Suspended'],
 };
 
+export const COMPLAINT: Record<string, Pair> = {
+  OPEN: ['مفتوحة', 'Open'],
+  IN_REVIEW: ['تحت المراجعة', 'In review'],
+  RESOLVED: ['اتحلت', 'Answered'],
+  CLOSED: ['مقفولة', 'Closed'],
+  REJECTED: ['مرفوضة', 'Rejected'],
+};
+
+export const COMPLAINT_CATEGORY: Record<string, Pair> = {
+  ORDER: ['أوردر', 'An order'],
+  RIDE: ['رحلة', 'A ride'],
+  HOUSING: ['سكن', 'Housing'],
+  RESERVATION: ['حجز ترابيزة', 'A table booking'],
+  ACCOUNT: ['الحساب', 'My account'],
+  PAYMENT: ['الدفع', 'A payment'],
+  OTHER: ['حاجة تانية', 'Something else'],
+};
+
 export const ROLE: Record<string, Pair> = {
   DRIVER: ['سواق', 'Driver'],
   PROPERTY_OWNER: ['صاحب سكن', 'Property owner'],

@@ -376,3 +376,44 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
   color: var(--ink-900, #101a16);
 }
 .ops__form .ops__act { justify-self: start; }
+
+/* A form that takes a sentence: the wide field sits on its own line, and the
+   action never hides under the last field. */
+.ops__form select,
+.ops__form textarea {
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink-900, #101a16);
+}
+.ops__form textarea { resize: vertical; line-height: 1.7; }
+.ops__form .ops__form-wide { grid-column: 1 / -1; }
+.ops__formfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-block-start: 0.9rem;
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid var(--line);
+}
+.ops__backrow { margin-block-start: 1.4rem; }
+
+/* A complaint row opens into the answer box in place: the field sits under the
+   text it answers, and the two actions sit on one line under it. */
+.ops__answer { margin-block-start: 0.7rem; }
+.ops__answer label { display: grid; gap: 0.35rem; font-size: var(--text-2xs); color: var(--grey); }
+.ops__answer textarea {
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink-900, #101a16);
+  resize: vertical;
+}

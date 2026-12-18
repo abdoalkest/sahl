@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
-import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type AdminOverview } from '../../lib/api';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
-import { DOCUMENT, ROLE, VERIFICATION, dayLine, today, waited, word } from '../../lib/opsText';
+import { DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
 
 const STATE_ORDER = ['PENDING_REVIEW', 'VERIFIED', 'REJECTED', 'ADDITIONAL_DOCUMENTS_REQUIRED', 'NOT_SUBMITTED'];
 
 export function AdminOverviewPage() {
   const { locale } = useLocale();
-  const { state: authState } = useAuth();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const [state, setState] = useState<{
     status: 'loading' | 'ready' | 'error';
@@ -37,8 +35,6 @@ export function AdminOverviewPage() {
   }, []);
 
   const data = state.data;
-  const account = authState.status === 'signedIn' ? authState.me.user : null;
-  const name = account?.fullName ?? L('إدارة سهل', 'SAHL admin');
   const oldest = data?.queue[0] ?? null;
   const verified = data?.verification.find((row) => row.status === 'VERIFIED')?.count ?? 0;
   const states = [...(data?.verification ?? [])].sort(
@@ -47,9 +43,8 @@ export function AdminOverviewPage() {
 
   return (
     <OpsShell
-      eyebrow={L('إدارة سهل · طنطا', 'SAHL admin · Tanta')}
-      title={name}
-      initials={L('إ', 'A')}
+      eyebrow={L('لوحة المنصة · طنطا', 'The platform board · Tanta')}
+      title={L('إدارة سهل', 'SAHL admin')}
       meta={
         data ? (
           <>
@@ -93,8 +88,8 @@ export function AdminOverviewPage() {
                 </div>
                 <p className="ops__aline">
                   {L(
-                    `${waited(oldest.submittedAt, locale)} · اتبعت ${dayLine(oldest.submittedAt, locale)}.`,
-                    `${waited(oldest.submittedAt, locale)} · sent ${dayLine(oldest.submittedAt, locale)}.`,
+                    `${phone(oldest.phone)} · ${waited(oldest.submittedAt, locale)} · اتبعت ${dayLine(oldest.submittedAt, locale)}.`,
+                    `${phone(oldest.phone)} · ${waited(oldest.submittedAt, locale)} · sent ${dayLine(oldest.submittedAt, locale)}.`,
                   )}
                 </p>
                 <div className="ops__arow">
@@ -169,6 +164,8 @@ export function AdminOverviewPage() {
                       <div>
                         <p className="ops__rowtitle">{row.applicant}</p>
                         <p className="ops__rowmeta">
+                          {phone(row.phone)}
+                          {' · '}
                           {row.documents.map((document) => word(DOCUMENT, document.type, locale)).join(' · ')}
                         </p>
                       </div>

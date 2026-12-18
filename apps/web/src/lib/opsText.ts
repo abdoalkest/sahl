@@ -120,20 +120,37 @@ export function dayLine(iso: string, locale: Locale): string {
   );
 }
 
+/** Arabic counts that agree with the number instead of reading as a template. */
+function count(value: number, one: string, two: string, few: string, many: string): string {
+  if (value === 1) return one;
+  if (value === 2) return two;
+  if (value >= 3 && value <= 10) return few;
+  return many;
+}
+
 /** How long a row has been sitting there, in whole hours once it passes one. */
 export function waited(iso: string, locale: Locale): string {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
   if (minutes < 60) {
     return locale === 'ar'
-      ? `مستني من ${minutes} دقيقة`
+      ? `مستني من ${minutes} ${count(minutes, 'دقيقة', 'دقيقتين', 'دقايق', 'دقيقة')}`
       : `waiting ${minutes} min`;
   }
   const hours = Math.round(minutes / 60);
   if (hours < 24) {
-    return locale === 'ar' ? `مستني من ${hours} ساعة` : `waiting ${hours} h`;
+    return locale === 'ar'
+      ? `مستني من ${hours} ${count(hours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}`
+      : `waiting ${hours} h`;
   }
   const days = Math.round(hours / 24);
-  return locale === 'ar' ? `مستني من ${days} يوم` : `waiting ${days} d`;
+  return locale === 'ar'
+    ? `مستني من ${days} ${count(days, 'يوم', 'يومين', 'أيام', 'يوم')}`
+    : `waiting ${days} d`;
+}
+
+/** A phone number kept in reading order inside an Arabic sentence. */
+export function phone(value: string | null | undefined): string {
+  return value ? `\u2066${value}\u2069` : '—';
 }
 
 export function today(locale: Locale): string {

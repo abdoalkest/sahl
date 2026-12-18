@@ -183,10 +183,13 @@ export function RestaurantDashboardPage() {
                             {order.reference} · {order.student}
                           </p>
                           <p className="ops__rowmeta">
-                            {order.firstItem ?? L('أوردر', 'Order')}
-                            {' · '}
                             {order.fulfillmentType === 'PICKUP' ? L('استلام', 'Pickup') : L('توصيل', 'Delivery')}
+                            {' · '}
+                            {order.items
+                              .map((item) => `${item.quantity} × ${item.title}`)
+                              .join(' · ')}
                           </p>
+                          {order.note && <p className="ops__rowmeta">{order.note}</p>}
                         </div>
                         <div className="ops__rowend">
                           <b>{formatMoney(order.total, locale)}</b>
@@ -222,6 +225,11 @@ export function RestaurantDashboardPage() {
                                 `${formatNumber(offer.quantityAvailable, locale)} متاح`,
                                 `${formatNumber(offer.quantityAvailable, locale)} available`,
                               )}
+                          {' · '}
+                          {L(
+                            `من ${dayLine(offer.startsAt, locale)} لحد ${dayLine(offer.endsAt, locale)}`,
+                            `${dayLine(offer.startsAt, locale)} to ${dayLine(offer.endsAt, locale)}`,
+                          )}
                         </p>
                       </div>
                       <div className="ops__rowend">

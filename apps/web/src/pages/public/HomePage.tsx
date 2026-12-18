@@ -33,8 +33,8 @@ const PANELS: Array<{
   {
     key: 'offers',
     href: '/offers',
-    image: '/img/home/plate-calm.jpg',
-    alt: ['طبق أبيض على سفرة بيضاء', 'A white plate on a plain white table'],
+    image: '/img/home/food-calm.jpg',
+    alt: ['طبق فيه أكل على رخام رمادي', 'A plate of food on a plain grey surface'],
     title: ['عروض المطاعم', 'Restaurant offers'],
     line: ['خصومات من مطاعم موثّقة، للاستلام أو التوصيل، والسعر مثبت في الطلب.', 'Discounts from verified kitchens, for pickup or delivery, with the price fixed on the order.'],
   },
@@ -244,6 +244,20 @@ export function HomePage() {
         </div>
       </section>
 
+      <section className="hp__plate" aria-label={L('المكان', 'The place')}>
+        <img
+          src="/img/home/arch-calm.jpg"
+          alt={L('أوضة فاضية بنور الشمس على الحيطة', 'An empty room with sunlight across the wall')}
+          loading="lazy"
+        />
+        <p className="hp__plateline">
+          {L(
+            'المكان اللي بتذاكر فيه بيفرق، زي السعر اللي بتدفعه بالظبط.',
+            'The place you study in makes a difference, and so does the price you actually pay.',
+          )}
+        </p>
+      </section>
+
       <section className="hp__how">
         <p className="hp__eyebrow">{L('الخطوات', 'The steps')}</p>
         <h2>{L('إزاي بتبدأ', 'How it starts')}</h2>
@@ -380,6 +394,12 @@ export function HomePage() {
       </section>
 
       <section className="hp__close">
+        <img
+          className="hp__closeimg"
+          src="/img/home/desk-calm.jpg"
+          alt={L('مكتب جانب شباك بنور هادي', 'A desk beside a window in soft light')}
+          loading="eager"
+        />
         <div className="hp__closeinner" data-reveal>
           <h2>{L('ابدأ من هنا', 'Start here')}</h2>
           <p>

@@ -13,7 +13,7 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome'
 const errors = [];
 const out = [];
 for (const role of list) {
-  for (const [w, h] of [[390, 844], [834, 1112], [1440, 900]]) {
+  for (const [w, h] of [[360, 800], [390, 844], [834, 1112], [1440, 900]]) {
     const ctx = await browser.newContext({
       viewport: { width: w, height: h },
       deviceScaleFactor: 2,

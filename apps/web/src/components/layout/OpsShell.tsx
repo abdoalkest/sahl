@@ -19,7 +19,7 @@ export function OpsShell({
   eyebrow: string;
   title: string;
   meta: ReactNode;
-  initials: string;
+  initials?: string;
   status?: { text: string; tone: 'ok' | 'warn' | 'quiet'; to?: string };
   children: ReactNode;
 }) {
@@ -45,9 +45,6 @@ export function OpsShell({
 
       <main className="ops__body">
         <div className="ops__head">
-          <span className="ops__medal" aria-hidden="true">
-            {initials}
-          </span>
           <p className="ops__eyebrow">{eyebrow}</p>
           <h1 className="ops__name">{title}</h1>
           <div className="ops__meta">

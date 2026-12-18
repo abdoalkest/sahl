@@ -12,6 +12,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DATABASE_URL: z.string().trim().optional(),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  EMAIL_API_KEY: z.string().trim().optional(),
+  EMAIL_FROM: z.string().trim().optional(),
 });
 
 const parsed = envSchema.safeParse(Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== '')));
@@ -30,6 +32,8 @@ export const env = {
   corsOrigins: parsed.data.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
+  emailApiKey: parsed.data.EMAIL_API_KEY ?? null,
+  emailFrom: parsed.data.EMAIL_FROM ?? null,
   version: '0.1.0',
 } as const;
 

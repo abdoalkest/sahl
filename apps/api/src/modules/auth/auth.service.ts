@@ -6,6 +6,7 @@ import { HttpError } from '../../lib/http.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
 import { hashToken } from '../../middleware/auth.js';
 import { logger } from '../../lib/logger.js';
+import { mailConfigured, sendCodeEmail } from '../../lib/mailer.js';
 
 const SESSION_DAYS = 30;
 const CODE_MINUTES = 10;
@@ -89,13 +90,17 @@ async function issueCode(
   ]);
   if (devCodeDelivery) {
     logger.info('verification_code_issued', { userId: user.id, purpose, target, code });
-  } else {
-    logger.warn('verification_code_not_delivered', {
-      userId: user.id,
-      purpose,
-      reason: 'no mail or sms provider configured',
-    });
+    return code;
   }
+  if (purpose !== 'PHONE_VERIFICATION' && mailConfigured) {
+    const sent = await sendCodeEmail(user.email, code, purpose);
+    if (sent) return code;
+  }
+  logger.warn('verification_code_not_delivered', {
+    userId: user.id,
+    purpose,
+    reason: purpose === 'PHONE_VERIFICATION' ? 'no sms provider configured' : 'mail delivery failed or not configured',
+  });
   return code;
 }
 

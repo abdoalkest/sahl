@@ -11,7 +11,7 @@
     "node": ">=20.19"
   },
   "scripts": {
-    "build:host": "tsup apps/api/src/server.ts --format cjs --target node20 --out-dir deploy/api/bundle --clean --no-external @sahl/shared",
+    "build:host": "tsup apps/api/src/server.ts --format cjs --target node20 --out-dir deploy/api/bundle --clean",
     "dev": "concurrently -n api,web -c green,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "npm run dev --workspace @sahl/api",
     "dev:web": "npm run dev --workspace @sahl/web",

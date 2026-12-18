@@ -1,0 +1,309 @@
+/* The student's page: one column that reads as a page of a day. No sidebar, no
+   stat tiles. Time and money are the objects; everything else is subordinate. */
+.day {
+  --day-pad: clamp(1.15rem, 5vw, 2rem);
+  --day-ink: var(--ink-900, #101a16);
+  --day-quiet: var(--ink-500, #6b7770);
+  --day-line: var(--ink-150, #e6e9e4);
+  --day-paper: #fbfaf7;
+  --day-dark: #0c1e17;
+  --day-on-dark: #f4f1e8;
+  min-height: 100dvh;
+  background: var(--day-paper);
+  color: var(--day-ink);
+}
+
+.day__top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 0.85rem var(--day-pad);
+  background: color-mix(in srgb, var(--day-paper) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-block-end: 1px solid var(--day-line);
+}
+.day__mark {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--day-ink);
+  text-decoration: none;
+}
+:root[lang='ar'] .day__mark { letter-spacing: 0; }
+.day__topside { display: flex; align-items: center; gap: var(--space-3); }
+.day__lang,
+.day__signout {
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--day-quiet);
+  background: none;
+  border: 0;
+  padding: 0.35rem 0;
+  cursor: pointer;
+}
+.day__lang { font-weight: 600; letter-spacing: 0.06em; }
+.day__signout:hover,
+.day__lang:hover { color: var(--day-ink); }
+
+.day__body {
+  padding: clamp(1.5rem, 6vw, 3rem) var(--day-pad) clamp(3rem, 10vw, 6rem);
+  max-width: 68rem;
+  margin-inline: auto;
+}
+.day__state { color: var(--day-quiet); font-size: var(--text-sm); }
+.day__state--error { color: #a33a12; }
+
+.day__date {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--green-800);
+}
+:root[lang='ar'] .day__date { letter-spacing: 0; font-size: var(--text-xs); }
+.day__hello {
+  margin-block: 0.35rem clamp(1.5rem, 5vw, 2.5rem);
+  font-size: clamp(1.6rem, 1.2rem + 2.4vw, 2.6rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+:root[lang='ar'] .day__hello { letter-spacing: 0; line-height: 1.35; }
+
+/* The anchor: the one thing that is happening, in type, on the dark band. */
+.day__anchor {
+  margin-inline: calc(var(--day-pad) * -1);
+  padding: clamp(1.6rem, 6vw, 3rem) var(--day-pad);
+  background: var(--day-dark);
+  color: var(--day-on-dark);
+  display: grid;
+  gap: 0.4rem;
+}
+.day__anchorlabel {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--orange-400, #f0a05a);
+}
+:root[lang='ar'] .day__anchorlabel { letter-spacing: 0; font-size: var(--text-xs); }
+.day__time {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-size: clamp(3.4rem, 21vw, 8.5rem);
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  margin-block: 0.15em 0.1em;
+}
+.day__time--none { font-size: clamp(2.4rem, 13vw, 5rem); letter-spacing: -0.02em; }
+:root[lang='ar'] .day__time { letter-spacing: 0; }
+.day__meridiem {
+  font-size: clamp(0.9rem, 3.4vw, 1.5rem);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: color-mix(in srgb, var(--day-on-dark) 78%, transparent);
+  align-self: flex-end;
+  padding-block-end: 0.5em;
+  margin-inline-start: 0.05em;
+}
+.day__route {
+  font-size: clamp(1.3rem, 5.4vw, 2.2rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+:root[lang='ar'] .day__route { letter-spacing: 0; }
+.day__routearrow { color: color-mix(in srgb, var(--day-on-dark) 45%, transparent); }
+.day__anchormeta {
+  font-size: var(--text-sm);
+  line-height: 1.75;
+  color: color-mix(in srgb, var(--day-on-dark) 74%, transparent);
+  max-width: 46ch;
+}
+
+/* The day itself: a time column and what happens. */
+.day__section { margin-block-start: clamp(2rem, 8vw, 3.5rem); }
+.day__h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--day-quiet);
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--day-line);
+}
+:root[lang='ar'] .day__h2 { letter-spacing: 0; font-size: var(--text-base, 1rem); }
+.day__unread {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--orange-600, #b85c1e);
+  text-transform: none;
+}
+.day__list { list-style: none; margin: 0; padding: 0; }
+.day__item {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  border-block-end: 1px solid var(--day-line);
+}
+.day__when {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--day-ink);
+  white-space: nowrap;
+}
+.day__what { display: grid; gap: 3px; }
+.day__title { font-size: 1.05rem; font-weight: 600; line-height: 1.45; }
+.day__meta { font-size: var(--text-sm); color: var(--day-quiet); line-height: 1.65; }
+.day__state-line {
+  font-size: var(--text-xs);
+  color: var(--day-ink);
+  opacity: 0.72;
+}
+
+/* Money as an object, not a tile. */
+.day__money {
+  margin-block-start: clamp(2.25rem, 9vw, 4rem);
+  padding-block: clamp(1.25rem, 5vw, 2rem);
+  border-block: 1px solid var(--day-line);
+  display: grid;
+  gap: 0.3rem;
+}
+.day__moneylabel {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--day-quiet);
+}
+:root[lang='ar'] .day__moneylabel { letter-spacing: 0; font-size: var(--text-xs); }
+.day__moneyfig {
+  font-size: clamp(2.4rem, 13vw, 5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+:root[lang='ar'] .day__moneyfig { letter-spacing: 0; }
+.day__moneybreak {
+  font-size: var(--text-sm);
+  color: var(--day-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.day__housing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  border-block-end: 1px solid var(--day-line);
+}
+.day__housingphoto {
+  inline-size: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+}
+
+.day__notes { list-style: none; margin: 0; padding: 0; }
+.day__note {
+  display: grid;
+  gap: 2px;
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--day-line);
+  position: relative;
+}
+.day__notetitle { font-size: var(--text-sm); font-weight: 600; }
+.day__notedate {
+  font-size: var(--text-2xs);
+  color: var(--day-quiet);
+  font-variant-numeric: tabular-nums;
+  margin-block-start: 2px;
+}
+.day__note.is-new .day__notetitle::after {
+  content: '';
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--orange-500, #d2691e);
+  margin-inline-start: 7px;
+  vertical-align: middle;
+}
+
+.day__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin-block-start: clamp(2rem, 8vw, 3.5rem);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--day-line);
+}
+.day__foot a {
+  font-size: var(--text-sm);
+  color: var(--day-quiet);
+  text-decoration: none;
+  border-block-end: 1px solid transparent;
+  padding-block-end: 1px;
+}
+.day__foot a:hover { color: var(--day-ink); border-block-end-color: currentColor; }
+
+/* The anchor arrives once, on load. Nothing moves after that. */
+@keyframes day-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.day__anchor > * { animation: day-rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.day__anchor > *:nth-child(2) { animation-delay: 60ms; }
+.day__anchor > *:nth-child(3) { animation-delay: 120ms; }
+.day__anchor > *:nth-child(4) { animation-delay: 180ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .day__anchor > * { animation: none; }
+}
+
+/* Tablet: the column widens and the money turns into a two-part object. */
+@media (min-width: 640px) {
+  .day { --day-pad: clamp(2rem, 6vw, 3.5rem); }
+  .day__item { grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-4); }
+  .day__money {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-4);
+  }
+  .day__moneylabel { grid-column: 1; }
+  .day__moneyfig { grid-column: 2; grid-row: 1 / span 2; text-align: end; }
+  .day__moneybreak { grid-column: 1; }
+  .day__housing { grid-template-columns: 12rem minmax(0, 1fr); align-items: start; }
+}
+
+/* Desktop: same column, more air, type at full size. */
+@media (min-width: 1024px) {
+  .day__anchor {
+    margin-inline: 0;
+    padding-inline: clamp(2rem, 4vw, 3.5rem);
+  }
+  .day__time { font-size: clamp(6rem, 9vw, 9rem); }
+  .day__hello { margin-block-end: 2.5rem; }
+  .day__note {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-4);
+  }
+  .day__note .day__meta { grid-column: 1; }
+  .day__notedate { grid-row: 1; grid-column: 2; }
+}

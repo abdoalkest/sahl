@@ -102,6 +102,7 @@ export type StudentDashboard = {
     origin: string;
     destination: string;
     departAt: string;
+    driverName: string;
     seats: number;
     totalAmount: string | null;
     status: string;
@@ -113,6 +114,7 @@ export type StudentDashboard = {
     area: string;
     city: string;
     monthlyRent: string | null;
+    imageUrl: string | null;
     status: string;
     createdAt: string;
   }>;
@@ -127,6 +129,7 @@ export type StudentDashboard = {
     itemCount: number;
     createdAt: string;
   }>;
+  spend: { total: string | null; bookings: string | null; orders: string | null };
   notifications: Array<{
     id: string;
     titleAr: string;

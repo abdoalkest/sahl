@@ -37,13 +37,13 @@ dashboardRouter.get(
         where: { studentId: userId, status: { in: [...ACTIVE_BOOKING] } },
         orderBy: { trip: { departAt: 'asc' } },
         take: 3,
-        include: { trip: true },
+        include: { trip: { include: { driverProfile: { include: { user: true } } } } },
       }),
       prisma.housingRequest.findMany({
         where: { studentId: userId, status: { in: [...ACTIVE_HOUSING] } },
         orderBy: { createdAt: 'desc' },
         take: 3,
-        include: { property: true },
+        include: { property: { include: { images: { take: 1, orderBy: { position: 'asc' } } } } },
       }),
       prisma.order.findMany({
         where: { studentId: userId },
@@ -71,6 +71,20 @@ dashboardRouter.get(
 
     const [bookingsCount, housingCount, ordersCount, unreadCount, favoritesCount] = counts;
 
+    // What the student has committed in the last thirty days, split by service.
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [spendBookings, spendOrders] = await Promise.all([
+      prisma.rideBooking.aggregate({
+        where: { studentId: userId, status: { in: ['ACCEPTED', 'COMPLETED'] }, createdAt: { gte: since } },
+        _sum: { totalAmount: true },
+      }),
+      prisma.order.aggregate({
+        where: { studentId: userId, status: { not: 'CANCELLED' }, createdAt: { gte: since } },
+        _sum: { total: true },
+      }),
+    ]);
+    const spendTotal = Number(spendBookings._sum.totalAmount ?? 0) + Number(spendOrders._sum.total ?? 0);
+
     sendData(res, {
       account: {
         fullName: user.fullName,
@@ -95,6 +109,7 @@ dashboardRouter.get(
         reference: booking.reference,
         origin: booking.trip.originLabel,
         destination: booking.trip.destinationLabel,
+        driverName: booking.trip.driverProfile.user.fullName,
         departAt: booking.trip.departAt.toISOString(),
         seats: booking.seats,
         totalAmount: money(booking.totalAmount),
@@ -107,6 +122,7 @@ dashboardRouter.get(
         area: request.property.area,
         city: request.property.city,
         monthlyRent: money(request.property.monthlyRent),
+        imageUrl: request.property.images[0]?.url ?? null,
         status: request.status,
         createdAt: request.createdAt.toISOString(),
       })),
@@ -121,6 +137,11 @@ dashboardRouter.get(
         itemCount: order.items.length,
         createdAt: order.createdAt.toISOString(),
       })),
+      spend: {
+        total: money(spendTotal),
+        bookings: money(spendBookings._sum.totalAmount),
+        orders: money(spendOrders._sum.total),
+      },
       notifications: notifications.map((notification) => ({
         id: notification.id,
         titleAr: notification.titleAr,

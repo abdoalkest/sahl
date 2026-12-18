@@ -1,18 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "api": {
-      "root": "apps/api",
-      "buildCommand": "npm run build:cjs",
-      "entrypoint": "dist/server.cjs"
-    },
-    "web": {
-      "root": "apps/web",
-      "framework": "vite"
-    }
-  },
-  "rewrites": [
-    { "source": "/api/v1/(.*)", "destination": { "service": "api" } },
-    { "source": "/(.*)", "destination": { "service": "web" } }
-  ]
+  "installCommand": "npm install",
+  "buildCommand": "npm run build --workspace @sahl/web",
+  "outputDirectory": "apps/web/dist",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }

@@ -1,0 +1,20 @@
+/* The current section in the header: a thin rule under the words, no filled pill. */
+.sahl-header__link {
+  position: relative;
+  padding-block: 6px;
+  border-block-end: 0;
+}
+
+.sahl-header__link:hover,
+.sahl-header__link.is-active {
+  background: transparent;
+}
+
+.sahl-header__link.is-active::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--space-3);
+  inset-block-end: 0;
+  height: 2px;
+  background: currentColor;
+}

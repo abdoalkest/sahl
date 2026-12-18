@@ -70,7 +70,7 @@
 .hp__hero {
   max-inline-size: 76rem;
   margin-inline: auto;
-  padding: clamp(7rem, 17vh, 12rem) var(--pad) clamp(3.5rem, 9vw, 7rem);
+  padding: clamp(6.5rem, 15vh, 9.5rem) var(--pad) clamp(2.75rem, 6vw, 4.5rem);
 }
 .hp__eyebrow {
   font-size: var(--text-2xs);
@@ -129,7 +129,7 @@
 .hp__close {
   max-inline-size: 76rem;
   margin-inline: auto;
-  padding: clamp(3.25rem, 8vw, 6.5rem) var(--pad);
+  padding: clamp(2.5rem, 5.5vw, 4.5rem) var(--pad);
   border-block-start: 1px solid var(--line);
 }
 .hp__bandhead { display: grid; gap: 0.9rem; max-inline-size: 46rem; }
@@ -145,7 +145,30 @@
 :root[lang='ar'] .hp__bandhead h2 { letter-spacing: 0; line-height: 1.24; }
 .hp__bandhead p { margin: 0; color: var(--grey); line-height: 1.95; max-inline-size: 52ch; }
 
-/* Three services, set as rows on one grid. No cards, no frames. */
+/* Three services, each with one photograph and one real number. */
+.hp__services {
+  display: grid;
+  gap: clamp(1.75rem, 4vw, 2.25rem);
+  margin-block-start: clamp(1.75rem, 4vw, 2.5rem);
+}
+.hp__service { display: grid; gap: 0.6rem; color: inherit; text-decoration: none; align-content: start; }
+.hp__service img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin-block-end: 0.35rem;
+}
+.hp__servicetitle {
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 1rem + 0.6vw, 1.45rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+:root[lang='ar'] .hp__servicetitle { letter-spacing: 0; line-height: 1.3; }
+.hp__service:hover .hp__servicetitle { color: var(--green); }
+
+/* Rows on one grid, used by the trust section. */
 .hp__rows { margin-block-start: clamp(2rem, 5vw, 3.25rem); }
 .hp__row {
   display: grid;
@@ -253,7 +276,7 @@
 .hp__stepline { color: var(--grey); font-size: var(--text-sm); line-height: 1.9; max-inline-size: 52ch; }
 
 /* ------------------------------------------------------------------ close */
-.hp__close { padding-block-end: clamp(4rem, 10vw, 8rem); }
+.hp__close { padding-block-end: clamp(3rem, 7vw, 5.5rem); }
 .hp__close h2 {
   margin: 0 0 1rem;
   font-family: var(--font-display);
@@ -292,16 +315,14 @@
 }
 
 /* --------------------------------------------------------------- motion */
-[data-reveal] { opacity: 1; }
+/* The entrance moves the element, it never hides it: a section is readable even
+   if the animation never arrives. */
 .hp[data-motion='full'] [data-reveal] {
-  opacity: 0;
   transform: translate3d(0, 14px, 0);
-  transition:
-    opacity 620ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 620ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: transform 620ms cubic-bezier(0.2, 0.7, 0.2, 1);
   transition-delay: var(--d, 0ms);
 }
-.hp[data-motion='full'] [data-reveal].is-in { opacity: 1; transform: none; }
+.hp[data-motion='full'] [data-reveal].is-in { transform: none; }
 
 /* ------------------------------------------------------------ breakpoints */
 @media (min-width: 720px) {
@@ -314,6 +335,7 @@
 
 @media (min-width: 720px) {
   .hp__proof { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hp__services { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (min-width: 1024px) {

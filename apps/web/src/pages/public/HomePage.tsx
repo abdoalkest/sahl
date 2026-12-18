@@ -9,24 +9,32 @@ type Copy = readonly [string, string];
 const PANELS: Array<{
   key: 'housing' | 'transport' | 'offers';
   href: string;
+  image: string;
   title: Copy;
   line: Copy;
+  alt: Copy;
 }> = [
   {
     key: 'housing',
     href: '/housing',
+    image: '/img/home/room-calm.jpg',
+    alt: ['أوضة فاضية بنور النهار على الأرض الخشب', 'An empty room with daylight across a wooden floor'],
     title: ['سكن قريب من الجامعة', 'A flat near campus'],
     line: ['أوضة أو شقة، بصور حقيقية وسعر واضح، والتواصل مع صاحب العقار بعد الطلب.', 'A room or a flat, with real photos and a clear rent, and the owner’s contact after you ask.'],
   },
   {
     key: 'transport',
     href: '/transport',
+    image: '/img/home/road-calm.jpg',
+    alt: ['طريق فاضي وقت الفجر', 'An empty road at dawn'],
     title: ['مقعد في رحلة', 'A seat on a ride'],
     line: ['رحلات بين طنطا والجامعة والمدن اللي حواليها، بسعر المقعد قبل ما تحجز.', 'Rides between Tanta, the university and the towns around it, with the seat price before you book.'],
   },
   {
     key: 'offers',
     href: '/offers',
+    image: '/img/home/plate-calm.jpg',
+    alt: ['طبق أبيض على سفرة بيضاء', 'A white plate on a plain white table'],
     title: ['عروض المطاعم', 'Restaurant offers'],
     line: ['خصومات من مطاعم موثّقة، للاستلام أو التوصيل، والسعر مثبت في الطلب.', 'Discounts from verified kitchens, for pickup or delivery, with the price fixed on the order.'],
   },
@@ -65,23 +73,25 @@ function useScene() {
     };
 
     const items = [...node.querySelectorAll<HTMLElement>('[data-reveal]')];
-    const figures = [...node.querySelectorAll<HTMLElement>('[data-count]')];
+    const counters = [...node.querySelectorAll<HTMLElement>('[data-count]')];
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          entry.target.classList.add('is-in');
-          if (entry.target instanceof HTMLElement) {
-            entry.target.querySelectorAll<HTMLElement>('[data-count]').forEach(count);
-            if (entry.target.hasAttribute('data-count')) count(entry.target);
-          }
-          observer.unobserve(entry.target);
+    // Reveal on position, not on an observer: a section can never stay hidden
+    // because the animation never arrived.
+    const reveal = () => {
+      const limit = window.innerHeight * 0.94;
+      for (const item of items) {
+        if (item.classList.contains('is-in')) continue;
+        if (item.getBoundingClientRect().top < limit) {
+          item.classList.add('is-in');
+          item.querySelectorAll<HTMLElement>('[data-count]').forEach(count);
+          if (item.hasAttribute('data-count')) count(item);
         }
-      },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.1 },
-    );
-    [...items, ...figures].forEach((item) => observer.observe(item));
+      }
+      for (const counter of counters) {
+        if (counter.getBoundingClientRect().top < limit) count(counter);
+      }
+    };
+    reveal();
 
     // A small difference in rate between the words and the photograph.
     let frame = 0;
@@ -91,6 +101,7 @@ function useScene() {
         frame = 0;
         const y = window.scrollY;
         node.dataset.nav = y > 8 ? 'solid' : 'clear';
+        reveal();
         if (reduced) return;
         node.querySelectorAll<HTMLElement>('[data-parallax]').forEach((element) => {
           const box = element.getBoundingClientRect();
@@ -104,7 +115,6 @@ function useScene() {
     window.addEventListener('scroll', onScroll, { passive: true });
 
     return () => {
-      observer.disconnect();
       window.removeEventListener('scroll', onScroll);
       if (frame) window.cancelAnimationFrame(frame);
     };
@@ -202,23 +212,32 @@ export function HomePage() {
             )}
           </p>
         </div>
-        <div className="hp__rows">
+        <div className="hp__services">
           {PANELS.map((panel, index) => {
-            const line = countLine(panel.key);
+            const value = countValue(panel.key);
             return (
-              <Link key={panel.key} to={panel.href} className="hp__row" data-reveal style={{ ['--d' as string]: `${index * 70}ms` }}>
+              <Link
+                key={panel.key}
+                to={panel.href}
+                className="hp__service"
+                data-reveal
+                style={{ ['--d' as string]: `${index * 70}ms` }}
+              >
+                <img src={panel.image} alt={panel.alt[locale === 'ar' ? 0 : 1]} loading="lazy" />
                 <p className="hp__rowcount">
-                  {String(index + 1).padStart(2, '0')} — {panel.title[locale === 'ar' ? 0 : 1]}
+                  {value !== null ? (
+                    <>
+                      <span data-count data-to={String(value)}>
+                        {value}
+                      </span>{' '}
+                      {countLabel(panel.key)}
+                    </>
+                  ) : (
+                    L('لسه مفيش منشور', 'Nothing published yet')
+                  )}
                 </p>
+                <p className="hp__servicetitle">{panel.title[locale === 'ar' ? 0 : 1]}</p>
                 <p className="hp__rowline">{panel.line[locale === 'ar' ? 0 : 1]}</p>
-                {line && (
-                  <p className="hp__rowcount">
-                    <span data-count data-to={String(countValue(panel.key) ?? 0)}>
-                      {countValue(panel.key) ?? 0}
-                    </span>{' '}
-                    {countLabel(panel.key)}
-                  </p>
-                )}
               </Link>
             );
           })}

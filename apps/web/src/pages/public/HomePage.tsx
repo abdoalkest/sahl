@@ -1,5 +1,6 @@
+import { CampusIllustration } from './CampusIllustration';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { SERVICE_CATALOGUE, SERVICE_BY_KEY, type ServiceKey } from '@sahl/shared';
 import { useLocale } from '../../i18n/LocaleContext';
 import { SERVICE_ICONS, ArrowForwardIcon, CheckIcon, ChevronDownIcon, SearchIcon, SparkleIcon } from '../../components/icons';
@@ -213,14 +214,13 @@ export function HomePage() {
                   type="button"
                   className="hero__chip"
                   onClick={() => {
-                    const scopes: Record<typeof key, ServiceKey> = {
-                      housing: 'housing',
-                      rides: 'transport',
-                      study: 'study-spots',
-                      offers: 'offers',
+                    const preset: Record<typeof key,string> = {
+                      housing: '/housing?campus=1',
+                      rides: `/transport?start=${encodeURIComponent(locale==='ar'?'المحلة':'Mahalla')}`,
+                      study: '/study-spots?quiet=1&wifi=1',
+                      offers: '/offers?kind=FOOD',
                     };
-                    setScope(scopes[key]);
-                    setQuery(t(`hero.quick.${key}`));
+                    navigate(preset[key]);
                   }}
                 >
                   {t(`hero.quick.${key}`)}
@@ -234,36 +234,7 @@ export function HomePage() {
             </p>
           </div>
 
-          <div className="hero__art" aria-hidden="true">
-            <div className="hero__art-inner">
-              <span className="hero__art-tag">{t('brand.tagline')}</span>
-              <div className="hero__art-card">
-                <div className="hero__art-card-head">
-                  <span className="hero__art-icon" style={{ width: 40, height: 40 }}>
-                    <SERVICE_ICONS.home size={20} />
-                  </span>
-                  <div>
-                    <p className="hero__art-card-title">{t('brand.name')}</p>
-                    <p className="hero__art-card-sub">{t('brand.city')}</p>
-                  </div>
-                </div>
-                <div className="hero__art-icons">
-                  {SERVICE_CATALOGUE.map((service) => {
-                    const Icon = SERVICE_ICONS[service.icon];
-                    return (
-                      <span key={service.key} className="hero__art-icon">
-                        <Icon size={20} />
-                      </span>
-                    );
-                  })}
-                </div>
-                <div className="hero__art-lines">
-                  <span className="hero__art-line" />
-                  <span className="hero__art-line hero__art-line--short" />
-                </div>
-              </div>
-            </div>
-          </div>
+          <CampusIllustration />
         </div>
       </section>
 
@@ -288,10 +259,10 @@ export function HomePage() {
                   </span>
                   <h3 className="service-card__title">{pick(service.label)}</h3>
                   <p className="service-card__body">{pick(service.description)}</p>
-                  <a className="service-card__link" href={service.path}>
+                  <Link className="service-card__link" to={service.path}>
                     {t('services.open')}
                     <ArrowForwardIcon size={16} />
-                  </a>
+                  </Link>
                 </article>
               );
             })}
@@ -375,7 +346,7 @@ export function HomePage() {
               <p className="ai-band__body">{t('ai.body')}</p>
               <p className="ai-band__quote">{locale === 'ar' ? 'مثال: شقة بغرفتين في حدود ٤٠٠٠ جنيه' : 'Example: a two-room flat within EGP 4,000'}</p>
               <div>
-                <Button variant="accent" to="/about" trailing={<SparkleIcon size={16} />}>
+                <Button variant="accent" to="/ai" trailing={<SparkleIcon size={16} />}>
                   {t('ai.cta')}
                 </Button>
               </div>

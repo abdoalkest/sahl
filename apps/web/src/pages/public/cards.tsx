@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import type { OfferCard, PropertyCard, StudySpotCard, TripCard } from '@sahl/shared';
 import {
   BUSINESS_TYPE_LABELS,
@@ -15,7 +16,7 @@ import { Badge } from '../../components/ui/primitives';
 export function PropertyResultCard({ item }: { item: PropertyCard }) {
   const { t, pick, locale } = useLocale();
   return (
-    <article className="result-card">
+    <Link to={`/housing/${item.id}`} className="result-card">
       {item.imageUrl ? (
         <img className="result-card__media" src={item.imageUrl} alt={item.title} loading="lazy" />
       ) : (
@@ -35,7 +36,7 @@ export function PropertyResultCard({ item }: { item: PropertyCard }) {
           {formatMoney(item.monthlyRent, locale)} <span className="result-card__meta">{t('units.perMonth')}</span>
         </p>
       </div>
-    </article>
+    </Link>
   );
 }
 
@@ -43,6 +44,7 @@ export function TripResultCard({ item }: { item: TripCard }) {
   const { t, locale } = useLocale();
   const depart = new Date(item.departAt);
   const dateLabel = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+    timeZone: 'Africa/Cairo',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -51,13 +53,13 @@ export function TripResultCard({ item }: { item: TripCard }) {
   }).format(depart);
 
   return (
-    <article className="result-card">
+    <Link to={`/transport/${item.id}`} className="result-card">
       <div className="result-card__body">
         <Badge tone="info" dot>
           {dateLabel}
         </Badge>
         <h3 className="result-card__title">
-          {item.originLabel} ← {item.destinationLabel}
+          {item.originLabel} {locale === 'ar' ? 'إلى' : 'to'} {item.destinationLabel}
         </h3>
         <div className="result-card__meta">
           <SeatIcon size={14} />
@@ -77,14 +79,14 @@ export function TripResultCard({ item }: { item: TripCard }) {
           {formatMoney(item.seatPrice, locale)} <span className="result-card__meta">{t('units.perSeat')}</span>
         </p>
       </div>
-    </article>
+    </Link>
   );
 }
 
 export function StudySpotResultCard({ item }: { item: StudySpotCard }) {
   const { t, pick, locale } = useLocale();
   return (
-    <article className="result-card">
+    <Link to={`/study-spots/${item.id}`} className="result-card">
       {item.imageUrl ? (
         <img className="result-card__media" src={item.imageUrl} alt={item.name} loading="lazy" />
       ) : (
@@ -104,14 +106,14 @@ export function StudySpotResultCard({ item }: { item: StudySpotCard }) {
           </p>
         )}
       </div>
-    </article>
+    </Link>
   );
 }
 
 export function OfferResultCard({ item }: { item: OfferCard }) {
   const { pick, locale, t } = useLocale();
   return (
-    <article className="offer-card">
+    <Link to={`/offers/${item.id}`} className="offer-card">
       {item.imageUrl ? (
         <img className="offer-card__thumb" src={item.imageUrl} alt={item.title} loading="lazy" />
       ) : (
@@ -140,6 +142,6 @@ export function OfferResultCard({ item }: { item: OfferCard }) {
         )}
         <span className="sr-only">{t('offers.viewAll')}</span>
       </div>
-    </article>
+    </Link>
   );
 }

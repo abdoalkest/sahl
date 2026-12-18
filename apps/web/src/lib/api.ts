@@ -20,7 +20,7 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function catalogRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
@@ -52,5 +52,5 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  publicHome: () => request<PublicHome>('/public/home'),
+  publicHome: () => catalogRequest<PublicHome>('/public/home'),
 };

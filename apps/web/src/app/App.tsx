@@ -1,4 +1,7 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { CatalogPage } from '../pages/public/CatalogPage';
+import { Information } from '../pages/public/Information';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { PublicShell } from '../components/layout/Shell';
 import { HomePage } from '../pages/public/HomePage';
@@ -18,6 +21,7 @@ export function App() {
   return (
     <LocaleProvider>
       <BrowserRouter>
+        <ScrollLocation />
         <Routes>
           <Route
             path="/"
@@ -44,48 +48,13 @@ export function App() {
 
           </>)}
 
-          <Route
-            path="/offers"
-            element={
-              <Planned title={["عروض الطلاب", "Student offers"]} subtitle={["العروض المعتمدة من الأنشطة في طنطا.", "Approved offers from businesses in Tanta."]} />
-            }
-          />
-          <Route
-            path="/transport"
-            element={
-              <Planned title={["المواصلات", "Transportation"]} subtitle={["رحلات بين طنطا والجامعة مع سائقين موثّقين.", "Rides between Tanta and the university with verified drivers."]} />
-            }
-          />
-          <Route
-            path="/housing"
-            element={
-              <Planned title={["السكن الطلابي", "Student housing"]} subtitle={["شقق وغرف للإيجار من ملاك تمت مراجعة مستنداتهم.", "Apartments and rooms from providers whose documents have been reviewed."]} />
-            }
-          />
-          <Route
-            path="/study-spots"
-            element={
-              <Planned title={["أماكن المذاكرة", "Study spots"]} subtitle={["مكتبات وكافيهات هادئة ومساحات عمل قريبة من الجامعة.", "Libraries, quiet cafes and workspaces near the university."]} />
-            }
-          />
-          <Route
-            path="/about"
-            element={
-              <Planned title={["من نحن", "About"]} subtitle={["سهل منصة خدمات الحياة الجامعية في طنطا.", "SAHL brings student services together in Tanta."]} />
-            }
-          />
-          <Route
-            path="/faq"
-            element={
-              <Planned title={["الأسئلة الشائعة", "FAQ"]} />
-            }
-          />
-          <Route
-            path="/contact"
-            element={
-              <Planned title={["تواصل معنا", "Contact"]} />
-            }
-          />
+          {(['offers','transport','housing','study-spots'] as const).flatMap(service => [
+            <Route key={service} path={`/${service}`} element={<PublicShell><CatalogPage service={service}/></PublicShell>} />,
+            <Route key={`${service}-detail`} path={`/${service}/:id`} element={<PublicShell><CatalogPage service={service}/></PublicShell>} />,
+          ])}
+          {(['about','services','faq','contact','privacy','terms','transport-policy','payment-policy','ai'] as const).map(page =>
+            <Route key={page} path={`/${page}`} element={<PublicShell><Information page={page}/></PublicShell>} />,
+          )}
           <Route
             path="/login"
             element={
@@ -105,18 +74,6 @@ export function App() {
             }
           />
           <Route
-            path="/privacy"
-            element={
-              <Planned title={["سياسة الخصوصية", "Privacy policy"]} />
-            }
-          />
-          <Route
-            path="/terms"
-            element={
-              <Planned title={["الشروط والأحكام", "Terms and conditions"]} />
-            }
-          />
-          <Route
             path="*"
             element={
               <Planned title={["الصفحة غير موجودة", "Page not found"]} subtitle={["الرابط اللي فتحته مش موجود على سهل.", "This link does not exist on SAHL."]} />
@@ -126,4 +83,10 @@ export function App() {
       </BrowserRouter>
     </LocaleProvider>
   );
+}
+
+function ScrollLocation() {
+  const {pathname,hash}=useLocation();
+  useEffect(()=>{if(hash){document.getElementById(hash.slice(1))?.scrollIntoView();}else{window.scrollTo({top:0,behavior:'instant'});}},[pathname,hash]);
+  return null;
 }

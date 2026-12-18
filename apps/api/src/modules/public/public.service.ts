@@ -33,7 +33,7 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
 
   const [offers, studySpots, trips, properties] = await Promise.all([
     prisma.offer.findMany({
-      where: { status: 'APPROVED', approvedAt: { not: null }, approvedBy: { role: 'ADMIN' }, startsAt: { lte: now }, endsAt: { gt: now }, restaurant: { isActive: true, verificationStatus: 'VERIFIED', owner: { status: 'ACTIVE', deletedAt: null } } },
+      where: { status: 'APPROVED', approvedAt: { not: null }, approvedBy: { role: 'ADMIN' }, startsAt: { lte: now }, endsAt: { gt: now }, OR: [{kind: 'STUDENT_DISCOUNT'}, {quantityAvailable:{gt:0}}], restaurant: { isActive: true, verificationStatus: 'VERIFIED', owner: { status: 'ACTIVE', deletedAt: null } } },
       orderBy: [{ createdAt: 'desc' }],
       take: CARD_LIMIT,
       include: { restaurant: { select: { name: true } } },

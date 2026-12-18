@@ -89,3 +89,22 @@ export type HealthReport = {
   database: 'connected' | 'unavailable' | 'not_configured';
   time: string;
 };
+
+export type CatalogRecord = {
+  id: string;
+  title: string;
+  titleEn?: string | null;
+  description?: string | null;
+  descriptionEn?: string | null;
+  area?: string | null;
+  images: string[];
+  price?: Money | null;
+  provider?: string | null;
+  kind: string;
+  hours?: Array<{day: string; opensMinute: number; closesMinute: number; isClosed: boolean}>;
+  features?: string[];
+  coordinates?: [string, string];
+  rating?: { average: number; count: number };
+  extras: Record<string, string | number | boolean | null>;
+};
+export type CatalogResults = { items: CatalogRecord[]; hasMore: boolean; page: number };

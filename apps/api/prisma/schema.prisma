@@ -704,6 +704,11 @@ enum OfferStatus {
   SUSPENDED
 }
 
+enum OfferKind {
+  FOOD
+  STUDENT_DISCOUNT
+}
+
 enum DiscountType {
   PERCENTAGE
   FIXED_AMOUNT
@@ -726,35 +731,41 @@ model OfferCategory {
 /// `price` carries the price of a published food item, because restaurants
 /// publish food from their dashboard as offers (owner amendment, 18 Dec 2026).
 model Offer {
-  id              String         @id @default(cuid())
-  businessType    BusinessType
-  restaurantId    String?
-  restaurant      Restaurant?    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  categoryId      String?
-  category        OfferCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  title           String
-  titleEn         String?
-  description     String
-  descriptionEn   String?
-  discountType    DiscountType   @default(NONE)
-  discountValue   Decimal?       @db.Decimal(5, 2)
-  price           Decimal?       @db.Decimal(10, 2)
-  currency        String         @default("EGP")
-  code            String?
-  terms           String?
-  imageUrl        String?
-  city            String         @default("Tanta")
-  area            String?
-  startsAt        DateTime       @db.Timestamptz(6)
-  endsAt          DateTime       @db.Timestamptz(6)
-  status          OfferStatus    @default(DRAFT)
-  submittedAt     DateTime?      @db.Timestamptz(6)
-  approvedAt      DateTime?      @db.Timestamptz(6)
-  approvedById    String?
-  approvedBy      User?          @relation("OfferApprover", fields: [approvedById], references: [id], onDelete: SetNull)
-  rejectionReason String?
-  createdAt       DateTime       @default(now()) @db.Timestamptz(6)
-  updatedAt       DateTime       @updatedAt @db.Timestamptz(6)
+  id                 String         @id @default(cuid())
+  kind               OfferKind      @default(STUDENT_DISCOUNT)
+  quantityAvailable  Int?
+  pickupEnabled      Boolean        @default(false)
+  deliveryEnabled    Boolean        @default(false)
+  deliveryFee        Decimal?       @db.Decimal(10, 2)
+  preparationMinutes Int?
+  businessType       BusinessType
+  restaurantId       String?
+  restaurant         Restaurant?    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  categoryId         String?
+  category           OfferCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  title              String
+  titleEn            String?
+  description        String
+  descriptionEn      String?
+  discountType       DiscountType   @default(NONE)
+  discountValue      Decimal?       @db.Decimal(5, 2)
+  price              Decimal?       @db.Decimal(10, 2)
+  currency           String         @default("EGP")
+  code               String?
+  terms              String?
+  imageUrl           String?
+  city               String         @default("Tanta")
+  area               String?
+  startsAt           DateTime       @db.Timestamptz(6)
+  endsAt             DateTime       @db.Timestamptz(6)
+  status             OfferStatus    @default(DRAFT)
+  submittedAt        DateTime?      @db.Timestamptz(6)
+  approvedAt         DateTime?      @db.Timestamptz(6)
+  approvedById       String?
+  approvedBy         User?          @relation("OfferApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectionReason    String?
+  createdAt          DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(6)
 
   orderItems OrderItem[]
 

@@ -84,7 +84,7 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
 
 const PUBLIC_LINKS = [
   { to: '/', key: 'nav.home' as const },
-  { to: '/#services', key: 'nav.services' as const },
+  { to: '/services', key: 'nav.services' as const },
   { to: '/offers', key: 'nav.offers' as const },
   { to: '/about', key: 'nav.about' as const },
   { to: '/faq', key: 'nav.faq' as const },
@@ -222,9 +222,9 @@ export function PublicFooter() {
             <li>
               <Link to="/privacy">{t('footer.privacy')}</Link>
             </li>
-            <li>
-              <Link to="/terms">{t('footer.terms')}</Link>
-            </li>
+            <li><Link to="/terms">{t('footer.terms')}</Link></li>
+            <li><Link to="/transport-policy">{pick({ar:'سياسة المواصلات',en:'Transport policy'})}</Link></li>
+            <li><Link to="/payment-policy">{pick({ar:'سياسة الدفع',en:'Payment policy'})}</Link></li>
           </ul>
         </div>
       </div>

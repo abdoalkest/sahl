@@ -236,7 +236,7 @@ export function VerificationPage() {
               })}
             </ul>
             <p className="vfy__hint">
-              {L('JPEG أو PNG أو PDF، وبحد أقصى ٥ ميجابايت للملف.', 'JPEG, PNG or PDF, up to 5 MB per file.')}
+              {L('JPEG أو PNG أو PDF، وبحد أقصى ٤ ميجابايت للملف.', 'JPEG, PNG or PDF, up to 4 MB per file.')}
             </p>
           </section>
 

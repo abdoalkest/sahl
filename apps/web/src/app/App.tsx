@@ -38,11 +38,7 @@ export function App() {
         <Routes>
           <Route
             path="/"
-            element={
-              <PublicShell>
-                <HomePage />
-              </PublicShell>
-            }
+            element={<HomePage />}
           />
           {import.meta.env.DEV && (<>
           <Route

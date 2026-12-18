@@ -51,7 +51,7 @@
 
 .day__body {
   padding: clamp(1.5rem, 6vw, 3rem) var(--day-pad) clamp(3rem, 10vw, 6rem);
-  max-width: 68rem;
+  max-width: 60rem;
   margin-inline: auto;
 }
 .day__state { color: var(--day-quiet); font-size: var(--text-sm); }
@@ -121,6 +121,23 @@
 }
 :root[lang='ar'] .day__route { letter-spacing: 0; }
 .day__routearrow { color: color-mix(in srgb, var(--day-on-dark) 45%, transparent); }
+.day__anchordriver {
+  font-size: var(--text-sm);
+  color: color-mix(in srgb, var(--day-on-dark) 62%, transparent);
+  margin-block-start: 0.15rem;
+}
+.day__anchorlabel-sm {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+:root[lang='ar'] .day__anchorlabel-sm { letter-spacing: 0; font-size: var(--text-xs); }
+.day__name {
+  margin-block: -0.6rem clamp(1.5rem, 5vw, 2.5rem);
+  font-size: var(--text-sm);
+  color: var(--day-quiet);
+}
 .day__anchormeta {
   font-size: var(--text-sm);
   line-height: 1.75;
@@ -280,25 +297,20 @@
 @media (min-width: 640px) {
   .day { --day-pad: clamp(2rem, 6vw, 3.5rem); }
   .day__item { grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-4); }
-  .day__money {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: var(--space-4);
-  }
-  .day__moneylabel { grid-column: 1; }
-  .day__moneyfig { grid-column: 2; grid-row: 1 / span 2; text-align: end; }
-  .day__moneybreak { grid-column: 1; }
-  .day__housing { grid-template-columns: 12rem minmax(0, 1fr); align-items: start; }
+  .day__housing.has-photo { grid-template-columns: 12rem minmax(0, 1fr); align-items: start; }
 }
 
-/* Desktop: same column, more air, type at full size. */
+/* Desktop: same column, more air, type at full size, and the dark band runs
+   edge to edge while its words stay on the column. */
 @media (min-width: 1024px) {
   .day__anchor {
-    margin-inline: 0;
-    padding-inline: clamp(2rem, 4vw, 3.5rem);
+    margin-inline: calc(50% - 50vw);
+    padding-inline: max(var(--day-pad), calc(50vw - 30rem + var(--day-pad)));
+    padding-block: 3.5rem;
   }
-  .day__time { font-size: clamp(6rem, 9vw, 9rem); }
-  .day__hello { margin-block-end: 2.5rem; }
+  .day__time { font-size: clamp(6rem, 8vw, 8rem); }
+  .day__hello { margin-block-end: 2rem; }
+  .day__moneyfig { font-size: clamp(3.5rem, 5vw, 5rem); }
   .day__note {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: baseline;

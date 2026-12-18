@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type StudentDashboard } from '../../lib/api';
-import { formatDateTime, formatDay, formatMoney, formatNumber } from '../../lib/format';
+import { formatDay, formatLongDay, formatMoney, formatNumber, isolate } from '../../lib/format';
 
 const BOOKING_STATUS: Record<string, [string, string]> = {
   REQUESTED: ['مستني رد السائق', 'Waiting on the driver'],
@@ -83,20 +83,8 @@ export function StudentDayPage() {
   const account = authState.status === 'signedIn' ? authState.me.user : null;
   const firstName = (data?.account.fullName ?? account?.fullName ?? '').split(' ')[0];
 
+  // The anchor carries the next ride, so the day starts from what comes after it.
   const items: DayItem[] = [];
-  if (nextRide) {
-    const at = clock(nextRide.departAt, locale);
-    items.push({
-      key: `ride-${nextRide.id}`,
-      when: `${at.time} ${at.meridiem}`,
-      title: `${nextRide.origin} ${locale === 'ar' ? '←' : '→'} ${nextRide.destination}`,
-      meta: L(
-        `${nextRide.seats} مقعد · ${formatMoney(nextRide.totalAmount, locale)} · مع ${nextRide.driverName}`,
-        `${nextRide.seats} seat · ${formatMoney(nextRide.totalAmount, locale)} · with ${nextRide.driverName}`,
-      ),
-      state: BOOKING_STATUS[nextRide.status]?.[locale === 'ar' ? 0 : 1] ?? nextRide.status,
-    });
-  }
   if (activeOrder) {
     const at = clock(activeOrder.createdAt, locale);
     items.push({
@@ -135,8 +123,9 @@ export function StudentDayPage() {
           <>
             <p className="day__date">{formatDay(data.account.memberSince, locale) === '' ? '' : new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p>
             <h1 className="day__hello">
-              {greeting(locale)}، {firstName}
+              {locale === 'ar' ? `${greeting(locale)}، ${firstName}` : greeting(locale)}
             </h1>
+            {locale === 'en' && <p className="day__name">{isolate(data.account.fullName)}</p>}
 
             <section className="day__anchor" aria-label={L('الرحلة القادمة', 'Your next ride')}>
               {nextRide ? (
@@ -151,9 +140,12 @@ export function StudentDayPage() {
                     {nextRide.destination}
                   </p>
                   <p className="day__anchormeta">
-                    {formatDateTime(nextRide.departAt, locale)} ·{' '}
-                    {L(`${nextRide.seats} مقعد`, `${nextRide.seats} seat`)} ·{' '}
-                    {formatMoney(nextRide.totalAmount, locale)} · {L('مع', 'with')} {nextRide.driverName}
+                    {formatLongDay(nextRide.departAt, locale)} · {L(`${nextRide.seats} مقعد`, `${nextRide.seats} seat`)} ·{' '}
+                    {formatMoney(nextRide.totalAmount, locale)}
+                  </p>
+                  <p className="day__anchordriver">
+                    <span className="day__anchorlabel-sm">{L('السائق', 'Driver')}</span>{' '}
+                    {isolate(nextRide.driverName)}
                   </p>
                 </>
               ) : (
@@ -200,14 +192,16 @@ export function StudentDayPage() {
             {housing && (
               <section className="day__section">
                 <h2 className="day__h2">{L('طلب السكن', 'Housing request')}</h2>
-                <div className="day__housing">
+                <div className={`day__housing ${housing.imageUrl ? 'has-photo' : ''}`}>
                   {housing.imageUrl && (
                     <img className="day__housingphoto" src={housing.imageUrl} alt={housing.title} loading="lazy" />
                   )}
                   <div>
                     <p className="day__title">{housing.title}</p>
                     <p className="day__meta">
-                      {housing.area}، {housing.city} · {formatMoney(housing.monthlyRent, locale)}{' '}
+                      {isolate(housing.area)}
+                      {locale === 'ar' ? '، ' : ', '}
+                      {isolate(housing.city)} · {formatMoney(housing.monthlyRent, locale)}{' '}
                       {L('في الشهر', 'a month')} · {L('اتطلب', 'asked')} {formatDay(housing.createdAt, locale)}
                     </p>
                     <p className="day__state-line">

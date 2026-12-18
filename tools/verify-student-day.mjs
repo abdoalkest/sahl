@@ -69,6 +69,8 @@ await run('ar', 390, 844, 'ar-390');
 await run('ar', 834, 1112, 'ar-834');
 await run('ar', 1440, 1000, 'ar-1440');
 await run('en', 390, 844, 'en-390');
+await run('en', 834, 1112, 'en-834');
+await run('en', 1440, 1000, 'en-1440');
 
 await browser.close();
 assert.deepEqual(errors, [], `console or page errors: ${errors.join(' | ')}`);

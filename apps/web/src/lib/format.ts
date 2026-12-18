@@ -39,6 +39,13 @@ export function formatDateTime(iso: string, locale: 'ar' | 'en'): string {
   );
 }
 
+export function formatLongDay(iso: string | Date, locale: 'ar' | 'en'): string {
+  const date = typeof iso === 'string' ? new Date(iso) : iso;
+  return isolate(
+    new Intl.DateTimeFormat(LOCALE[locale], { weekday: 'long', day: 'numeric', month: 'long' }).format(date),
+  );
+}
+
 export function formatDay(iso: string, locale: 'ar' | 'en'): string {
   return isolate(
     new Intl.DateTimeFormat(LOCALE[locale], { day: 'numeric', month: 'short' }).format(new Date(iso)),

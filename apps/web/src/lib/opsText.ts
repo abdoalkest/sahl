@@ -55,6 +55,17 @@ export const ORDER: Record<string, Pair> = {
   CANCELLED: ['ملغي', 'Cancelled'],
 };
 
+export const RESERVATION: Record<string, Pair> = {
+  REQUESTED: ['مستني تأكيدك', 'Waiting on you'],
+  CONFIRMED: ['متأكد', 'Confirmed'],
+  SEATED: ['قاعدين', 'Seated'],
+  DECLINED: ['اعتذرت عنه', 'Declined'],
+  CANCELLED_BY_STUDENT: ['الطالب لغاه', 'Cancelled by student'],
+  CANCELLED_BY_RESTAURANT: ['اتلغى', 'Cancelled by you'],
+  NO_SHOW: ['محدش جه', 'No show'],
+  COMPLETED: ['خلص', 'Done'],
+};
+
 export const OFFER: Record<string, Pair> = {
   DRAFT: ['مسودة', 'Draft'],
   PENDING_APPROVAL: ['مستني الموافقة', 'Awaiting approval'],

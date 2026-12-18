@@ -5,7 +5,7 @@ import { api, ApiRequestError, type RestaurantDashboard } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
-import { OFFER, ORDER, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
+import { OFFER, ORDER, RESERVATION, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
 
 export function RestaurantDashboardPage() {
   const { locale } = useLocale();
@@ -252,7 +252,7 @@ export function RestaurantDashboardPage() {
                         {row.note && <p className="ops__rowmeta">{row.note}</p>}
                       </div>
                       <div className="ops__rowend">
-                        <span className="ops__pill ops__pill--quiet">{row.status}</span>
+                        <span className="ops__pill ops__pill--quiet">{word(RESERVATION, row.status, locale)}</span>
                         {row.status === 'REQUESTED' && (
                           <span className="cluster">
                             <button type="button" className="ops__act ops__act--solid" disabled={busy === row.id} onClick={() => void decideReservation(row.id, 'ACCEPT')}>

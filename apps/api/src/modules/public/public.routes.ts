@@ -55,6 +55,33 @@ publicRouter.get('/catalog/:service{/:id}', asyncHandler(async (req, res) => {
   sendData(res, id ? result.items[0] : result);
 }));
 
+/**
+ * One search over everything published. Each service answers through the same
+ * catalogue loader the service page uses, so a result can never be something
+ * the service page would refuse to show.
+ */
+publicRouter.get(
+  '/search',
+  asyncHandler(async (req, res) => {
+    const q = z.string().trim().min(2).max(100).parse(req.query.q);
+    const locale = z.enum(['ar', 'en']).default('ar').parse(req.query.locale);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const services = ['housing', 'transport', 'study-spots', 'offers'] as const;
+    const groups: Array<{ service: string; items: unknown[] }> = [];
+    try {
+      for (const service of services) {
+        const result = await loadCatalog(prisma, service, { q, page: 1, locale } as never);
+        if (result.items.length > 0) groups.push({ service, items: result.items.slice(0, 6) });
+      }
+    } catch {
+      throw HttpError.databaseUnavailable();
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    sendData(res, { query: q, groups });
+  }),
+);
+
 const contactSchema = z.object({fullName:z.string().trim().min(2).max(100),email:z.email().max(254),topic:z.enum(['GENERAL','SUPPORT','PARTNERSHIP','PRIVACY']),message:z.string().trim().min(10).max(2000),website:z.literal('').optional()}).strict();
 publicRouter.post('/contact', rateLimit({windowMs:60*60*1000,limit:3,standardHeaders:'draft-7',legacyHeaders:false}), asyncHandler(async (req,res) => {
   if (req.get('sec-fetch-site') === 'cross-site') throw new HttpError(403,'FORBIDDEN','Cross-site requests are not permitted.');

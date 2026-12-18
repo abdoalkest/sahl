@@ -1,4 +1,4 @@
-import type { ApiError, ApiResult, PublicHome } from '@sahl/shared';
+import type { ApiError, ApiResult, CatalogRecord, PublicHome } from '@sahl/shared';
 
 /**
  * One place that talks to the API. It never falls back to bundled sample data:
@@ -267,7 +267,13 @@ export type AdminOverview = {
   };
 };
 
+export type SearchGroup = { service: string; items: CatalogRecord[] };
+export type SearchAnswer = { query: string; groups: SearchGroup[] };
+
 export const api = {
+  search: (query: string, locale: string) =>
+    catalogRequest<SearchAnswer>(`/public/search?q=${encodeURIComponent(query)}&locale=${locale}`),
+
   propertyDashboard: () => catalogRequest<PropertyDashboard>('/provider/dashboard/property'),
 
   decideHousingRequest: (requestId: string, decision: 'ACCEPT' | 'DECLINE') =>

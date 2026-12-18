@@ -1536,3 +1536,210 @@ textarea.sahl-input,
   inline-size: 100%;
   justify-content: space-between;
 }
+
+/* ---------- search in the bar -------------------------------------------- */
+
+.sahl-search {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  padding-inline: 14px;
+  block-size: 40px;
+  border: 1px solid var(--a-rule-strong);
+  border-radius: var(--a-radius-pill);
+  background: #fff;
+}
+
+.sahl-search:focus-within {
+  border-color: var(--a-green);
+}
+
+.sahl-search__label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sahl-search__input::-webkit-search-cancel-button,
+.sahl-search__input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.sahl-search__input {
+  inline-size: 180px;
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--a-14);
+  color: var(--a-ink);
+}
+
+.sahl-search__input:focus {
+  outline: none;
+}
+
+.sahl-search__go {
+  display: inline-flex;
+  color: var(--a-ink-3);
+}
+
+.sahl-search__go:hover {
+  color: var(--a-green);
+}
+
+.sahl-searchtoggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--a-radius-pill);
+  color: var(--a-ink-2);
+}
+
+.sahl-searchtoggle:hover {
+  background: var(--a-paper);
+  color: var(--a-green);
+}
+
+@media (min-width: 1080px) {
+  .sahl-search {
+    display: flex;
+  }
+
+  .sahl-searchtoggle {
+    display: none;
+  }
+}
+
+/* On a phone the field opens under the bar when the icon is tapped. */
+.sahl-search.is-open {
+  display: flex;
+  position: absolute;
+  inset-inline: var(--a-gutter);
+  top: calc(100% + 8px);
+  z-index: 70;
+  block-size: 48px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(6, 55, 42, 0.12);
+}
+
+.sahl-search.is-open .sahl-search__input {
+  inline-size: 100%;
+  font-size: var(--a-16);
+}
+
+@media (min-width: 1080px) {
+  .sahl-search.is-open {
+    position: static;
+    box-shadow: none;
+    block-size: 40px;
+  }
+}
+
+/* ---------- search results ----------------------------------------------- */
+
+.search__hint {
+  font-size: var(--a-16);
+  color: var(--a-ink-3);
+}
+
+.search__group {
+  display: grid;
+  gap: var(--a-4);
+}
+
+.search__grouphead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--a-4);
+  border-block-end: 1px solid var(--a-rule);
+  padding-block-end: var(--a-2);
+}
+
+.search__grouphead h2 {
+  font-size: var(--a-22);
+  letter-spacing: -0.01em;
+}
+
+/* ---------- phone menu rows ---------------------------------------------- */
+
+.sahl-mobile-menu__link {
+  display: flex;
+  align-items: center;
+  gap: var(--a-3);
+}
+
+.sahl-mobile-menu__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  color: var(--a-green);
+  background: var(--a-paper);
+}
+
+/* ---------- calm scroll motion ------------------------------------------- */
+/* Content is only moved once the page has confirmed motion is welcome; with
+   reduced motion or without JavaScript everything sits still and visible. */
+.s6 [data-reveal],
+.sahl-page [data-reveal] {
+  will-change: transform, opacity;
+}
+
+[data-motion='full'] [data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  transition:
+    opacity 0.6s cubic-bezier(0.2, 0.75, 0.2, 1) var(--d, 0ms),
+    transform 0.7s cubic-bezier(0.2, 0.75, 0.2, 1) var(--d, 0ms);
+}
+
+[data-motion='full'] [data-reveal][data-shown='true'] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-motion='full'] [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* ---------- small smoothing ---------------------------------------------- */
+
+.catalog__tile,
+.service-card,
+.s6__action {
+  transition:
+    border-color 0.18s ease,
+    transform 0.18s ease;
+}
+
+.catalog__tile:hover,
+.s6__action:hover {
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .catalog__tile:hover,
+  .s6__action:hover {
+    transform: none;
+  }
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--a-green);
+  outline-offset: 2px;
+}

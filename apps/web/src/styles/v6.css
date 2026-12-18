@@ -152,6 +152,12 @@
 }
 .s6__btn:hover { background: var(--s6-orange-2); border-color: var(--s6-orange-2); }
 .s6 a.s6__btn--small { padding: 8px 16px; font-size: var(--s6-t-sm); }
+.s6 a.s6__btn--outline {
+  background: transparent;
+  color: var(--s6-green);
+  border-color: var(--s6-green);
+}
+.s6 a.s6__btn--outline:hover { background: var(--s6-mint); border-color: var(--s6-green); }
 .s6 a.s6__btn--ghost {
   background: transparent;
   color: var(--s6-green);
@@ -512,4 +518,73 @@
   .s6__action {
     padding: var(--s6-6);
   }
+}
+
+/* ------------------------------------------------ the phone menu and search */
+.s6__burger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 9999px;
+  color: var(--s6-green);
+}
+
+.s6__burger:hover {
+  background: var(--s6-paper);
+}
+
+@media (min-width: 900px) {
+  .s6__burger {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .s6 .s6__headeractions > .s6__signin,
+  .s6 .s6__headeractions > .s6__btn {
+    display: none;
+  }
+}
+
+.s6__drawer {
+  display: grid;
+  gap: 2px;
+  padding: var(--s6-3) var(--s6-gutter) var(--s6-5);
+  border-top: 1px solid var(--s6-line);
+  background: #fff;
+}
+
+@media (min-width: 900px) {
+  .s6__drawer {
+    display: none;
+  }
+}
+
+.s6__drawerlink {
+  display: flex;
+  align-items: center;
+  gap: var(--s6-3);
+  padding-block: 12px;
+  font-size: var(--s6-t-md);
+  font-weight: 600;
+  color: var(--s6-green);
+  border-bottom: 1px solid var(--s6-line);
+}
+
+.s6__drawericon {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  flex: none;
+  color: var(--s6-green);
+  background: var(--s6-paper);
+}
+
+.s6__draweract {
+  display: grid;
+  gap: var(--s6-2);
+  margin-top: var(--s6-4);
 }

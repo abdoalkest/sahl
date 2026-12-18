@@ -18,6 +18,7 @@ import {
   GlobeIcon,
   HeartIcon,
   HomeIcon,
+  InfoIcon,
   ListIcon,
   LogoutIcon,
   MenuIcon,
@@ -32,6 +33,7 @@ import {
 } from '../icons';
 import { Badge, Button, IconButton } from '../ui/primitives';
 import { DASHBOARD_NAV, DASHBOARD_TITLE_KEY } from './dashboardNav';
+import { useSceneMotion } from '../../pages/public/variants/motion';
 
 /* ------------------------------------------------------------------ */
 /* Logo                                                                */
@@ -85,20 +87,31 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
 /* ------------------------------------------------------------------ */
 
 const PUBLIC_LINKS = [
-  { to: '/', key: 'nav.home' as const },
-  { to: '/services', key: 'nav.services' as const },
-  { to: '/offers', key: 'nav.offers' as const },
-  { to: '/about', key: 'nav.about' as const },
-  { to: '/faq', key: 'nav.faq' as const },
-  { to: '/contact', key: 'nav.contact' as const },
-];
+  { to: '/', key: 'nav.home' as const, icon: 'home' },
+  { to: '/services', key: 'nav.services' as const, icon: 'list' },
+  { to: '/offers', key: 'nav.offers' as const, icon: 'tag' },
+  { to: '/about', key: 'nav.about' as const, icon: 'info' },
+  { to: '/faq', key: 'nav.faq' as const, icon: 'help' },
+  { to: '/contact', key: 'nav.contact' as const, icon: 'mail' },
+] as const;
+
+const MENU_ICONS = {
+  home: HomeIcon,
+  list: ListIcon,
+  tag: TagIcon,
+  info: InfoIcon,
+  help: InfoIcon,
+  mail: GlobeIcon,
+};
 
 export function PublicHeader() {
   const { t } = useLocale();
   const { state } = useAuth();
   const account = state.status === 'signedIn' ? state.me.user : null;
   const [open, setOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     setOpen(false);
@@ -123,7 +136,7 @@ export function PublicHeader() {
               to={link.to}
               end={link.to === '/'}
               className={({ isActive }) =>
-                `sahl-header__link ${isActive && link.to !== '/#services' ? 'is-active' : ''}`
+                `sahl-header__link ${isActive ? 'is-active' : ''}`
               }
             >
               {t(link.key)}
@@ -132,6 +145,43 @@ export function PublicHeader() {
         </nav>
 
         <div className="sahl-header__actions">
+          <form
+            className={`sahl-search${searchOpen ? ' is-open' : ''}`}
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const value = new FormData(event.currentTarget).get('q');
+              const term = typeof value === 'string' ? value.trim() : '';
+              if (term.length < 2) return;
+              setSearchOpen(false);
+              navigate(`/search?q=${encodeURIComponent(term)}`);
+            }}
+          >
+            <label className="sahl-search__label" htmlFor="sahl-search-input">
+              {t('nav.searchLabel')}
+            </label>
+            <input
+              id="sahl-search-input"
+              name="q"
+              type="search"
+              className="sahl-search__input"
+              placeholder={t('nav.searchPlaceholder')}
+              autoComplete="off"
+              defaultValue={location.pathname === '/search' ? (new URLSearchParams(location.search).get('q') ?? '') : ''}
+            />
+            <button type="submit" className="sahl-search__go" aria-label={t('nav.searchGo')}>
+              <SearchIcon size={18} />
+            </button>
+          </form>
+          <button
+            type="button"
+            className="sahl-searchtoggle"
+            aria-label={t('nav.searchLabel')}
+            aria-expanded={searchOpen}
+            onClick={() => setSearchOpen((value) => !value)}
+          >
+            <SearchIcon size={20} />
+          </button>
           <LanguageToggle />
           {account ? (
             <Button size="sm" to={ROLE_HOME_PATH[account.role]}>
@@ -162,11 +212,17 @@ export function PublicHeader() {
       {open && (
         <div className="sahl-mobile-menu" id="sahl-mobile-menu">
           <nav aria-label={t('nav.openMenu')}>
-            {PUBLIC_LINKS.map((link) => (
-              <NavLink key={link.to} to={link.to} className="sahl-mobile-menu__link">
-                {t(link.key)}
-              </NavLink>
-            ))}
+            {PUBLIC_LINKS.map((link) => {
+              const Icon = MENU_ICONS[link.icon];
+              return (
+                <NavLink key={link.to} to={link.to} className="sahl-mobile-menu__link">
+                  <span className="sahl-mobile-menu__icon" aria-hidden="true">
+                    <Icon size={20} />
+                  </span>
+                  {t(link.key)}
+                </NavLink>
+              );
+            })}
           </nav>
           <div className="sahl-mobile-menu__actions">
             {account ? (
@@ -265,8 +321,9 @@ export function PublicFooter() {
 
 export function PublicShell({ children }: { children: ReactNode }) {
   const { t } = useLocale();
+  const root = useSceneMotion<HTMLDivElement>();
   return (
-    <div className="sahl-page">
+    <div className="sahl-page" ref={root}>
       <a className="skip-link" href="#main">
         {t('nav.skipToContent')}
       </a>

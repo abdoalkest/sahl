@@ -1,7 +1,9 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney } from '../../lib/format';
 import { usePublicHome } from './usePublicHome';
 import { useLocale } from '../../i18n/LocaleContext';
+import { BookIcon, BusIcon, FileIcon, HomeIcon, InfoIcon, ListIcon, TagIcon, UsersIcon } from '../../components/icons';
 import { useSceneMotion } from './variants/motion';
 import { placeLabel } from '../../lib/places';
 import '../../styles/v6.css';
@@ -29,6 +31,9 @@ function Check() {
  */
 export function HomeV6() {
   const root = useSceneMotion<HTMLDivElement>();
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const { state } = usePublicHome();
   const { locale, toggleLocale } = useLocale();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
@@ -111,6 +116,48 @@ export function HomeV6() {
             <Link to="/about">{L('عن سهل', 'About')}</Link>
           </nav>
           <div className="s6__headeractions">
+            <form
+              className={`sahl-search${searchOpen ? ' is-open' : ''}`}
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const value = new FormData(event.currentTarget).get('q');
+                const term = typeof value === 'string' ? value.trim() : '';
+                if (term.length < 2) return;
+                setSearchOpen(false);
+                navigate(`/search?q=${encodeURIComponent(term)}`);
+              }}
+            >
+              <label className="sahl-search__label" htmlFor="home-search">
+                {L('بحث في سهل', 'Search SAHL')}
+              </label>
+              <input
+                id="home-search"
+                name="q"
+                type="search"
+                className="sahl-search__input"
+                placeholder={L('دوّر على سكن، رحلة، عرض…', 'Search housing, a ride, an offer…')}
+                autoComplete="off"
+              />
+              <button type="submit" className="sahl-search__go" aria-label={L('ابدأ البحث', 'Run search')}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.7" />
+                  <path d="M16 16l4.5 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+              </button>
+            </form>
+            <button
+              type="button"
+              className="sahl-searchtoggle"
+              aria-label={L('بحث في سهل', 'Search SAHL')}
+              aria-expanded={searchOpen}
+              onClick={() => setSearchOpen((value) => !value)}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.7" />
+                <path d="M16 16l4.5 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              </svg>
+            </button>
             <button type="button" className="s6__lang" onClick={toggleLocale}>
               {locale === 'ar' ? 'EN' : 'AR'}
             </button>
@@ -120,8 +167,54 @@ export function HomeV6() {
             <Link className="s6__btn s6__btn--small" to="/register">
               {L('ابدأ حساب', 'Create account')}
             </Link>
+            <button
+              type="button"
+              className="s6__burger"
+              aria-label={L('القائمة', 'Menu')}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((value) => !value)}
+            >
+              {menuOpen ? (
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+                  <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              )}
+            </button>
           </div>
         </div>
+        {menuOpen && (
+          <nav className="s6__drawer" aria-label={L('أقسام الموقع', 'Sections')}>
+            {[
+              { to: '/housing', label: L('السكن', 'Housing'), Icon: HomeIcon },
+              { to: '/transport', label: L('الرحلات', 'Rides'), Icon: BusIcon },
+              { to: '/study-spots', label: L('المذاكرة', 'Study spots'), Icon: BookIcon },
+              { to: '/offers', label: L('العروض', 'Offers'), Icon: TagIcon },
+              { to: '/services', label: L('كل الخدمات', 'All services'), Icon: ListIcon },
+              { to: '/about', label: L('عن سهل', 'About'), Icon: InfoIcon },
+              { to: '/faq', label: L('الأسئلة الشائعة', 'FAQ'), Icon: FileIcon },
+              { to: '/contact', label: L('تواصل معنا', 'Contact'), Icon: UsersIcon },
+            ].map(({ to, label, Icon }) => (
+              <Link key={to} to={to} className="s6__drawerlink" onClick={() => setMenuOpen(false)}>
+                <span className="s6__drawericon" aria-hidden="true">
+                  <Icon size={19} />
+                </span>
+                {label}
+              </Link>
+            ))}
+            <div className="s6__draweract">
+              <Link className="s6__btn s6__btn--outline" to="/login">
+                {L('دخول', 'Sign in')}
+              </Link>
+              <Link className="s6__btn s6__btn--small" to="/register">
+                {L('ابدأ حساب', 'Create account')}
+              </Link>
+            </div>
+          </nav>
+        )}
       </header>
 
       <section className="s6__hero">

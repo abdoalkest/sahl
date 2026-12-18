@@ -26,6 +26,7 @@ export function CatalogPage({service}:{service:ServiceKey}) {
   const [failure,setFailure]=useState<ApiRequestError|null>(null);
   const [version,retry]=useState(0);
   const [loading,setLoading]=useState(true);
+  const [filtersOpen,setFiltersOpen]=useState(false);
   const query=params.toString();
   useEffect(()=>{
     const controller=new AbortController();
@@ -59,12 +60,17 @@ export function CatalogPage({service}:{service:ServiceKey}) {
           return <button className={`sahl-btn ${current?'sahl-btn--primary':'sahl-btn--secondary'}`} key={String(value)} aria-pressed={current} onClick={()=>{const next=new URLSearchParams(params);next.delete('page');if(value)next.set('kind',String(value));else next.delete('kind');setParams(next);}}>{tx(label as Copy)}</button>;
         })}
       </nav>}
-      {!id&&<form key={`${service}:${query}`} className="catalog__form sahl-card" onSubmit={submit} role="search">
+      {!id&&<>
+        <button type="button" className="catalog__filtertoggle" aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={()=>setFiltersOpen(v=>!v)}>
+          {tx(LABELS.filters!)}<span aria-hidden="true">{filtersOpen?'–':'+'}</span>
+        </button>
+        <form key={`${service}:${query}`} id="catalog-filters" className={`catalog__form sahl-card${filtersOpen?' is-open':''}`} onSubmit={submit} role="search">
         <h2>{tx(LABELS.filters!)}</h2><div className="catalog__fields">
           {SEARCH_KEYS[service].map(k=>k==='kind'||k==='furnishing'?<Select key={k} name={k} label={tx(LABELS[k]!)} defaultValue={params.get(k)||''}><option value="">{tx(LABELS.all!)}</option>{(k==='kind'?kindOptions(service):Object.entries(FURNISHING_LABELS).map(([v,l])=>[v,[l.ar,l.en] as Copy] as const)).map(([v,l])=><option key={v} value={v}>{tx(l)}</option>)}</Select>:<Input key={k} name={k} label={tx(LABELS[k]!)} defaultValue={params.get(k)||''} type={k==='date'?'date':/^(min|max|rooms|seats)$/.test(k)?'number':'search'} min={k==='rooms'||k==='seats'?1:0} max={k==='rooms'||k==='seats'?50:99_999_999} step={k==='min'||k==='max'?'.01':'1'} maxLength={k==='q'?100:80}/>)}
         </div><div className="cluster">{BOOLEAN_KEYS[service]?.map(k=><Checkbox key={k} name={k} label={tx(LABELS[k]!)} value="1" defaultChecked={params.get(k)==='1'}/>)}</div>
         <div className="cluster"><Button type="submit">{tx(LABELS.show!)}</Button><Button variant="ghost" onClick={()=>setParams({})}>{tx(LABELS.clear!)}</Button></div>
-      </form>}
+      </form>
+      </>}
       {id&&<Button variant="secondary" to={def.path}>{tx(['ارجع للقائمة','Back to results'])}</Button>}
       {loading&&<LoadingState label={t('state.loading')}/>}
       {!loading&&failure&&(failure.code==='NOT_FOUND'?<EmptyState title={tx(['النتيجة مش متاحة','This listing is not available'])} body={tx(['ممكن تكون اتشالت أو انتهت.','It may have been removed or expired.'])}/>:<ErrorState title={failure.code==='VALIDATION_ERROR'?tx(['راجع الفلاتر','Check your filters']):t('state.errorTitle')} body={failure.code==='DATABASE_NOT_CONFIGURED'?t('state.notConfiguredBody'):failure.code==='VALIDATION_ERROR'?tx(['راجع النطاق والقيم اللي كتبتها.','Check the range and values you entered.']):t('state.errorBody')} retryLabel={t('state.retry')} onRetry={()=>retry(v=>v+1)}/>)}

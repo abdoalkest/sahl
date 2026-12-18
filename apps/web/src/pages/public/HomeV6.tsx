@@ -386,37 +386,41 @@ export function HomeV6() {
       <section className="s6__section">
         <div className="s6__container">
           <div className="s6__sectionhead">
-            <p className="s6__eyebrow">{L('قواعد سهل', 'The SAHL rules')}</p>
+            <p className="s6__eyebrow">{L('ابدأ من هنا', 'Start here')}</p>
             <h2 className="s6__sectiontitle" data-reveal>
-              {L('أربع قواعد بتحكم كل صفحة', 'Four rules that hold every page')}
+              {L('إيه اللي محتاجه النهاردة؟', 'What do you need today?')}
             </h2>
           </div>
           <div className="s6__values">
             {[
               {
-                title: L('مفيش وسيط بياخد على كل خطوة', 'No middleman on every step'),
-                text: L('السعر اللي بتشوفه هو اللي بتدفعه، ومن غير عمولة مخفية على الطالب.', 'The price you see is the price you pay, with no hidden commission on the student.'),
+                href: '/housing',
+                title: L('أوضة قريبة من الجامعة', 'A room near campus'),
+                text: L('شوف الوحدات المتاحة بسعرها في الشهر، وابعت طلب على اللي يناسبك.', 'See the units available with the monthly price, and send a request on the one that fits.'),
               },
               {
-                title: L('التوثيق قبل النشر', 'Verified before publishing'),
-                text: L('صاحب العقار أو السواق أو المطعم بيتوثّق من الإدارة قبل ما أي حاجة تظهر.', 'An owner, a driver or a restaurant is verified by the admin before anything appears.'),
+                href: '/transport',
+                title: L('مقعد في رحلة', 'A seat on a ride'),
+                text: L('اختار المسار والموعد، وشوف سعر المقعد قبل ما تحجز.', 'Pick the route and the time, and see the seat price before you book.'),
               },
               {
-                title: L('كل طلب له حالة', 'Every request has a state'),
-                text: L('من الطلب للقبول للتنفيذ، وكل تغيير بيتسجل وممكن تراجعه.', 'From request to acceptance to delivery, and every change is recorded and reviewable.'),
+                href: '/offers',
+                title: L('أكل وعروض', 'Food and offers'),
+                text: L('عروض من مطاعم موثّقة بسعرها النهائي، استلام أو توصيل.', 'Offers from verified kitchens at their final price, pickup or delivery.'),
               },
-              {
-                title: L('الأرقام من الجداول', 'Figures from the tables'),
-                text: L('مفيش أرقام تجميلية على الصفحة، والصفوف التجريبية مكتوب عليها إنها تجريبية.', 'No decorative numbers, and test rows say on the page that they are test rows.'),
-              },
-            ].map((value, index) => (
-              <div className="s6__value" key={value.title} data-reveal style={{ ['--d' as string]: `${index * 60}ms` }}>
-                <Check />
+            ].map((action, index) => (
+              <Link
+                className="s6__value"
+                to={action.href}
+                key={action.href}
+                data-reveal
+                style={{ ['--d' as string]: `${index * 60}ms` }}
+              >
                 <div>
-                  <p className="s6__valuetitle">{value.title}</p>
-                  <p className="s6__valuetext">{value.text}</p>
+                  <p className="s6__valuetitle">{action.title}</p>
+                  <p className="s6__valuetext">{action.text}</p>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </div>

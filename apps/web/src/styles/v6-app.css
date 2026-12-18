@@ -443,12 +443,44 @@ h3 {
   gap: var(--a-6);
 }
 
+.catalog__filtertoggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  min-height: 48px;
+  padding-inline: 16px;
+  font-size: var(--a-16);
+  font-weight: 600;
+  color: var(--a-green);
+  background: #fff;
+  border: 1px solid var(--a-rule-strong);
+  border-radius: var(--a-radius-pill);
+}
+
+@media (min-width: 900px) {
+  .catalog__filtertoggle {
+    display: none;
+  }
+}
+
 .catalog__form {
-  display: grid;
-  gap: var(--a-5);
-  background: var(--a-paper);
+  display: none;
+  gap: var(--a-4);
+  background: #fff;
   border: 1px solid var(--a-rule);
-  padding: var(--a-5);
+  padding: var(--a-4);
+}
+
+.catalog__form.is-open {
+  display: grid;
+}
+
+@media (min-width: 900px) {
+  .catalog__form {
+    display: grid;
+    padding: var(--a-4) var(--a-5);
+  }
 }
 
 @media (min-width: 900px) {
@@ -469,10 +501,35 @@ h3 {
   }
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 900px) {
+  .catalog__fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--a-3);
+  }
+}
+
+@media (min-width: 1200px) {
   .catalog__fields {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+.catalog__form .sahl-input,
+.catalog__form .sahl-select {
+  min-height: 44px;
+}
+
+.catalog__form .sahl-field__label {
+  font-size: var(--a-12);
+}
+
+.catalog__form h2 {
+  font-size: var(--a-14);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--a-ink-3);
+  margin-block-end: 0;
 }
 
 .catalog__cards {
@@ -1413,4 +1470,23 @@ textarea.sahl-input,
 
 .sahl-footer__bottom span {
   max-width: 52ch;
+}
+
+/* ---------- anything set on the green block ------------------------------- */
+
+.ops__anchor h2,
+.ops__anchor h3,
+.ops__anchor h4,
+.ops__anchor p,
+.ops__anchor b,
+.ops__anchor strong {
+  color: inherit;
+}
+
+.ops__anchor .ops__atime b {
+  color: #fff;
+}
+
+.ops__anchor .ops__figvalue {
+  color: #fff;
 }

@@ -46,7 +46,7 @@ var require_ms = __commonJS({
       options = options || {};
       var type = typeof val;
       if (type === "string" && val.length > 0) {
-        return parse4(val);
+        return parse5(val);
       } else if (type === "number" && isFinite(val)) {
         return options.long ? fmtLong(val) : fmtShort(val);
       }
@@ -54,7 +54,7 @@ var require_ms = __commonJS({
         "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
       );
     };
-    function parse4(str) {
+    function parse5(str) {
       str = String(str);
       if (str.length > 100) {
         return;
@@ -1533,7 +1533,7 @@ var require_bytes = __commonJS({
     "use strict";
     module2.exports = bytes;
     module2.exports.format = format;
-    module2.exports.parse = parse4;
+    module2.exports.parse = parse5;
     var formatThousandsRegExp = /\B(?=(\d{3})+(?!\d))/g;
     var formatDecimalsRegExp = /(?:\.0*|(\.[^0]+)0+)$/;
     var map2 = {
@@ -1547,7 +1547,7 @@ var require_bytes = __commonJS({
     var parseRegExp = /^((-|\+)?(\d+(?:\.\d+)?)) *(kb|mb|gb|tb|pb)$/i;
     function bytes(value, options) {
       if (typeof value === "string") {
-        return parse4(value);
+        return parse5(value);
       }
       if (typeof value === "number") {
         return format(value, options);
@@ -1591,7 +1591,7 @@ var require_bytes = __commonJS({
       }
       return str + unitSeparator + unit;
     }
-    function parse4(val) {
+    function parse5(val) {
       if (typeof val === "number" && !isNaN(val)) {
         return val;
       }
@@ -5801,7 +5801,7 @@ var require_dist = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.format = format;
-    exports2.parse = parse4;
+    exports2.parse = parse5;
     var TEXT_REGEXP = /^[\u0009\u0020-\u007e\u0080-\u00ff]*$/;
     var TOKEN_REGEXP = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
     var QUOTE_REGEXP = /[\\"]/g;
@@ -5828,7 +5828,7 @@ var require_dist = __commonJS({
       }
       return result;
     }
-    function parse4(header, options) {
+    function parse5(header, options) {
       const stopChar = options?.comma === true ? COMMA : 65536;
       const len = header.length;
       let index = skipOWS(header, options?.start ?? 0, len);
@@ -15447,7 +15447,7 @@ var require_media_typer = __commonJS({
     var TYPE_NAME_REGEXP = /^[A-Za-z0-9][A-Za-z0-9!#$&^_-]{0,126}$/;
     var TYPE_REGEXP = /^ *([A-Za-z0-9][A-Za-z0-9!#$&^_-]{0,126})\/([A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}) *$/;
     exports2.format = format;
-    exports2.parse = parse4;
+    exports2.parse = parse5;
     exports2.test = test;
     function format(obj) {
       if (!obj || typeof obj !== "object") {
@@ -15477,7 +15477,7 @@ var require_media_typer = __commonJS({
       }
       return TYPE_REGEXP.test(string4.toLowerCase());
     }
-    function parse4(string4) {
+    function parse5(string4) {
       if (typeof string4 !== "string") {
         throw new TypeError("argument string is required to be a string");
       }
@@ -15607,7 +15607,7 @@ var require_read = __commonJS({
     var contentType = require_dist();
     module2.exports = read;
     var hasZstandardSupport = "createZstdDecompress" in zlib;
-    function read(req, res, next, parse4, debug, options) {
+    function read(req, res, next, parse5, debug, options) {
       if (onFinished.isFinished(req)) {
         debug("body already parsed");
         next();
@@ -15716,7 +15716,7 @@ var require_read = __commonJS({
         try {
           debug("parse body");
           str = typeof body !== "string" && encoding !== null ? iconv.decode(body, encoding) : body;
-          req.body = parse4(str, encoding);
+          req.body = parse5(str, encoding);
         } catch (err) {
           next(createError(400, err, {
             body: str,
@@ -15823,21 +15823,21 @@ var require_json = __commonJS({
     var JSON_SYNTAX_REGEXP = /#+/g;
     function json2(options) {
       const normalizedOptions = normalizeOptions(options, "application/json");
-      const parse4 = createJsonParser(options);
+      const parse5 = createJsonParser(options);
       const readOptions = {
         ...normalizedOptions,
         // assert charset per RFC 7159 sec 8.1
         isValidCharset: (charset) => charset.slice(0, 4) === "utf-"
       };
       return function jsonParser(req, res, next) {
-        read(req, res, next, parse4, debug, readOptions);
+        read(req, res, next, parse5, debug, readOptions);
       };
     }
     function createJsonParser(options) {
       const reviver = options?.reviver;
       const strict = options?.strict !== false;
       if (strict) {
-        return function parse4(body) {
+        return function parse5(body) {
           if (body.length === 0) {
             return {};
           }
@@ -15859,7 +15859,7 @@ var require_json = __commonJS({
           }
         };
       }
-      return function parse4(body) {
+      return function parse5(body) {
         if (body.length === 0) {
           return {};
         }
@@ -19330,11 +19330,11 @@ var require_lib2 = __commonJS({
   "node_modules/qs/lib/index.js"(exports2, module2) {
     "use strict";
     var stringify = require_stringify();
-    var parse4 = require_parse();
+    var parse5 = require_parse();
     var formats = require_formats();
     module2.exports = {
       formats,
-      parse: parse4,
+      parse: parse5,
       stringify
     };
   }
@@ -19355,14 +19355,14 @@ var require_urlencoded = __commonJS({
       if (normalizedOptions.defaultCharset !== "utf-8" && normalizedOptions.defaultCharset !== "iso-8859-1") {
         throw new TypeError("option defaultCharset must be either utf-8 or iso-8859-1");
       }
-      const parse4 = createQueryParser(options);
+      const parse5 = createQueryParser(options);
       const readOptions = {
         ...normalizedOptions,
         // assert charset
         isValidCharset: (charset) => charset === "utf-8" || charset === "iso-8859-1"
       };
       return function urlencodedParser(req, res, next) {
-        read(req, res, next, parse4, debug, readOptions);
+        read(req, res, next, parse5, debug, readOptions);
       };
     }
     function createQueryParser(options) {
@@ -19380,7 +19380,7 @@ var require_urlencoded = __commonJS({
       if (isFinite(parameterLimit)) {
         parameterLimit = parameterLimit | 0;
       }
-      return function parse4(body, encoding) {
+      return function parse5(body, encoding) {
         if (!body.length) return {};
         const paramCount = parameterCount(body, parameterLimit);
         if (paramCount === void 0) {
@@ -19532,7 +19532,7 @@ var require_parseurl = __commonJS({
   "node_modules/parseurl/index.js"(exports2, module2) {
     "use strict";
     var url2 = require("url");
-    var parse4 = url2.parse;
+    var parse5 = url2.parse;
     var Url = url2.Url;
     module2.exports = parseurl;
     module2.exports.original = originalurl;
@@ -19564,7 +19564,7 @@ var require_parseurl = __commonJS({
     }
     function fastparse(str) {
       if (typeof str !== "string" || str.charCodeAt(0) !== 47) {
-        return parse4(str);
+        return parse5(str);
       }
       var pathname = str;
       var query = null;
@@ -19592,7 +19592,7 @@ var require_parseurl = __commonJS({
           /* #  */
           case 160:
           case 65279:
-            return parse4(str);
+            return parse5(str);
         }
       }
       var url3 = Url !== void 0 ? new Url() : {};
@@ -19883,7 +19883,7 @@ var require_forwarded = __commonJS({
       if (!req) {
         throw new TypeError("argument req is required");
       }
-      var proxyAddrs = parse4(req.headers["x-forwarded-for"] || "");
+      var proxyAddrs = parse5(req.headers["x-forwarded-for"] || "");
       var socketAddr = getSocketAddr(req);
       var addrs = [socketAddr].concat(proxyAddrs);
       return addrs;
@@ -19891,7 +19891,7 @@ var require_forwarded = __commonJS({
     function getSocketAddr(req) {
       return req.socket ? req.socket.remoteAddress : req.connection.remoteAddress;
     }
-    function parse4(header) {
+    function parse5(header) {
       var end = header.length;
       var list = [];
       var start = header.length;
@@ -20971,7 +20971,7 @@ var require_dist2 = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PathError = exports2.TokenData = void 0;
-    exports2.parse = parse4;
+    exports2.parse = parse5;
     exports2.compile = compile2;
     exports2.match = match;
     exports2.pathToRegexp = pathToRegexp;
@@ -21005,7 +21005,7 @@ var require_dist2 = __commonJS({
       }
     };
     exports2.PathError = PathError;
-    function parse4(str, options = {}) {
+    function parse5(str, options = {}) {
       const { encodePath = NOOP_VALUE } = options;
       const chars = [...str];
       let index = 0;
@@ -21087,7 +21087,7 @@ var require_dist2 = __commonJS({
     }
     function compile2(path2, options = {}) {
       const { encode: encode3 = encodeURIComponent, delimiter = DEFAULT_DELIMITER } = options;
-      const data = typeof path2 === "object" ? path2 : parse4(path2, options);
+      const data = typeof path2 === "object" ? path2 : parse5(path2, options);
       const fn = tokensToFunction(data.tokens, delimiter, encode3);
       return function path3(params = {}) {
         const missing = [];
@@ -21194,7 +21194,7 @@ var require_dist2 = __commonJS({
             process3(p);
           return;
         }
-        const data = typeof path3 === "object" ? path3 : parse4(path3, options);
+        const data = typeof path3 === "object" ? path3 : parse5(path3, options);
         flatten(data.tokens, 0, [], (tokens) => {
           if (combinations >= 256) {
             throw new PathError("Too many path combinations", data.originalPath);
@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router12;
+    module2.exports = Router13;
     module2.exports.Route = Route;
-    function Router12(options) {
-      if (!(this instanceof Router12)) {
-        return new Router12(options);
+    function Router13(options) {
+      if (!(this instanceof Router13)) {
+        return new Router13(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router12.prototype = function() {
+    Router13.prototype = function() {
     };
-    Router12.prototype.param = function param(name, fn) {
+    Router13.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router12.prototype.handle = function handle(req, res, callback) {
+    Router13.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router12.prototype.use = function use(handler) {
+    Router13.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router12.prototype.route = function route(path2) {
+    Router13.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router12.prototype.listRoutes = function listRoutes() {
+    Router13.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router12.prototype[method] = function(path2) {
+      Router13.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router12 = require_router();
+    var Router13 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router12({
+            router = new Router13({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -23173,7 +23173,7 @@ var require_request = __commonJS({
     var http = require("http");
     var fresh = require_fresh();
     var parseRange = require_range_parser();
-    var parse4 = require_parseurl();
+    var parse5 = require_parseurl();
     var proxyaddr = require_proxy_addr();
     var req = Object.create(http.IncomingMessage.prototype);
     module2.exports = req;
@@ -23218,7 +23218,7 @@ var require_request = __commonJS({
       if (!queryparse) {
         return /* @__PURE__ */ Object.create(null);
       }
-      var querystring = parse4(this).query;
+      var querystring = parse5(this).query;
       return queryparse(querystring);
     });
     req.is = function is(types) {
@@ -23262,7 +23262,7 @@ var require_request = __commonJS({
       return subdomains2.slice(offset);
     });
     defineGetter(req, "path", function path2() {
-      return parse4(this).pathname;
+      return parse5(this).pathname;
     });
     defineGetter(req, "host", function host() {
       var trust = this.app.get("trust proxy fn");
@@ -23317,7 +23317,7 @@ var require_dist3 = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.create = create;
-    exports2.parse = parse4;
+    exports2.parse = parse5;
     exports2.decodeExtended = decodeExtended;
     exports2.format = format;
     exports2.encodeExtended = encodeExtended;
@@ -23339,7 +23339,7 @@ var require_dist3 = __commonJS({
     var DQUOTE = 34;
     var BSLASH = 92;
     var ASTERISK = 42;
-    function parse4(header, options) {
+    function parse5(header, options) {
       const len = header.length;
       const multipart = options?.multipart === true;
       const extended2 = options?.extended !== false;
@@ -23622,7 +23622,7 @@ var require_cookie_signature = __commonJS({
 var require_cookie = __commonJS({
   "node_modules/cookie/index.js"(exports2) {
     "use strict";
-    exports2.parse = parse4;
+    exports2.parse = parse5;
     exports2.serialize = serialize;
     var __toString = Object.prototype.toString;
     var __hasOwnProperty = Object.prototype.hasOwnProperty;
@@ -23630,7 +23630,7 @@ var require_cookie = __commonJS({
     var cookieValueRegExp = /^("?)[\u0021\u0023-\u002B\u002D-\u003A\u003C-\u005B\u005D-\u007E]*\1$/;
     var domainValueRegExp = /^([.]?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
     var pathValueRegExp = /^[\u0020-\u003A\u003D-\u007E]*$/;
-    function parse4(str, opt) {
+    function parse5(str, opt) {
       if (typeof str !== "string") {
         throw new TypeError("argument str must be a string");
       }
@@ -24281,7 +24281,7 @@ var require_vary = __commonJS({
       if (!field) {
         throw new TypeError("field argument is required");
       }
-      var fields = !Array.isArray(field) ? parse4(String(field)) : field;
+      var fields = !Array.isArray(field) ? parse5(String(field)) : field;
       for (var j = 0; j < fields.length; j++) {
         if (!FIELD_NAME_REGEXP.test(fields[j])) {
           throw new TypeError("field argument contains an invalid header name");
@@ -24291,7 +24291,7 @@ var require_vary = __commonJS({
         return header;
       }
       var val = header;
-      var vals = parse4(header.toLowerCase());
+      var vals = parse5(header.toLowerCase());
       if (fields.indexOf("*") !== -1 || vals.indexOf("*") !== -1) {
         return "*";
       }
@@ -24304,7 +24304,7 @@ var require_vary = __commonJS({
       }
       return val;
     }
-    function parse4(header) {
+    function parse5(header) {
       var end = 0;
       var list = [];
       var start = 0;
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router12 = require_router();
+    var Router13 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router12.Route;
-    exports2.Router = Router12;
+    exports2.Route = Router13.Route;
+    exports2.Router = Router13;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -26881,7 +26881,7 @@ var require_main = __commonJS({
       return supportsAnsi() ? `\x1B[2m${text}\x1B[0m` : text;
     }
     var LINE2 = /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/mg;
-    function parse4(src) {
+    function parse5(src) {
       const obj = {};
       let lines = src.toString();
       lines = lines.replace(/\r\n?/mg, "\n");
@@ -27153,7 +27153,7 @@ var require_main = __commonJS({
       _parseVault,
       config: config2,
       decrypt,
-      parse: parse4,
+      parse: parse5,
       populate
     };
     module2.exports.configDotenv = DotenvModule.configDotenv;
@@ -28529,18 +28529,18 @@ var init_parse = __esm({
       return result.issues.length === 0;
     };
     _encode = (_Err) => {
-      const parse4 = _parse(_Err);
+      const parse5 = _parse(_Err);
       const fn = (schema, value, _ctx, _params) => {
         const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
-        return parse4(schema, value, ctx, finalizeParams(fn, _params));
+        return parse5(schema, value, ctx, finalizeParams(fn, _params));
       };
       return fn;
     };
     encode = /* @__PURE__ */ _encode($ZodRealError);
     _decode = (_Err) => {
-      const parse4 = _parse(_Err);
+      const parse5 = _parse(_Err);
       const fn = (schema, value, _ctx, _params) => {
-        return parse4(schema, value, _ctx, finalizeParams(fn, _params));
+        return parse5(schema, value, _ctx, finalizeParams(fn, _params));
       };
       return fn;
     };
@@ -29465,7 +29465,7 @@ function capSize(inst, size) {
   if (!caps.length)
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
-  const parse4 = inst._zod.parse;
+  const parse5 = inst._zod.parse;
   inst._zod.parse = (payload, ctx) => {
     const n = size(payload.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
@@ -29479,7 +29479,7 @@ function capSize(inst, size) {
         }
       }
     }
-    return parse4(payload, ctx);
+    return parse5(payload, ctx);
   };
 }
 function handleArrayResult(result, final, index) {
@@ -47943,7 +47943,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express12 = __toESM(require_express2(), 1);
+var import_express13 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -50645,7 +50645,7 @@ var import_promises = require("fs/promises");
 var import_node_path = __toESM(require("path"), 1);
 init_http();
 var ROOT = import_node_path.default.resolve(process.env.DOCUMENT_ROOT ?? import_node_path.default.join(process.cwd(), "var", "verification-documents"));
-var MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+var MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 var ALLOWED_DOCUMENT_TYPES = [
   "image/jpeg",
   "image/png",
@@ -50667,7 +50667,7 @@ function assertAllowedDocument(mimeType, size) {
     throw new HttpError(422, "VALIDATION_ERROR", "The uploaded file is empty.", { field: "document" });
   }
   if (size > MAX_DOCUMENT_BYTES) {
-    throw new HttpError(413, "PAYLOAD_TOO_LARGE", "Documents are limited to 5 MB.", {
+    throw new HttpError(413, "PAYLOAD_TOO_LARGE", "Documents are limited to 4 MB.", {
       field: "document",
       maxBytes: MAX_DOCUMENT_BYTES
     });
@@ -50679,11 +50679,8 @@ function looksLikeDeclaredType(bytes, mimeType) {
   if (mimeType === "image/jpeg") return bytes[0] === 255 && bytes[1] === 216;
   return false;
 }
-async function saveDocument(bytes, mimeType) {
-  await (0, import_promises.mkdir)(ROOT, { recursive: true });
-  const fileKey = `${(0, import_node_crypto6.randomUUID)()}${EXTENSION[mimeType] ?? ""}`;
-  await (0, import_promises.writeFile)(import_node_path.default.join(ROOT, fileKey), bytes, { mode: 384 });
-  return { fileKey, sizeBytes: bytes.length };
+function newFileKey(mimeType) {
+  return `${(0, import_node_crypto6.randomUUID)()}${EXTENSION[mimeType] ?? ""}`;
 }
 async function readDocument(fileKey) {
   const target = import_node_path.default.join(ROOT, import_node_path.default.basename(fileKey));
@@ -50695,7 +50692,10 @@ async function readDocument(fileKey) {
   return (0, import_promises.readFile)(target);
 }
 async function deleteDocument(fileKey) {
-  await (0, import_promises.rm)(import_node_path.default.join(ROOT, import_node_path.default.basename(fileKey)), { force: true });
+  try {
+    await (0, import_promises.rm)(import_node_path.default.join(ROOT, import_node_path.default.basename(fileKey)), { force: true });
+  } catch {
+  }
 }
 
 // apps/api/src/modules/verification/verification.routes.ts
@@ -50766,14 +50766,14 @@ verificationRouter.put(
     const previous = await prisma2.verificationDocument.findMany({
       where: { verificationRequestId: request.id, type, status: { in: ["UPLOADED", "REJECTED"] } }
     });
-    const stored = await saveDocument(bytes, declared);
     const document2 = await prisma2.verificationDocument.create({
       data: {
         verificationRequestId: request.id,
         type,
-        fileKey: stored.fileKey,
+        fileKey: newFileKey(declared),
+        data: new Uint8Array(bytes),
         mimeType: declared,
-        sizeBytes: stored.sizeBytes,
+        sizeBytes: bytes.length,
         status: "UPLOADED"
       }
     });
@@ -50823,7 +50823,7 @@ verificationRouter.get(
     const isOwner = request?.userId === userId;
     const isAdmin = req.auth.role === "ADMIN";
     if (!isOwner && !isAdmin) throw new HttpError(403, "FORBIDDEN", "That document is not yours.");
-    const bytes = await readDocument(document2.fileKey);
+    const bytes = document2.data ?? await readDocument(document2.fileKey);
     res.setHeader("Content-Type", document2.mimeType);
     res.setHeader("Content-Disposition", "inline");
     res.setHeader("Cache-Control", "private, no-store");
@@ -52733,6 +52733,221 @@ function labelOf(service, ar) {
   return labels[service][ar ? 0 : 1];
 }
 
+// apps/api/src/modules/complaints/complaint.routes.ts
+var import_express12 = __toESM(require_express2(), 1);
+var import_node_crypto8 = require("crypto");
+var import_client4 = require("@prisma/client");
+init_zod();
+init_prisma();
+init_http();
+var TARGETS = ["TRIP", "PROPERTY", "RESTAURANT", "OFFER", "USER", "OTHER"];
+var CATEGORIES = ["ORDER", "RIDE", "HOUSING", "RESERVATION", "ACCOUNT", "PAYMENT", "OTHER"];
+var DECISIONS = ["IN_REVIEW", "RESOLVED", "REJECTED", "CLOSED"];
+var reference2 = () => `SAHL-C-${(0, import_node_crypto8.randomBytes)(3).toString("hex").toUpperCase()}`;
+function parse4(schema, body) {
+  const parsed2 = schema.safeParse(body);
+  if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+  return parsed2.data;
+}
+var createInput = external_exports.object({
+  targetType: external_exports.enum(TARGETS).default("OTHER"),
+  targetId: external_exports.string().trim().max(64).optional(),
+  category: external_exports.enum(CATEGORIES),
+  description: external_exports.string().trim().min(10).max(1500)
+});
+var decideInput = external_exports.object({
+  decision: external_exports.enum(DECISIONS),
+  resolution: external_exports.string().trim().max(1e3).optional()
+});
+var complaintRouter = (0, import_express12.Router)();
+complaintRouter.use(requireAuth);
+complaintRouter.post(
+  "/me/complaints",
+  rate_limit_default({ windowMs: 60 * 6e4, limit: 10, standardHeaders: "draft-7", legacyHeaders: false }),
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const input2 = parse4(createInput, req.body);
+    const reporterId = req.auth.userId;
+    const complaint = await prisma2.complaint.create({
+      data: {
+        reference: reference2(),
+        reporterId,
+        targetType: input2.targetType,
+        targetId: input2.targetId ?? null,
+        category: input2.category,
+        description: input2.description,
+        status: "OPEN"
+      },
+      select: { id: true, reference: true, status: true, createdAt: true }
+    });
+    sendData(
+      res,
+      {
+        complaint: {
+          id: complaint.id,
+          reference: complaint.reference,
+          status: complaint.status,
+          createdAt: complaint.createdAt.toISOString()
+        }
+      },
+      201
+    );
+  })
+);
+complaintRouter.get(
+  "/me/complaints",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const rows = await prisma2.complaint.findMany({
+      where: { reporterId: req.auth.userId },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: {
+        id: true,
+        reference: true,
+        targetType: true,
+        targetId: true,
+        category: true,
+        description: true,
+        status: true,
+        resolution: true,
+        resolvedAt: true,
+        createdAt: true
+      }
+    });
+    sendData(res, {
+      complaints: rows.map((row) => ({
+        id: row.id,
+        reference: row.reference,
+        targetType: row.targetType,
+        targetId: row.targetId,
+        category: row.category,
+        description: row.description,
+        status: row.status,
+        resolution: row.resolution,
+        resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+        createdAt: row.createdAt.toISOString()
+      }))
+    });
+  })
+);
+var adminComplaintRouter = (0, import_express12.Router)();
+adminComplaintRouter.use(requireAuth, requireRole("ADMIN"));
+adminComplaintRouter.get(
+  "/complaints",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const wanted = String(req.query.status ?? "OPEN").toUpperCase();
+    const where = wanted === "ALL" ? {} : wanted === "OPEN" ? { status: { in: [import_client4.ComplaintStatus.OPEN, import_client4.ComplaintStatus.IN_REVIEW] } } : { status: wanted };
+    const [rows, counts] = await Promise.all([
+      prisma2.complaint.findMany({
+        where,
+        orderBy: [{ createdAt: "asc" }],
+        take: 40,
+        select: {
+          id: true,
+          reference: true,
+          targetType: true,
+          targetId: true,
+          category: true,
+          description: true,
+          status: true,
+          resolution: true,
+          resolvedAt: true,
+          createdAt: true,
+          reporter: { select: { fullName: true, email: true, phone: true, role: true } }
+        }
+      }),
+      prisma2.complaint.groupBy({ by: ["status"], _count: { _all: true } })
+    ]);
+    sendData(res, {
+      complaints: rows.map((row) => ({
+        id: row.id,
+        reference: row.reference,
+        targetType: row.targetType,
+        targetId: row.targetId,
+        category: row.category,
+        description: row.description,
+        status: row.status,
+        resolution: row.resolution,
+        resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
+        reporter: row.reporter
+      })),
+      counts: counts.map((row) => ({ status: row.status, count: row._count._all }))
+    });
+  })
+);
+adminComplaintRouter.post(
+  "/complaints/:complaintId/decision",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const complaintId = String(req.params.complaintId);
+    const input2 = parse4(decideInput, req.body);
+    if (input2.decision !== "IN_REVIEW" && !input2.resolution) {
+      throw new HttpError(422, "VALIDATION_ERROR", "Write what was done before closing the complaint.");
+    }
+    const existing = await prisma2.complaint.findUnique({
+      where: { id: complaintId },
+      select: { id: true, reference: true, status: true, reporterId: true, resolution: true }
+    });
+    if (!existing) throw HttpError.notFound("That complaint does not exist.");
+    const now = /* @__PURE__ */ new Date();
+    const closed = input2.decision !== "IN_REVIEW";
+    const updated = await prisma2.$transaction(async (tx) => {
+      const row = await tx.complaint.update({
+        where: { id: existing.id },
+        data: {
+          status: input2.decision,
+          resolution: input2.resolution ?? existing.resolution ?? null,
+          handledById: req.auth.userId,
+          resolvedAt: closed ? now : null
+        },
+        select: { id: true, reference: true, status: true, resolution: true, resolvedAt: true }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "COMPLAINT_DECIDED",
+          entityType: "Complaint",
+          entityId: existing.id,
+          before: { status: existing.status, resolution: existing.resolution },
+          after: { status: row.status, resolution: row.resolution },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      if (closed) {
+        await tx.notification.create({
+          data: {
+            userId: existing.reporterId,
+            type: "COMPLAINT",
+            titleAr: `\u0634\u0643\u0648\u0649 ${row.reference}`,
+            titleEn: `Complaint ${row.reference}`,
+            bodyAr: row.status === "REJECTED" ? `\u0634\u0643\u0648\u062A\u0643 \u0627\u062A\u0642\u0641\u0644\u062A: ${row.resolution ?? ""}`.trim() : `\u0634\u0643\u0648\u062A\u0643 \u0627\u062A\u062D\u0644\u062A: ${row.resolution ?? ""}`.trim(),
+            bodyEn: row.status === "REJECTED" ? `Your complaint was closed: ${row.resolution ?? ""}`.trim() : `Your complaint was answered: ${row.resolution ?? ""}`.trim(),
+            data: { reference: row.reference, complaintId: row.id }
+          }
+        });
+      }
+      return row;
+    });
+    sendData(res, {
+      complaint: {
+        id: updated.id,
+        reference: updated.reference,
+        status: updated.status,
+        resolution: updated.resolution,
+        resolvedAt: updated.resolvedAt ? updated.resolvedAt.toISOString() : null
+      }
+    });
+  })
+);
+
 // apps/api/src/middleware/same-origin.ts
 init_env();
 init_http();
@@ -52756,7 +52971,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express12.default)();
+  const app2 = (0, import_express13.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -52766,8 +52981,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express12.default.json({ limit: "256kb" }));
-  app2.use(import_express12.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express13.default.json({ limit: "256kb" }));
+  app2.use(import_express13.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -52791,6 +53006,8 @@ function createApp() {
   app2.use("/api/v1/provider", providerDashboardRouter);
   app2.use("/api/v1", bookingRouter);
   app2.use("/api/v1", aiRouter);
+  app2.use("/api/v1", complaintRouter);
+  app2.use("/api/v1/admin", adminComplaintRouter);
   app2.use("/api/v1/me", dashboardRouter);
   app2.use(notFoundHandler);
   app2.use(errorHandler);

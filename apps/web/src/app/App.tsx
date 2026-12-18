@@ -15,6 +15,8 @@ import { PublicShell } from '../components/layout/Shell';
 import { HomePage } from '../pages/public/HomePage';
 import { SimplePage } from '../pages/public/SimplePage';
 import { DesignSystemPage } from '../pages/design/DesignSystemPage';
+import { VerificationPage } from '../pages/dashboard/VerificationPage';
+import { AdminQueuePage } from '../pages/admin/AdminQueuePage';
 import { DashboardPage } from '../pages/dashboard/DashboardPage';
 
 type Localized = readonly [string, string];
@@ -55,6 +57,15 @@ export function App() {
           <Route path="/dashboard/property" element={<RequireRole role="PROPERTY_OWNER"><DashboardPage role="PROPERTY_OWNER" /></RequireRole>} />
           <Route path="/dashboard/restaurant" element={<RequireRole role="RESTAURANT_OWNER"><DashboardPage role="RESTAURANT_OWNER" /></RequireRole>} />
           <Route path="/dashboard/admin" element={<RequireRole role="ADMIN"><DashboardPage role="ADMIN" /></RequireRole>} />
+          <Route
+            path="/dashboard/verification"
+            element={
+              <RequireAnyRole roles={['DRIVER', 'PROPERTY_OWNER', 'RESTAURANT_OWNER']}>
+                <VerificationPage />
+              </RequireAnyRole>
+            }
+          />
+          <Route path="/admin/queue" element={<RequireRole role="ADMIN"><AdminQueuePage /></RequireRole>} />
 
           {(['offers','transport','housing','study-spots'] as const).flatMap(service => [
             <Route key={service} path={`/${service}`} element={<PublicShell><CatalogPage service={service}/></PublicShell>} />,
@@ -91,6 +102,25 @@ export function App() {
  * A guarded area. The API is the authority on every request; this only keeps a
  * signed-out visitor from staring at a shell that will never fill.
  */
+function RequireAnyRole({ roles, children }: { roles: Role[]; children: React.ReactNode }) {
+  const { state } = useAuth();
+  const location = useLocation();
+  if (state.status === 'loading') {
+    return (
+      <div className="auth-loading">
+        <Spinner label="Loading" />
+      </div>
+    );
+  }
+  if (state.status === 'signedOut') {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
+  if (!roles.includes(state.me.user.role)) {
+    return <Navigate to={ROLE_HOME_PATH[state.me.user.role]} replace />;
+  }
+  return <>{children}</>;
+}
+
 function RequireRole({ role, children }: { role: Role; children: React.ReactNode }) {
   const { state } = useAuth();
   const location = useLocation();

@@ -2,6 +2,7 @@
   "name": "@sahl/api",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "main": "dist/server.js",
   "scripts": {
     "postinstall": "prisma generate",

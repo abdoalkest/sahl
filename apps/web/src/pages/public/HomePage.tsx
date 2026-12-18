@@ -20,7 +20,7 @@ import {
   SparkleIcon,
 } from '../../components/icons';
 import { Button } from '../../components/ui/primitives';
-import { EmptyState, ErrorState, LoadingState } from '../../components/ui/patterns';
+import { ErrorState, LoadingState } from '../../components/ui/patterns';
 import { usePublicHome } from './usePublicHome';
 
 type Copy = readonly [string, string];
@@ -270,16 +270,14 @@ export function HomePage() {
             />
           )}
           {collections && !hasRows && (
-            <EmptyState
-              tone="neutral"
-              title={t('state.emptyDefault')}
-              body={t('explore.empty.housing')}
-              action={
-                <Button variant="secondary" size="sm" to="/housing">
-                  {t('services.open')}
-                </Button>
-              }
-            />
+            <div className="v3-ledger__none">
+              <p>{t('state.emptyDefault')}</p>
+              <p className="v3-ledger__none-sub">{t('explore.empty.housing')}</p>
+              <Link to="/housing" className="v3-ledger__none-link">
+                {t('services.open')}
+                <ArrowForwardIcon size={15} />
+              </Link>
+            </div>
           )}
 
           {collections && hasRows && (

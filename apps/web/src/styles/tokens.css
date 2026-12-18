@@ -119,6 +119,8 @@
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
 
   --font-body: var(--font-arabic);
+  /* Display face for headlines only: geometric, wide counters, Egyptian voice. */
+  --font-display: 'Alexandria', 'IBM Plex Sans Arabic', system-ui, sans-serif;
 
   /* Fluid scale: every step is legible at 390px and generous at 1440px. */
   --text-display: clamp(2.5rem, 1.55rem + 3.4vw, 4.25rem); /* 40 -> 68 */

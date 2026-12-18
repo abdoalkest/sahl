@@ -39,6 +39,16 @@ const PANELS: Array<{
   },
 ];
 
+/** Editorial photographs of the country around the students. Credited in the footer. */
+const LIFE: Array<{ image: string; caption: Copy }> = [
+  { image: '/img/home/life-street.jpg', caption: ['شارع بمنارات', 'A street of minarets'] },
+  { image: '/img/home/life-tea.jpg', caption: ['شاي على النار', 'Tea on the fire'] },
+  { image: '/img/home/life-nile.jpg', caption: ['النيل', 'The Nile'] },
+  { image: '/img/home/life-oldcity.jpg', caption: ['حارة قديمة', 'An old quarter'] },
+  { image: '/img/home/life-minaret.jpg', caption: ['قبة ومنارة', 'Domes and minarets'] },
+  { image: '/img/home/life-alley.jpg', caption: ['حارة هادية', 'A quiet alley'] },
+];
+
 /**
  * Scroll motion that carries meaning: the hero photograph holds while the words
  * over it leave, and each panel arrives at its own rate. Switched off entirely
@@ -101,10 +111,39 @@ function useScene() {
   return root;
 }
 
+/** The strip keeps moving on its own, and stops under a finger or a cursor. */
+function useMarqueePause() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let timer = 0;
+    const hold = () => {
+      el.dataset.paused = 'true';
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        el.dataset.paused = 'false';
+      }, 3200);
+    };
+    el.addEventListener('pointerdown', hold, { passive: true });
+    el.addEventListener('touchstart', hold, { passive: true });
+    el.addEventListener('focusin', hold);
+    return () => {
+      el.removeEventListener('pointerdown', hold);
+      el.removeEventListener('touchstart', hold);
+      el.removeEventListener('focusin', hold);
+      window.clearTimeout(timer);
+    };
+  }, []);
+  return ref;
+}
+
 export function HomePage() {
   const { locale, toggleLocale } = useLocale();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const root = useScene();
+  const marquee = useMarqueePause();
+  const offers = PANELS.find((panel) => panel.key === 'offers') as (typeof PANELS)[number];
   const { state: home } = usePublicHome();
   const collections = home.status === 'ready' ? home.data.collections : null;
   const counts = collections
@@ -151,7 +190,7 @@ export function HomePage() {
         <div
           className="hp__heroimg"
           role="img"
-          aria-label={L('شارع في طنطا بزينة معلقة وعربيات وطلبة ماشيين', 'A street in Tanta with hanging decorations, cars and students walking')}
+          aria-label={L('شارع في طنطا بزينة معلقة وعربيات وطلاب ماشيين', 'A street in Tanta with hanging decorations, cars and students walking')}
         >
           <img src="/img/home/hero-street.jpg" alt="" loading="eager" fetchPriority="high" />
         </div>
@@ -183,23 +222,23 @@ export function HomePage() {
             )}
           </p>
         </div>
-        <div className="hp__panels">
-          {PANELS.map((panel, index) => {
+        <div className="hp__arches">
+          {PANELS.filter((panel) => panel.key !== 'offers').map((panel, index) => {
             const line = countLine(panel.key);
             return (
               <Link
                 key={panel.key}
                 to={panel.href}
-                className={`hp__panel hp__panel--${panel.key}`}
+                className={`hp__arch hp__arch--${panel.key}`}
                 data-reveal
-                style={{ ['--rate' as string]: String(18 + index * 14) }}
+                style={{ ['--rate' as string]: String(20 + index * 16) }}
               >
                 <img src={panel.image} alt={panel.alt[locale === 'ar' ? 0 : 1]} loading="lazy" />
-                <span className="hp__panelscrim" aria-hidden="true" />
-                <span className="hp__panelbody">
-                  <span className="hp__paneltitle">{panel.title[locale === 'ar' ? 0 : 1]}</span>
-                  <span className="hp__panelline">{panel.line[locale === 'ar' ? 0 : 1]}</span>
-                  {line && <span className="hp__panelcount">{line}</span>}
+                <span className="hp__archscrim" aria-hidden="true" />
+                <span className="hp__archbody">
+                  <span className="hp__archtitle">{panel.title[locale === 'ar' ? 0 : 1]}</span>
+                  <span className="hp__archline">{panel.line[locale === 'ar' ? 0 : 1]}</span>
+                  {line && <span className="hp__archcount">{line}</span>}
                 </span>
               </Link>
             );
@@ -207,9 +246,48 @@ export function HomePage() {
         </div>
       </section>
 
+      <section className="hp__widewrap" aria-label={L('العروض', 'Offers')}>
+        <Link className="hp__wide" to={offers.href} data-reveal>
+          <img src={offers.image} alt={offers.alt[locale === 'ar' ? 0 : 1]} loading="lazy" />
+          <span className="hp__widescrim" aria-hidden="true" />
+          <span className="hp__widebody">
+            <span className="hp__wideeyebrow">{L('عروض الطلبة', 'Student offers')}</span>
+            <span className="hp__widetitle">{offers.title[locale === 'ar' ? 0 : 1]}</span>
+            <span className="hp__wideline">{offers.line[locale === 'ar' ? 0 : 1]}</span>
+            {countLine('offers') && <span className="hp__widecount">{countLine('offers')}</span>}
+          </span>
+        </Link>
+      </section>
+
+      <section className="hp__life" aria-label={L('صور من مصر', 'Photographs from Egypt')}>
+        <div className="hp__lifehead">
+          <h2 data-reveal>{L('مصر اللي حوالينا', 'The Egypt around us')}</h2>
+          <p data-reveal>
+            {L(
+              'صور من الشارع المصري، منشورة بترخيص، مش صور من إعلانات حقيقية.',
+              'Photographs of Egyptian streets, published under licence. They are not photographs of real listings.',
+            )}
+          </p>
+        </div>
+        <div className="hp__marquee" ref={marquee} data-paused="false">
+          <div className="hp__track">
+            {[0, 1].map((pass) =>
+              LIFE.map((item) => (
+                <figure className="hp__medal" key={`${pass}-${item.image}`} aria-hidden={pass === 1}>
+                  <span className="hp__medalimg">
+                    <img src={item.image} alt={pass === 0 ? item.caption[locale === 'ar' ? 0 : 1] : ''} loading="lazy" />
+                  </span>
+                  <figcaption>{item.caption[locale === 'ar' ? 0 : 1]}</figcaption>
+                </figure>
+              )),
+            )}
+          </div>
+        </div>
+      </section>
+
       <section className="hp__dark">
         <div className="hp__darkimg" aria-hidden="true">
-          <img src="/img/home/campus.jpg" alt="" loading="lazy" />
+          <img src="/img/home/campus.jpg" alt="" />
         </div>
         <div className="hp__darkinner" data-reveal>
           <p className="hp__eyebrow hp__eyebrow--dark">{L('أماكن المذاكرة', 'Study spots')}</p>
@@ -266,7 +344,7 @@ export function HomePage() {
 
       <section className="hp__close">
         <div className="hp__closeimg" aria-hidden="true">
-          <img src="/img/home/night.jpg" alt="" loading="lazy" />
+          <img src="/img/home/night.jpg" alt="" />
         </div>
         <div className="hp__closeinner" data-reveal>
           <h2>{L('ابدأ من هنا', 'Start here')}</h2>
@@ -313,8 +391,8 @@ export function HomePage() {
         </div>
         <p className="hp__credits">
           {L(
-            'الصور من Unsplash وPexels بتراخيصهم المجانية، مش صور من إعلانات حقيقية.',
-            'Photographs from Unsplash and Pexels under their free licences. They are not photographs of real listings.',
+            'الصور من Unsplash وPexels بتراخيصهم المجانية، والخطوط Alexandria وIBM Plex Sans Arabic وInter بترخيص OFL. الصور مش صور من إعلانات حقيقية.',
+            'Photographs from Unsplash and Pexels under their free licences. Type set in Alexandria, IBM Plex Sans Arabic and Inter, all under the OFL. The photographs are not photographs of real listings.',
           )}
         </p>
       </footer>

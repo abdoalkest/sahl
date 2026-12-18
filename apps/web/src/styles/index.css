@@ -1,3 +1,4 @@
+@import './fonts.css';
 @import './tokens.css';
 @import './base.css';
 @import './components.css';
@@ -8,4 +9,4 @@
 @import './verify-v3.css';
 @import './dash-v3.css';
 @import './day.css';
-@import './home-v4.css';
+@import './home-v5.css';

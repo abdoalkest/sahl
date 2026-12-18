@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "The SAHL API as one serverless function, for hosts that run functions rather than servers.",
   "scripts": {
+    "build": "prisma generate",
     "postinstall": "prisma generate"
   },
   "dependencies": {

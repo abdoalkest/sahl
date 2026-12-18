@@ -1490,3 +1490,49 @@ textarea.sahl-input,
 .ops__anchor .ops__figvalue {
   color: #fff;
 }
+
+/* ---------- a listing with no photograph -------------------------------- */
+/* Real owners will publish without a photo on day one, so the card has to hold
+   up on type alone: the unit type as an eyebrow, the title set larger, then the
+   district and the price. The image band is gone, not left blank. */
+.result-card--notext {
+  border-block-start: 3px solid var(--a-green);
+}
+
+.result-card--notext .result-card__body {
+  padding: var(--a-5);
+  gap: var(--a-2);
+}
+
+.result-card__type {
+  font-size: var(--a-12);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--a-ink-3);
+}
+
+.result-card--notext .result-card__title {
+  font-size: var(--a-22);
+  line-height: 1.25;
+}
+
+.result-card__pricerow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-block-start: var(--a-1);
+}
+
+.result-card__unit {
+  font-size: var(--a-12);
+  color: var(--a-ink-3);
+}
+
+.result-card--notext .service-card__link {
+  margin-block-start: var(--a-2);
+  padding-block-start: var(--a-3);
+  border-block-start: 1px solid var(--a-rule);
+  inline-size: 100%;
+  justify-content: space-between;
+}

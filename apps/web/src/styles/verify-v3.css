@@ -31,7 +31,7 @@
   padding-block: var(--space-3);
   border-block-start: 1px solid var(--vfy-line);
 }
-.vfy__note--error { color: #a33a12; }
+.vfy__note--error { color: #0e4a35; }
 
 .vfy__start {
   display: flex;
@@ -76,7 +76,7 @@
   display: grid;
   gap: 4px;
   padding: var(--space-3) var(--space-4);
-  border-inline-start: 2px solid var(--orange-500, #e37824);
+  border-inline-start: 2px solid var(--orange-500, #17553d);
   background: #fdf6ef;
   font-size: var(--text-sm);
   color: var(--ink-800);

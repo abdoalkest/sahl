@@ -3,9 +3,9 @@
 .day {
   --day-pad: clamp(1.15rem, 5vw, 2rem);
   --day-ink: var(--ink-900, #101a16);
-  --day-quiet: var(--ink-500, #6b7770);
+  --day-quiet: var(--ink-500, #616b66);
   --day-line: var(--ink-150, #e6e9e4);
-  --day-paper: #fbfaf7;
+  --day-paper: #ffffff;
   --day-dark: #0c1e17;
   --day-on-dark: #f4f1e8;
   min-height: 100dvh;
@@ -55,7 +55,7 @@
   margin-inline: auto;
 }
 .day__state { color: var(--day-quiet); font-size: var(--text-sm); }
-.day__state--error { color: #a33a12; }
+.day__state--error { color: #0e4a35; }
 
 .day__date {
   font-size: var(--text-2xs);

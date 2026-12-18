@@ -2,51 +2,34 @@ import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { usePublicHome } from './usePublicHome';
+import { formatMoney } from '../../lib/format';
 
 type Copy = readonly [string, string];
 
 const PANELS: Array<{
   key: 'housing' | 'transport' | 'offers';
   href: string;
-  image: string;
   title: Copy;
   line: Copy;
-  alt: Copy;
 }> = [
   {
     key: 'housing',
     href: '/housing',
-    image: '/img/home/flat.jpg',
     title: ['سكن قريب من الجامعة', 'A flat near campus'],
     line: ['أوضة أو شقة، بصور حقيقية وسعر واضح، والتواصل مع صاحب العقار بعد الطلب.', 'A room or a flat, with real photos and a clear rent, and the owner’s contact after you ask.'],
-    alt: ['غرفة معيشة مفروشة بنافذة كبيرة', 'A furnished living room with a large window'],
   },
   {
     key: 'transport',
     href: '/transport',
-    image: '/img/home/road.jpg',
     title: ['مقعد في رحلة', 'A seat on a ride'],
     line: ['رحلات بين طنطا والجامعة والمدن اللي حواليها، بسعر المقعد قبل ما تحجز.', 'Rides between Tanta, the university and the towns around it, with the seat price before you book.'],
-    alt: ['شارع في الإسكندرية بتاكسي ماشي ودكاكين مضيئة', 'An Alexandria street with a moving taxi and lit shopfronts'],
   },
   {
     key: 'offers',
     href: '/offers',
-    image: '/img/home/offers-cafe.jpg',
     title: ['عروض المطاعم', 'Restaurant offers'],
     line: ['خصومات من مطاعم موثّقة، للاستلام أو التوصيل، والسعر مثبت في الطلب.', 'Discounts from verified kitchens, for pickup or delivery, with the price fixed on the order.'],
-    alt: ['قهوة في الحسين بفوانيس وحجر دافي', 'A café front in old Cairo with lanterns and warm stone'],
   },
-];
-
-/** Editorial photographs of the country around the students. Credited in the footer. */
-const LIFE: Array<{ image: string; caption: Copy }> = [
-  { image: '/img/home/life-street.jpg', caption: ['غروب على القاهرة', 'Sunset over Cairo'] },
-  { image: '/img/home/life-tea.jpg', caption: ['شاي على النار', 'Tea on the fire'] },
-  { image: '/img/home/life-nile.jpg', caption: ['النيل', 'The Nile'] },
-  { image: '/img/home/life-oldcity.jpg', caption: ['حارة قديمة', 'An old quarter'] },
-  { image: '/img/home/life-minaret.jpg', caption: ['قبة ومنارة', 'Domes and minarets'] },
-  { image: '/img/home/life-alley.jpg', caption: ['حارة هادية', 'A quiet alley'] },
 ];
 
 /**
@@ -60,41 +43,60 @@ function useScene() {
   useEffect(() => {
     const node = root.current;
     if (!node) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      node.dataset.motion = 'reduced';
-      return;
-    }
-    node.dataset.motion = 'full';
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    node.dataset.motion = reduced ? 'reduced' : 'full';
+
+    // Count a real figure up once, the first time it is seen.
+    const count = (element: HTMLElement) => {
+      if (element.dataset.counted === 'true') return;
+      element.dataset.counted = 'true';
+      const target = Number(element.dataset.to ?? '0');
+      if (reduced || !Number.isFinite(target) || target === 0) {
+        element.textContent = String(target);
+        return;
+      }
+      const started = performance.now();
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - started) / 620);
+        element.textContent = String(Math.round(target * (1 - Math.pow(1 - progress, 3))));
+        if (progress < 1) window.requestAnimationFrame(step);
+      };
+      window.requestAnimationFrame(step);
+    };
 
     const items = [...node.querySelectorAll<HTMLElement>('[data-reveal]')];
+    const figures = [...node.querySelectorAll<HTMLElement>('[data-count]')];
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) entry.target.classList.add('is-in');
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add('is-in');
+          if (entry.target instanceof HTMLElement) {
+            entry.target.querySelectorAll<HTMLElement>('[data-count]').forEach(count);
+            if (entry.target.hasAttribute('data-count')) count(entry.target);
+          }
+          observer.unobserve(entry.target);
         }
       },
-      { rootMargin: '0px 0px -12% 0px', threshold: 0.12 },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.1 },
     );
-    items.forEach((item) => {
-      const box = item.getBoundingClientRect();
-      if (box.top < window.innerHeight * 1.1) item.classList.add('is-in');
-      else observer.observe(item);
-    });
+    [...items, ...figures].forEach((item) => observer.observe(item));
 
+    // A small difference in rate between the words and the photograph.
     let frame = 0;
     const onScroll = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
         const y = window.scrollY;
-        node.dataset.nav = y > 48 ? 'solid' : 'clear';
-        const hero = node.querySelector<HTMLElement>('.hp__heroimg');
-        const words = node.querySelector<HTMLElement>('.hp__heroinner');
-        if (hero && y < window.innerHeight * 1.4) hero.style.transform = `translate3d(0, ${y * 0.28}px, 0)`;
-        if (words && y < window.innerHeight) {
-          words.style.transform = `translate3d(0, ${y * -0.12}px, 0)`;
-          words.style.opacity = String(Math.max(0, 1 - y / (window.innerHeight * 0.75)));
-        }
+        node.dataset.nav = y > 8 ? 'solid' : 'clear';
+        if (reduced) return;
+        node.querySelectorAll<HTMLElement>('[data-parallax]').forEach((element) => {
+          const box = element.getBoundingClientRect();
+          const offset = (box.top + box.height / 2 - window.innerHeight / 2) / window.innerHeight;
+          element.style.transform = `translate3d(0, ${(offset * -14).toFixed(2)}px, 0)`;
+        });
       });
     };
     node.dataset.nav = 'clear';
@@ -112,37 +114,10 @@ function useScene() {
 }
 
 /** The strip keeps moving on its own, and stops under a finger or a cursor. */
-function useMarqueePause() {
-  const ref = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let timer = 0;
-    const hold = () => {
-      el.dataset.paused = 'true';
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        el.dataset.paused = 'false';
-      }, 3200);
-    };
-    el.addEventListener('pointerdown', hold, { passive: true });
-    el.addEventListener('touchstart', hold, { passive: true });
-    el.addEventListener('focusin', hold);
-    return () => {
-      el.removeEventListener('pointerdown', hold);
-      el.removeEventListener('touchstart', hold);
-      el.removeEventListener('focusin', hold);
-      window.clearTimeout(timer);
-    };
-  }, []);
-  return ref;
-}
-
 export function HomePage() {
   const { locale, toggleLocale } = useLocale();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const root = useScene();
-  const marquee = useMarqueePause();
   const offers = PANELS.find((panel) => panel.key === 'offers') as (typeof PANELS)[number];
   const { state: home } = usePublicHome();
   const collections = home.status === 'ready' ? home.data.collections : null;
@@ -154,6 +129,18 @@ export function HomePage() {
         study: collections.studySpots.length,
       }
     : null;
+
+  const countValue = (key: 'housing' | 'transport' | 'offers'): number | null => {
+    if (!counts) return null;
+    const value = key === 'housing' ? counts.housing : key === 'transport' ? counts.rides : counts.offers;
+    return value > 0 ? value : null;
+  };
+
+  const countLabel = (key: 'housing' | 'transport' | 'offers'): string => {
+    if (key === 'housing') return L('عقار منشور', 'published');
+    if (key === 'transport') return L('رحلة منشورة', 'published');
+    return L('عرض متاح', 'live');
+  };
 
   const countLine = (key: 'housing' | 'transport' | 'offers'): string | null => {
     if (!counts) return null;
@@ -187,33 +174,26 @@ export function HomePage() {
       </header>
 
       <section className="hp__hero">
-        <div
-          className="hp__heroimg"
-          role="img"
-          aria-label={L('شارع في طنطا بزينة معلقة وعربيات وطلاب ماشيين', 'A street in Tanta with hanging decorations, cars and students walking')}
-        >
-          <img src="/img/home/hero-dusk.jpg" alt="" loading="eager" fetchPriority="high" />
-        </div>
-        <div className="hp__heroscrim" aria-hidden="true" />
-        <div className="hp__heroinner">
-          <p className="hp__eyebrow">{L('طنطا · جامعة طنطا', 'Tanta · Tanta University')}</p>
-          <h1 className="hp__title">
-            {L('مشوارك، سكنك، وأكلك.', 'Your ride, your room, your food.')}
-          </h1>
-          <p className="hp__sub">
-            {L(
-              'منصة طلاب طنطا: مقعد في رحلة، أوضة قريبة من الجامعة، وأكل بسعر الطلبة.',
-              'For Tanta’s students: a seat on a ride, a room near campus, and food at student prices.',
-            )}
-          </p>
-          <Link className="hp__cta" to="/register">
-            {L('ابدأ بحساب', 'Start an account')}
-          </Link>
-        </div>
+        <p className="hp__eyebrow" data-reveal>
+          {L('طنطا · جامعة طنطا', 'Tanta · Tanta University')}
+        </p>
+        <h1 className="hp__title" data-reveal style={{ ['--d' as string]: '60ms' }}>
+          {L('مشوارك، سكنك، وأكلك.', 'Your ride, your room, your food.')}
+        </h1>
+        <p className="hp__sub" data-reveal style={{ ['--d' as string]: '120ms' }}>
+          {L(
+            'منصة طلاب طنطا: مقعد في رحلة، أوضة قريبة من الجامعة، وأكل بسعر الطلبة.',
+            'For Tanta’s students: a seat on a ride, a room near campus, and food at student prices.',
+          )}
+        </p>
+        <Link className="hp__cta" to="/register" data-reveal style={{ ['--d' as string]: '180ms' }}>
+          {L('ابدأ بحساب', 'Start an account')}
+        </Link>
       </section>
 
       <section className="hp__band" aria-label={L('الخدمات', 'The services')}>
         <div className="hp__bandhead">
+          <p className="hp__eyebrow">{L('الخدمات', 'The services')}</p>
           <h2>{L('ثلاث حاجات بيحتاجها كل طالب', 'Three things every student needs')}</h2>
           <p>
             {L(
@@ -222,102 +202,34 @@ export function HomePage() {
             )}
           </p>
         </div>
-        <div className="hp__arches">
+        <div className="hp__rows">
           {PANELS.map((panel, index) => {
             const line = countLine(panel.key);
             return (
-              <Link
-                key={panel.key}
-                to={panel.href}
-                className={`hp__arch hp__arch--${panel.key}`}
-                data-reveal
-                style={{ ['--rate' as string]: String(20 + index * 16) }}
-              >
-                <img src={panel.image} alt={panel.alt[locale === 'ar' ? 0 : 1]} loading="lazy" />
-                <span className="hp__archscrim" aria-hidden="true" />
-                <span className="hp__archbody">
-                  <span className="hp__archtitle">{panel.title[locale === 'ar' ? 0 : 1]}</span>
-                  <span className="hp__archline">{panel.line[locale === 'ar' ? 0 : 1]}</span>
-                  {line && <span className="hp__archcount">{line}</span>}
-                </span>
+              <Link key={panel.key} to={panel.href} className="hp__row" data-reveal style={{ ['--d' as string]: `${index * 70}ms` }}>
+                <p className="hp__rowcount">
+                  {String(index + 1).padStart(2, '0')} — {panel.title[locale === 'ar' ? 0 : 1]}
+                </p>
+                <p className="hp__rowline">{panel.line[locale === 'ar' ? 0 : 1]}</p>
+                {line && (
+                  <p className="hp__rowcount">
+                    <span data-count data-to={String(countValue(panel.key) ?? 0)}>
+                      {countValue(panel.key) ?? 0}
+                    </span>{' '}
+                    {countLabel(panel.key)}
+                  </p>
+                )}
               </Link>
             );
           })}
         </div>
       </section>
 
-      <section className="hp__widewrap" aria-label={L('الأكل', 'Food')}>
-        <div className="hp__bandhead hp__widehead">
-          <h2>{L('أكل بخصم الطلبة', 'Food at student prices')}</h2>
-          <p>
-            {L(
-              'عروض من مطاعم موثّقة، للاستلام أو التوصيل، والسعر مثبت في الطلب.',
-              'Offers from verified kitchens, for pickup or delivery, with the price fixed on the order.',
-            )}
-          </p>
-        </div>
-        <Link className="hp__wide" to={offers.href} data-reveal>
-          <img src="/img/home/koshary.jpg" alt={L('طبق كشري بالحمص والبصل المحمر', 'A plate of koshary with chickpeas and fried onion')} loading="lazy" />
-          <span className="hp__widescrim" aria-hidden="true" />
-          <span className="hp__widebody">
-            <span className="hp__wideeyebrow">{L('من مطاعم طنطا', 'From kitchens in Tanta')}</span>
-            <span className="hp__wideline">{L('السعر اللي شفته على العرض هو اللي بيثبت في الطلب.', 'The price you saw on the offer is the price fixed on the order.')}</span>
-            {countLine('offers') && <span className="hp__widecount">{countLine('offers')}</span>}
-          </span>
-        </Link>
-      </section>
-
-      <section className="hp__life" aria-label={L('صور من مصر', 'Photographs from Egypt')}>
-        <div className="hp__lifehead">
-          <h2 data-reveal>{L('مصر اللي حوالينا', 'The Egypt around us')}</h2>
-          <p data-reveal>
-            {L(
-              'صور من الشارع المصري، منشورة بترخيص، مش صور من إعلانات حقيقية.',
-              'Photographs of Egyptian streets, published under licence. They are not photographs of real listings.',
-            )}
-          </p>
-        </div>
-        <div className="hp__marquee" ref={marquee} data-paused="false">
-          <div className="hp__track">
-            {[0, 1].map((pass) =>
-              LIFE.map((item) => (
-                <figure className="hp__medal" key={`${pass}-${item.image}`} aria-hidden={pass === 1}>
-                  <span className="hp__medalimg">
-                    <img src={item.image} alt={pass === 0 ? item.caption[locale === 'ar' ? 0 : 1] : ''} loading="lazy" />
-                  </span>
-                  <figcaption>{item.caption[locale === 'ar' ? 0 : 1]}</figcaption>
-                </figure>
-              )),
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="hp__dark">
-        <div className="hp__darkimg" aria-hidden="true">
-          <img src="/img/home/campus.jpg" alt="" />
-        </div>
-        <div className="hp__darkinner" data-reveal>
-          <p className="hp__eyebrow hp__eyebrow--dark">{L('أماكن المذاكرة', 'Study spots')}</p>
-          <h2 className="hp__darktitle">
-            {L('المذاكرة محتاجة مكان، مش بس وقت.', 'Studying needs a place, not just time.')}
-          </h2>
-          <p className="hp__darksay">
-            {L(
-              'مكتبات وكافيهات وأماكن هادية قريبة من الجامعة، بالصور والمواعيد والواي فاي، تعرفها قبل ما تروح.',
-              'Libraries, quiet cafés and study rooms near the university, with photos, hours and wifi, so you know before you go.',
-            )}
-          </p>
-          <Link className="hp__ctadark" to="/study-spots">
-            {L('شوف الأماكن', 'See the places')}
-          </Link>
-        </div>
-      </section>
-
       <section className="hp__how">
-        <h2 data-reveal>{L('إزاي بتبدأ', 'How it starts')}</h2>
+        <p className="hp__eyebrow">{L('الخطوات', 'The steps')}</p>
+        <h2>{L('إزاي بتبدأ', 'How it starts')}</h2>
         <ol className="hp__steps">
-          <li data-reveal style={{ ['--rate' as string]: '16' }}>
+          <li data-reveal>
             <span className="hp__stepnum">01</span>
             <p className="hp__steptitle">{L('حساب وكارنيه', 'An account and a student card')}</p>
             <p className="hp__stepline">
@@ -327,7 +239,7 @@ export function HomePage() {
               )}
             </p>
           </li>
-          <li data-reveal style={{ ['--rate' as string]: '26' }}>
+          <li data-reveal style={{ ['--d' as string]: '70ms' }}>
             <span className="hp__stepnum">02</span>
             <p className="hp__steptitle">{L('تختار وتطلب', 'You choose and ask')}</p>
             <p className="hp__stepline">
@@ -337,7 +249,7 @@ export function HomePage() {
               )}
             </p>
           </li>
-          <li data-reveal style={{ ['--rate' as string]: '36' }}>
+          <li data-reveal style={{ ['--d' as string]: '140ms' }}>
             <span className="hp__stepnum">03</span>
             <p className="hp__steptitle">{L('بيوصلك رد', 'You get an answer')}</p>
             <p className="hp__stepline">
@@ -350,10 +262,105 @@ export function HomePage() {
         </ol>
       </section>
 
-      <section className="hp__close">
-        <div className="hp__closeimg" aria-hidden="true">
-          <img src="/img/home/night.jpg" alt="" />
+      <section className="hp__band" aria-label={L('من المنصة', 'From the product')}>
+        <div className="hp__bandhead">
+          <p className="hp__eyebrow">{L('من المنصة', 'From the product')}</p>
+          <h2>{L('اللي منشور النهاردة', 'What is published today')}</h2>
+          <p>
+            {L(
+              'أرقام وأسعار من الجداول مباشرة، مش أمثلة.',
+              'Numbers and prices read straight from the tables, not examples.',
+            )}
+          </p>
+          <p className="hp__figcap">
+            {L(
+              'الصفوف اللي تحت اتسجلت للتجربة على قاعدة البيانات أثناء التجهيز، مش حجوزات حقيقية.',
+              'The rows below were recorded as test data on the database while the platform is being built. They are not real bookings.',
+            )}
+          </p>
         </div>
+        <div className="hp__proof">
+          <div className="hp__proofcol">
+            <p className="hp__eyebrow">{L('سكن', 'Housing')}</p>
+            {collections && collections.properties.length > 0 ? (
+              collections.properties.slice(0, 3).map((property) => (
+                <p className="hp__proofline" key={property.id}>
+                  <span>{property.title}</span>
+                  <span className="hp__proofnum">{formatMoney(property.monthlyRent, locale)}</span>
+                </p>
+              ))
+            ) : (
+              <p className="hp__proofline hp__proofline--empty">{L('مفيش وحدات منشورة دلوقتي.', 'Nothing published right now.')}</p>
+            )}
+          </div>
+          <div className="hp__proofcol">
+            <p className="hp__eyebrow">{L('رحلات', 'Rides')}</p>
+            {collections && collections.trips.length > 0 ? (
+              collections.trips.slice(0, 3).map((trip) => (
+                <p className="hp__proofline" key={trip.id}>
+                  <span>
+                    {trip.originLabel} — {trip.destinationLabel}
+                  </span>
+                  <span className="hp__proofnum">{formatMoney(trip.seatPrice, locale)}</span>
+                </p>
+              ))
+            ) : (
+              <p className="hp__proofline hp__proofline--empty">{L('مفيش رحلات منشورة دلوقتي.', 'Nothing published right now.')}</p>
+            )}
+          </div>
+          <div className="hp__proofcol">
+            <p className="hp__eyebrow">{L('عروض', 'Offers')}</p>
+            {collections && collections.offers.length > 0 ? (
+              collections.offers.slice(0, 3).map((offer) => (
+                <p className="hp__proofline" key={offer.id}>
+                  <span>{offer.title}</span>
+                  <span className="hp__proofnum">{formatMoney(offer.price, locale)}</span>
+                </p>
+              ))
+            ) : (
+              <p className="hp__proofline hp__proofline--empty">{L('مفيش عروض منشورة دلوقتي.', 'Nothing published right now.')}</p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="hp__band" aria-label={L('الثقة', 'Trust')}>
+        <div className="hp__bandhead">
+          <p className="hp__eyebrow">{L('قبل ما تطلب', 'Before you ask')}</p>
+          <h2>{L('إزاي الفلوس والحساب ماشيين', 'How money and accounts work')}</h2>
+        </div>
+        <div className="hp__rows">
+          <div className="hp__row">
+            <p className="hp__rowcount">{L('الدفع', 'Payment')}</p>
+            <p className="hp__rowline">
+              {L(
+                'كاش عند الاستلام أو التسليم. السعر اللي شفته على العرض هو اللي بيثبت في الطلب.',
+                'Cash on collection or delivery. The price you saw on the offer is the price fixed on the order.',
+              )}
+            </p>
+          </div>
+          <div className="hp__row">
+            <p className="hp__rowcount">{L('المقدمين', 'Providers')}</p>
+            <p className="hp__rowline">
+              {L(
+                'السواق وصاحب السكن والمطعم بيقدموا مستنداتهم، والإدارة بتراجعها قبل النشر.',
+                'Drivers, owners and kitchens submit their documents, and the admin reviews them before anything is published.',
+              )}
+            </p>
+          </div>
+          <div className="hp__row">
+            <p className="hp__rowcount">{L('لو حصلت مشكلة', 'If something goes wrong')}</p>
+            <p className="hp__rowline">
+              {L(
+                'كل طلب له حالة وكل رد بيتسجل، وتقدر تفتح شكوى على الطلب نفسه.',
+                'Every request has a state and every answer is recorded, and you can open a complaint on the order itself.',
+              )}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="hp__close">
         <div className="hp__closeinner" data-reveal>
           <h2>{L('ابدأ من هنا', 'Start here')}</h2>
           <p>

@@ -9,7 +9,7 @@
 }
 
 .dsh__state { color: var(--ink-600); font-size: var(--text-sm); }
-.dsh__state--error { color: #a33a12; }
+.dsh__state--error { color: #0e4a35; }
 
 /* The one thing that matters, set in type. */
 .dsh__lead {
@@ -55,7 +55,7 @@
 .dsh__leadlink:hover { color: var(--green-900, #0b3b2a); }
 .dsh__leadref {
   font-size: var(--text-xs);
-  color: var(--ink-500, #6b7770);
+  color: var(--ink-500, #616b66);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
 }
@@ -65,7 +65,7 @@
 .dsh__headlinesay {
   font-size: 0.42em;
   font-weight: 400;
-  color: var(--ink-500, #6b7770);
+  color: var(--ink-500, #616b66);
   letter-spacing: 0;
 }
 .dsh__leadactions {
@@ -93,7 +93,7 @@
   color: var(--ink-700);
   border-color: var(--ink-300, #cdd4cf);
 }
-.dsh__action--quiet:hover { background: transparent; color: var(--ink-900); border-color: var(--ink-500, #6b7770); }
+.dsh__action--quiet:hover { background: transparent; color: var(--ink-900); border-color: var(--ink-500, #616b66); }
 .dsh__action--small {
   padding: 0.35rem 0.7rem;
   font-size: var(--text-xs);
@@ -124,7 +124,7 @@
 .dsh__fig--none {
   font-size: clamp(1.15rem, 0.9rem + 0.7vw, 1.5rem);
   font-weight: 500;
-  color: var(--ink-500, #6b7770);
+  color: var(--ink-500, #616b66);
   padding-block-start: 0.35em;
 }
 .dsh__figlabel {
@@ -151,7 +151,7 @@
 :root[lang='ar'] .dsh__ledgerhead h2 { letter-spacing: 0; }
 .dsh__ledgercount {
   font-size: var(--text-xs);
-  color: var(--ink-500, #6b7770);
+  color: var(--ink-500, #616b66);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -197,7 +197,7 @@
   font-size: var(--text-base, 1rem);
   white-space: nowrap;
 }
-.dsh__unit { font-weight: 400; color: var(--ink-500, #6b7770); font-size: var(--text-xs); }
+.dsh__unit { font-weight: 400; color: var(--ink-500, #616b66); font-size: var(--text-xs); }
 .dsh__status {
   font-size: var(--text-xs);
   color: var(--ink-600);
@@ -216,7 +216,7 @@
 }
 .dsh__notedate {
   font-size: var(--text-xs);
-  color: var(--ink-500, #6b7770);
+  color: var(--ink-500, #616b66);
   font-variant-numeric: tabular-nums;
 }
 .dsh__notebody { display: grid; gap: 2px; }

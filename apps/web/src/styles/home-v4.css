@@ -4,9 +4,9 @@
 .hp {
   --hp-pad: clamp(1.15rem, 5vw, 2.25rem);
   --hp-ink: var(--ink-900, #101a16);
-  --hp-quiet: var(--ink-500, #6b7770);
+  --hp-quiet: var(--ink-500, #616b66);
   --hp-line: var(--ink-150, #e6e9e4);
-  --hp-paper: #fbfaf7;
+  --hp-paper: #ffffff;
   --hp-dark: #0b1b14;
   background: var(--hp-paper);
   color: var(--hp-ink);
@@ -116,7 +116,7 @@
   font-weight: 600;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--orange-300, #f6b27a);
+  color: var(--orange-300, #bfe0cf);
 }
 :root[lang='ar'] .hp__eyebrow { letter-spacing: 0; font-size: var(--text-xs); }
 .hp__title {
@@ -226,7 +226,7 @@
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--orange-300, #f6b27a);
+  color: var(--orange-300, #bfe0cf);
 }
 :root[lang='ar'] .hp__panelcount { letter-spacing: 0; font-size: var(--text-xs); }
 

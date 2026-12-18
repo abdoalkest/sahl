@@ -101,7 +101,7 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-4);
-  border: 1px dashed var(--orange-400, #e37824);
+  border: 1px dashed var(--orange-400, #17553d);
   border-radius: var(--radius-md);
   background: var(--orange-50, #fff6ed);
   font-size: var(--text-sm);
@@ -135,7 +135,7 @@
   border: 1px solid rgba(255, 255, 255, .18);
 }
 .auth__brand-top { display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); letter-spacing: .14em; opacity: .85; }
-.auth__brand-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange-400, #e37824); }
+.auth__brand-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange-400, #17553d); }
 .auth__brand-line { font-size: clamp(1.8rem, 1.2rem + 2vw, 2.8rem); line-height: 1.1; }
 .auth__brand-line strong { color: #bfe8d4; font-weight: 800; }
 .auth__brand-services { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }

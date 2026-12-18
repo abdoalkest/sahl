@@ -211,12 +211,30 @@ export type RestaurantDashboard = {
     student: string;
     itemCount: number;
     total: string | null;
+    subtotal: string | null;
+    deliveryFee: string | null;
     status: string;
     fulfillmentType: string;
     createdAt: string;
+    updatedAt: string;
+    estimatedReadyAt: string | null;
+    note: string | null;
     firstItem: string | null;
+    items: Array<{ id: string; title: string; quantity: number; unitPrice: string | null; lineTotal: string | null; note: string | null }>;
   }>;
-  offers: Array<{ id: string; title: string; price: string | null; status: string; quantityAvailable: number | null }>;
+  offers: Array<{
+    id: string;
+    title: string;
+    description: string;
+    price: string | null;
+    status: string;
+    quantityAvailable: number | null;
+    pickupEnabled: boolean;
+    deliveryEnabled: boolean;
+    preparationMinutes: number | null;
+    startsAt: string;
+    endsAt: string;
+  }>;
 };
 
 export type AdminOverview = {

@@ -26,7 +26,7 @@
   color: var(--green-800);
 }
 :root[lang='ar'] .v3-kicker { letter-spacing: 0; font-size: var(--text-xs); }
-.v3-kicker__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange-500, #e37824); }
+.v3-kicker__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange-500, #17553d); }
 .v3-kicker--light { color: #a9d8c2; }
 
 /* ----------------------------- Masthead ----------------------------- */
@@ -81,7 +81,7 @@
   color: var(--green-700, #0e7357);
   display: inline-block;
 }
-.v3-title__stop { color: var(--orange-500, #e37824); }
+.v3-title__stop { color: var(--orange-500, #17553d); }
 
 .v3-lede {
   margin-block-start: clamp(1.25rem, 2.5vw, 2rem);
@@ -394,7 +394,7 @@
   font-size: clamp(1rem, .9rem + .5vw, 1.25rem);
   color: var(--green-800);
   padding-inline-start: var(--space-4);
-  border-inline-start: 2px solid var(--orange-500, #e37824);
+  border-inline-start: 2px solid var(--orange-500, #17553d);
 }
 .v3-ai__rules { display: grid; gap: var(--space-4); padding-block-start: var(--space-2); }
 .v3-ai__body { color: var(--ink-600); line-height: 1.75; }

@@ -83,7 +83,64 @@ export type AdminQueueRow = {
   documents: Array<{ id: string; type: string; status: string; mimeType: string; sizeBytes: number }>;
 };
 
+export type StudentDashboard = {
+  account: {
+    fullName: string;
+    email: string;
+    phone: string;
+    memberSince: string;
+    emailVerified: boolean;
+    phoneVerified: boolean;
+    university: string | null;
+    faculty: string | null;
+    academicYear: string | null;
+  };
+  counts: { bookings: number; housing: number; orders: number; unread: number; favorites: number };
+  bookings: Array<{
+    id: string;
+    reference: string;
+    origin: string;
+    destination: string;
+    departAt: string;
+    seats: number;
+    totalAmount: string | null;
+    status: string;
+  }>;
+  housing: Array<{
+    id: string;
+    reference: string;
+    title: string;
+    area: string;
+    city: string;
+    monthlyRent: string | null;
+    status: string;
+    createdAt: string;
+  }>;
+  orders: Array<{
+    id: string;
+    reference: string;
+    business: string;
+    total: string | null;
+    currency: string;
+    status: string;
+    paymentStatus: string | null;
+    itemCount: number;
+    createdAt: string;
+  }>;
+  notifications: Array<{
+    id: string;
+    titleAr: string;
+    titleEn: string;
+    bodyAr: string;
+    bodyEn: string;
+    createdAt: string;
+    read: boolean;
+  }>;
+};
+
 export const api = {
+  studentDashboard: () => catalogRequest<StudentDashboard>('/me/dashboard'),
+
   publicHome: () => catalogRequest<PublicHome>('/public/home'),
 
   verificationMine: () =>

@@ -1,0 +1,184 @@
+import type { Role, VerificationDocumentType } from '@prisma/client';
+import { getPrisma } from '../../db/prisma.js';
+import { HttpError } from '../../lib/http.js';
+
+/** The documents a role must provide before its work can be published. */
+export const REQUIRED_DOCUMENTS: Record<string, VerificationDocumentType[]> = {
+  DRIVER: ['NATIONAL_ID_FRONT', 'DRIVING_LICENSE', 'VEHICLE_REGISTRATION'],
+  PROPERTY_OWNER: ['NATIONAL_ID_FRONT', 'PROPERTY_DEED'],
+  RESTAURANT_OWNER: ['COMMERCIAL_REGISTER', 'TAX_CARD'],
+};
+
+export const VERIFIABLE_ROLES: Role[] = ['DRIVER', 'PROPERTY_OWNER', 'RESTAURANT_OWNER'];
+
+export function requiredDocumentsFor(role: Role): VerificationDocumentType[] {
+  return REQUIRED_DOCUMENTS[role] ?? [];
+}
+
+function prisma() {
+  const client = getPrisma();
+  if (!client) throw HttpError.databaseNotConfigured();
+  return client;
+}
+
+export type VerificationSummary = {
+  id: string;
+  role: Role;
+  status: string;
+  submittedAt: string;
+  decidedAt: string | null;
+  decisionReason: string | null;
+  required: VerificationDocumentType[];
+  documents: Array<{
+    id: string;
+    type: string;
+    mimeType: string;
+    sizeBytes: number;
+    status: string;
+    reviewNote: string | null;
+    uploadedAt: string;
+  }>;
+};
+
+/** The request an admin would act on: the newest one for that user and role. */
+export async function currentRequest(userId: string, role: Role) {
+  return prisma().verificationRequest.findFirst({
+    where: { userId, role },
+    orderBy: { createdAt: 'desc' },
+    include: { documents: { orderBy: { uploadedAt: 'desc' } } },
+  });
+}
+
+export function toSummary(
+  request: NonNullable<Awaited<ReturnType<typeof currentRequest>>>,
+): VerificationSummary {
+  return {
+    id: request.id,
+    role: request.role,
+    status: request.status,
+    submittedAt: request.submittedAt.toISOString(),
+    decidedAt: request.decidedAt?.toISOString() ?? null,
+    decisionReason: request.decisionReason,
+    required: requiredDocumentsFor(request.role),
+    documents: request.documents.map((document) => ({
+      id: document.id,
+      type: document.type,
+      mimeType: document.mimeType,
+      sizeBytes: document.sizeBytes,
+      status: document.status,
+      reviewNote: document.reviewNote,
+      uploadedAt: document.uploadedAt.toISOString(),
+    })),
+  };
+}
+
+/** Opens a new request, or returns the one that is still in play. */
+export async function openRequest(userId: string, role: Role) {
+  if (!VERIFIABLE_ROLES.includes(role)) {
+    throw new HttpError(403, 'FORBIDDEN', 'This role is not verified by document review.');
+  }
+  const existing = await currentRequest(userId, role);
+  if (existing && ['NOT_SUBMITTED', 'ADDITIONAL_DOCUMENTS_REQUIRED'].includes(existing.status)) {
+    return existing;
+  }
+  if (existing && ['PENDING_REVIEW', 'UNDER_REVIEW'].includes(existing.status)) {
+    throw new HttpError(409, 'CONFLICT', 'A request is already waiting for review.', {
+      status: existing.status,
+    });
+  }
+  return prisma().verificationRequest.create({
+    data: { userId, role, status: 'NOT_SUBMITTED' },
+    include: { documents: true },
+  });
+}
+
+export async function submitRequest(userId: string, requestId: string) {
+  const client = prisma();
+  const request = await client.verificationRequest.findFirst({
+    where: { id: requestId, userId },
+    include: { documents: true },
+  });
+  if (!request) throw HttpError.notFound('That request does not exist.');
+  if (!['NOT_SUBMITTED', 'ADDITIONAL_DOCUMENTS_REQUIRED'].includes(request.status)) {
+    throw new HttpError(409, 'CONFLICT', 'This request cannot be submitted again.', {
+      status: request.status,
+    });
+  }
+  const present = new Set(
+    request.documents.filter((d) => ['UPLOADED', 'ACCEPTED'].includes(d.status)).map((d) => d.type),
+  );
+  const missing = requiredDocumentsFor(request.role).filter((type) => !present.has(type));
+  if (missing.length > 0) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'Some required documents are missing.', { missing });
+  }
+  return client.verificationRequest.update({
+    where: { id: request.id },
+    data: { status: 'PENDING_REVIEW', submittedAt: new Date() },
+    include: { documents: true },
+  });
+}
+
+export async function decide(
+  adminId: string,
+  requestId: string,
+  decision: 'APPROVE' | 'REJECT' | 'REQUEST_DOCUMENTS',
+  reason: string | null,
+  notes: string | null,
+) {
+  const client = prisma();
+  const request = await client.verificationRequest.findUnique({ where: { id: requestId } });
+  if (!request) throw HttpError.notFound('That request does not exist.');
+  if (!['PENDING_REVIEW', 'UNDER_REVIEW'].includes(request.status)) {
+    throw new HttpError(409, 'CONFLICT', 'Only a request under review can be decided.', {
+      status: request.status,
+    });
+  }
+  if (decision !== 'APPROVE' && !reason) {
+    throw HttpError.validation([{ path: ['reason'], message: 'A reason is required for this decision.' }]);
+  }
+  const status =
+    decision === 'APPROVE' ? 'VERIFIED' : decision === 'REJECT' ? 'REJECTED' : 'ADDITIONAL_DOCUMENTS_REQUIRED';
+  return client.$transaction(async (tx) => {
+    const updated = await tx.verificationRequest.update({
+      where: { id: request.id },
+      data: {
+        status,
+        reviewedById: adminId,
+        reviewedAt: new Date(),
+        decidedAt: new Date(),
+        decisionReason: reason,
+        internalNotes: notes,
+      },
+      include: { documents: true },
+    });
+    if (decision === 'APPROVE') {
+      await tx.verificationDocument.updateMany({
+        where: { verificationRequestId: request.id, status: 'UPLOADED' },
+        data: { status: 'ACCEPTED', reviewedAt: new Date() },
+      });
+    }
+    // Asking for another document does not throw away the ones already sent:
+    // the applicant replaces what was asked for and the rest still counts.
+    if (decision === 'REQUEST_DOCUMENTS') {
+      await tx.verificationDocument.updateMany({
+        where: { verificationRequestId: request.id, status: 'UPLOADED' },
+        data: { reviewNote: reason },
+      });
+    }
+    return updated;
+  });
+}
+
+/**
+ * The one rule that keeps unverified work off the site. Every publish path
+ * calls this, so a listing cannot go live because a client skipped a screen.
+ */
+export async function assertMayPublish(userId: string, role: Role): Promise<void> {
+  if (!VERIFIABLE_ROLES.includes(role)) return;
+  const request = await currentRequest(userId, role);
+  if (!request || request.status !== 'VERIFIED') {
+    throw new HttpError(403, 'VERIFICATION_REQUIRED', 'This account is not verified yet.', {
+      status: request?.status ?? 'NOT_SUBMITTED',
+    });
+  }
+}

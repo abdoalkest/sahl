@@ -8,6 +8,8 @@ import { requestId } from './middleware/request-id.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { publicRouter } from './modules/public/public.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { adminVerificationRouter, verificationRouter } from './modules/verification/verification.routes.js';
+import { providerRouter } from './modules/provider/provider.routes.js';
 import { attachAuth } from './middleware/auth.js';
 import { sameOriginOnly } from './middleware/same-origin.js';
 
@@ -44,6 +46,9 @@ export function createApp(): Express {
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/public', publicRouter);
+  app.use('/api/v1/verification', verificationRouter);
+  app.use('/api/v1/admin', adminVerificationRouter);
+  app.use('/api/v1/provider', providerRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

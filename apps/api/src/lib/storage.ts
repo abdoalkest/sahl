@@ -1,0 +1,77 @@
+import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { HttpError } from './http.js';
+
+/**
+ * Documents live on disk under a private root, never under a public path and
+ * never with a name the uploader chose. The database keeps the key; the only
+ * way to read a file back is the authenticated route that checks who is asking.
+ */
+const ROOT = path.resolve(process.env.DOCUMENT_ROOT ?? path.join(process.cwd(), 'var', 'verification-documents'));
+
+export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+
+export const ALLOWED_DOCUMENT_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'application/pdf',
+] as const;
+
+const EXTENSION: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'application/pdf': '.pdf',
+};
+
+export function assertAllowedDocument(mimeType: string | undefined, size: number): asserts mimeType is string {
+  if (!mimeType || !ALLOWED_DOCUMENT_TYPES.includes(mimeType as (typeof ALLOWED_DOCUMENT_TYPES)[number])) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'Documents must be a JPEG, PNG or PDF file.', {
+      field: 'document',
+      allowed: ALLOWED_DOCUMENT_TYPES,
+    });
+  }
+  if (size === 0) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'The uploaded file is empty.', { field: 'document' });
+  }
+  if (size > MAX_DOCUMENT_BYTES) {
+    throw new HttpError(413, 'PAYLOAD_TOO_LARGE', 'Documents are limited to 5 MB.', {
+      field: 'document',
+      maxBytes: MAX_DOCUMENT_BYTES,
+    });
+  }
+}
+
+/** Checks the leading bytes match the declared type, so a renamed file is refused. */
+export function looksLikeDeclaredType(bytes: Buffer, mimeType: string): boolean {
+  if (mimeType === 'application/pdf') return bytes.subarray(0, 5).toString('latin1') === '%PDF-';
+  if (mimeType === 'image/png') return bytes.subarray(1, 4).toString('latin1') === 'PNG';
+  if (mimeType === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8;
+  return false;
+}
+
+export async function saveDocument(bytes: Buffer, mimeType: string): Promise<{ fileKey: string; sizeBytes: number }> {
+  await mkdir(ROOT, { recursive: true });
+  const fileKey = `${randomUUID()}${EXTENSION[mimeType] ?? ''}`;
+  await writeFile(path.join(ROOT, fileKey), bytes, { mode: 0o600 });
+  return { fileKey, sizeBytes: bytes.length };
+}
+
+export async function readDocument(fileKey: string): Promise<Buffer> {
+  const target = path.join(ROOT, path.basename(fileKey));
+  try {
+    await stat(target);
+  } catch {
+    throw new HttpError(404, 'NOT_FOUND', 'That document is no longer stored.');
+  }
+  return readFile(target);
+}
+
+export function streamDocument(fileKey: string) {
+  return createReadStream(path.join(ROOT, path.basename(fileKey)));
+}
+
+export async function deleteDocument(fileKey: string): Promise<void> {
+  await rm(path.join(ROOT, path.basename(fileKey)), { force: true });
+}

@@ -61,6 +61,10 @@ function statusForCode(code: ApiErrorCode): number {
       return 404;
     case 'CONFLICT':
       return 409;
+    case 'VERIFICATION_REQUIRED':
+      return 403;
+    case 'PAYLOAD_TOO_LARGE':
+      return 413;
     case 'RATE_LIMITED':
       return 429;
     case 'DATABASE_NOT_CONFIGURED':

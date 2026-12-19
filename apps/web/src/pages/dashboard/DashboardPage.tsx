@@ -13,7 +13,6 @@ import {
   DashboardStatGrid,
 } from '../../components/layout/Shell';
 import { AccountPanel, SessionsPanel, VerificationPanel } from './AccountSections';
-import { AdminOffersPanel } from './AdminOffersPanel';
 import { useAuth } from '../../auth/AuthContext';
 
 type Stat = { ar: string; en: string };
@@ -251,8 +250,6 @@ export function DashboardPage({ role }: { role: Role }) {
           : locale === 'ar' ? 'قيد المراجعة' : 'In review'
     : locale === 'ar' ? 'لم يُقدَّم' : 'Not submitted';
 
-  const L2 = (ar: string, en: string) => (locale === 'ar' ? ar : en);
-
   return (
     <DashboardShell
       role={role}
@@ -280,23 +277,8 @@ export function DashboardPage({ role }: { role: Role }) {
         </>
       }
     >
-      {role === 'ADMIN' && (
-        <DashboardSection
-          title={L2('تجربة العميل', 'The customer side')}
-          description={L2(
-            'افتح الموقع زي أي طالب، وشوف اللي هو شايفه. ترجع للوحة من «حسابي» في نفس الناف.',
-            'Open the site as any student would and see what they see. Come back to the desk from My account in the same bar.',
-          )}
-        >
-          <div className="ops__act">
-            <Button to="/">{L2('جرّب كواجهة الطالب', 'Try the customer view')}</Button>
-            <Button variant="secondary" to="/offers">{L2('شوف صفحة العروض', 'See the offers page')}</Button>
-          </div>
-        </DashboardSection>
-      )}
       <AccountPanel />
       <VerificationPanel />
-      {role === 'ADMIN' && <AdminOffersPanel />}
       <SessionsPanel />
       <DashboardStatGrid items={stats.map((stat) => ({ label: pick(stat), hint: t('dash.noData') }))} />
 

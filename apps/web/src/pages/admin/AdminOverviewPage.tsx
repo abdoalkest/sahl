@@ -4,6 +4,8 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, type AdminComplaintRow, type AdminOverview } from '../../lib/api';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { COMPLAINT, COMPLAINT_CATEGORY, DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
+import { AdminOffersPanel } from '../dashboard/AdminOffersPanel';
+import { Button } from '../../components/ui/primitives';
 
 const STATE_ORDER = ['PENDING_REVIEW', 'VERIFIED', 'REJECTED', 'ADDITIONAL_DOCUMENTS_REQUIRED', 'NOT_SUBMITTED'];
 
@@ -403,6 +405,23 @@ export function AdminOverviewPage() {
           </div>
         </div>
       )}
+
+      <OpsSection
+        title={L('تجربة العميل', 'The customer side')}
+        note={L(
+          'افتح الموقع زي أي طالب وشوف اللي هو شايفه، وارجع للوحة من «حسابي» في نفس الناف.',
+          'Open the site as any student would, and come back to the desk from My account in the same bar.',
+        )}
+      >
+        <div className="ops__act">
+          <Button to="/">{L('جرّب كواجهة الطالب', 'Try the customer view')}</Button>
+          <Button variant="secondary" to="/offers">
+            {L('شوف صفحة العروض', 'See the offers page')}
+          </Button>
+        </div>
+      </OpsSection>
+
+      <AdminOffersPanel />
     </OpsShell>
   );
 }

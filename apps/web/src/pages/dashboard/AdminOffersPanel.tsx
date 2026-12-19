@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { Button } from '../../components/ui/primitives';
-import { DashboardSection } from '../../components/layout/Shell';
+import { OpsSection } from '../../components/layout/OpsShell';
 import { catalogRequest, ApiRequestError } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 
@@ -101,9 +101,9 @@ export function AdminOffersPanel() {
   };
 
   return (
-    <DashboardSection
+    <OpsSection
       title={L('العروض', 'Offers')}
-      description={L(
+      note={L(
         'اكتب عرض لأي محل، وحدد خصمه ووقته. كل حفظ بيتسجل في سجل المراجعة باسم اللي عمله.',
         'Write an offer for any restaurant, with its discount and its dates. Every save is written to the audit log with who did it.',
       )}
@@ -203,6 +203,6 @@ export function AdminOffersPanel() {
           </article>
         ))}
       </div>
-    </DashboardSection>
+    </OpsSection>
   );
 }

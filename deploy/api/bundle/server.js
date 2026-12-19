@@ -53135,10 +53135,13 @@ bookingRouter.post(
         }
       });
       if (offer.quantityAvailable !== null) {
-        await tx.offer.update({
-          where: { id: offer.id },
+        const taken = await tx.offer.updateMany({
+          where: { id: offer.id, quantityAvailable: { gte: input2.quantity } },
           data: { quantityAvailable: { decrement: input2.quantity } }
         });
+        if (taken.count === 0) {
+          throw new HttpError(409, "CONFLICT", "That many are not available right now.");
+        }
       }
       await notify(
         prisma2,
@@ -53302,12 +53305,25 @@ bookingRouter.post(
     if (order2.status !== "NEW") {
       throw new HttpError(409, "CONFLICT", "The kitchen already answered this order.", { status: order2.status });
     }
-    await prisma2.$transaction([
-      prisma2.order.update({ where: { id: order2.id }, data: { status: "CANCELLED", cancelledAt: /* @__PURE__ */ new Date() } }),
-      prisma2.orderStatusEvent.create({
+    await prisma2.$transaction(async (tx) => {
+      const cancelled = await tx.order.updateMany({
+        where: { id: order2.id, status: "NEW" },
+        data: { status: "CANCELLED", cancelledAt: /* @__PURE__ */ new Date() }
+      });
+      if (cancelled.count === 0) {
+        throw new HttpError(409, "CONFLICT", "That order was already cancelled.");
+      }
+      await tx.orderStatusEvent.create({
         data: { orderId: order2.id, fromStatus: "NEW", toStatus: "CANCELLED", actorId: studentId }
-      })
-    ]);
+      });
+      const items = await tx.orderItem.findMany({ where: { orderId: order2.id }, select: { offerId: true, quantity: true } });
+      for (const item of items) {
+        await tx.offer.update({
+          where: { id: item.offerId },
+          data: { quantityAvailable: { increment: item.quantity } }
+        });
+      }
+    });
     sendData(res, { order: { id: order2.id, status: "CANCELLED" } });
   })
 );

@@ -321,11 +321,16 @@ bookingRouter.post(
           note: 'Cash on handover',
         },
       });
+      /* The stock is taken with a condition, not after a read: two orders that
+         arrive together cannot both pass a check that happened earlier. */
       if (offer.quantityAvailable !== null) {
-        await tx.offer.update({
-          where: { id: offer.id },
+        const taken = await tx.offer.updateMany({
+          where: { id: offer.id, quantityAvailable: { gte: input.quantity } },
           data: { quantityAvailable: { decrement: input.quantity } },
         });
+        if (taken.count === 0) {
+          throw new HttpError(409, 'CONFLICT', 'That many are not available right now.');
+        }
       }
       await notify(
         prisma,
@@ -500,12 +505,27 @@ bookingRouter.post(
     if (order.status !== 'NEW') {
       throw new HttpError(409, 'CONFLICT', 'The kitchen already answered this order.', { status: order.status });
     }
-    await prisma.$transaction([
-      prisma.order.update({ where: { id: order.id }, data: { status: 'CANCELLED', cancelledAt: new Date() } }),
-      prisma.orderStatusEvent.create({
+    await prisma.$transaction(async (tx) => {
+      /* The conditional update is what keeps one order from giving the stock
+         back twice when two cancels arrive together. */
+      const cancelled = await tx.order.updateMany({
+        where: { id: order.id, status: 'NEW' },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+      if (cancelled.count === 0) {
+        throw new HttpError(409, 'CONFLICT', 'That order was already cancelled.');
+      }
+      await tx.orderStatusEvent.create({
         data: { orderId: order.id, fromStatus: 'NEW', toStatus: 'CANCELLED', actorId: studentId },
-      }),
-    ]);
+      });
+      const items = await tx.orderItem.findMany({ where: { orderId: order.id }, select: { offerId: true, quantity: true } });
+      for (const item of items) {
+        await tx.offer.update({
+          where: { id: item.offerId },
+          data: { quantityAvailable: { increment: item.quantity } },
+        });
+      }
+    });
     sendData(res, { order: { id: order.id, status: 'CANCELLED' } });
   }),
 );

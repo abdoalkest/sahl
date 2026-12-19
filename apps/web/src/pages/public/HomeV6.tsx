@@ -390,7 +390,7 @@ export function HomeV6() {
                   <span className="s6__cardbody">
                     <span className="s6__cardtype">{L('رحلة', 'Ride')}</span>
                     <span className="s6__cardtitle">
-                      {trip.originLabel} ← {trip.destinationLabel}
+                      {placeLabel(trip.originLabel, locale)} ← {placeLabel(trip.destinationLabel, locale)}
                     </span>
                     <span className="s6__cardprovider">{trip.driverName}</span>
                     <span className="s6__cardmeta">

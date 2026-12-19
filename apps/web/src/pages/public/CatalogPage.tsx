@@ -45,7 +45,7 @@ export function CatalogPage({service}:{service:ServiceKey}) {
   const item=result&&'title' in result?result:null;
   const def=SERVICE_BY_KEY[service]; const Icon=SERVICE_ICONS[def.icon];
   const money=(r:CatalogRecord)=>r.price?formatMoney(r.price,locale):null;
-  const title=(r:CatalogRecord)=>service==='transport'?`${r.title} ${locale==='ar'?'إلى':'to'} ${r.extras.destination ?? ''}`:locale==='en'&&r.titleEn?r.titleEn:r.title;
+  const title=(r:CatalogRecord)=>service==='transport'?`${placeLabel(r.title,locale)} ${locale==='ar'?'إلى':'to'} ${placeLabel(String(r.extras.destination ?? ''),locale)}`:locale==='en'&&r.titleEn?r.titleEn:r.title;
   const itemKind=(r:CatalogRecord)=>kindOptions(service).find(([k])=>k===r.kind)?.[1];
   const dt=new Intl.DateTimeFormat(locale==='ar'?'ar-EG':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'});
   function submit(event:FormEvent<HTMLFormElement>) {

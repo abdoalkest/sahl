@@ -60,7 +60,7 @@ export function TripResultCard({ item }: { item: TripCard }) {
           {dateLabel}
         </Badge>
         <h3 className="result-card__title">
-          {item.originLabel} {locale === 'ar' ? 'إلى' : 'to'} {item.destinationLabel}
+          {placeLabel(item.originLabel, locale)} {locale === 'ar' ? 'إلى' : 'to'} {placeLabel(item.destinationLabel, locale)}
         </h3>
         <div className="result-card__meta">
           <SeatIcon size={14} />

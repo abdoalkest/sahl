@@ -235,12 +235,20 @@ export function HomeV6() {
               </Link>
             ))}
             <div className="s6__draweract">
-              <Link className="s6__btn s6__btn--outline" to="/login">
-                {L('دخول', 'Sign in')}
-              </Link>
-              <Link className="s6__btn s6__btn--small" to="/register">
-                {L('ابدأ حساب', 'Create account')}
-              </Link>
+              {account ? (
+                <Link className="s6__btn s6__btn--small" to={ROLE_HOME_PATH[account.role]} onClick={() => setMenuOpen(false)}>
+                  {L('حسابي', 'My account')}
+                </Link>
+              ) : (
+                <>
+                  <Link className="s6__btn s6__btn--outline" to="/login" onClick={() => setMenuOpen(false)}>
+                    {L('دخول', 'Sign in')}
+                  </Link>
+                  <Link className="s6__btn s6__btn--small" to="/register" onClick={() => setMenuOpen(false)}>
+                    {L('ابدأ حساب', 'Create account')}
+                  </Link>
+                </>
+              )}
             </div>
           </nav>
         </>
@@ -264,8 +272,8 @@ export function HomeV6() {
             )}
           </p>
           <div className="s6__heroact" data-reveal style={{ ['--d' as string]: '180ms' }}>
-            <Link className="s6__btn s6__btn--onphoto" to="/register">
-              {L('ابدأ بحساب', 'Start an account')}
+            <Link className="s6__btn s6__btn--onphoto" to={account ? ROLE_HOME_PATH[account.role] : '/register'}>
+              {account ? L('حسابي', 'My account') : L('ابدأ بحساب', 'Start an account')}
             </Link>
             <Link className="s6__btn s6__btn--outline-light" to="/services">
               {L('شوف الخدمات', 'See the services')}
@@ -653,8 +661,14 @@ export function HomeV6() {
             </div>
             <div className="s6__footcol">
               <p className="s6__foothead">{L('الحساب', 'Account')}</p>
-              <Link to="/register">{L('حساب جديد', 'New account')}</Link>
-              <Link to="/login">{L('دخول', 'Sign in')}</Link>
+              {account ? (
+                <Link to={ROLE_HOME_PATH[account.role]}>{L('حسابي', 'My account')}</Link>
+              ) : (
+                <>
+                  <Link to="/register">{L('حساب جديد', 'New account')}</Link>
+                  <Link to="/login">{L('دخول', 'Sign in')}</Link>
+                </>
+              )}
               <Link to="/verify">{L('تأكيد الرقم', 'Verify your number')}</Link>
               <Link to="/dashboard/student">{L('حسابي', 'My account')}</Link>
             </div>

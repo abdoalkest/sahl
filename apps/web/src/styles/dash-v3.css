@@ -246,3 +246,14 @@
   .dsh__status { text-align: start; }
   .dsh__note { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+
+/* A refused request says why, in the same column as its status: the student
+   reads the reason where the "declined" word already is. */
+.dsh__reason {
+  display: block;
+  margin-block-start: 0.25rem;
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+  color: var(--grey);
+  max-inline-size: 22ch;
+}

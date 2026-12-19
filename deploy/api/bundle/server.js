@@ -51205,7 +51205,10 @@ dashboardRouter.get(
         where: { studentId: userId, status: { in: [...ACTIVE_HOUSING] } },
         orderBy: { createdAt: "desc" },
         take: 3,
-        include: { property: { include: { images: { take: 1, orderBy: { position: "asc" } } } } }
+        include: {
+          property: { include: { images: { take: 1, orderBy: { position: "asc" } } } },
+          statusEvents: { orderBy: { createdAt: "desc" }, take: 1 }
+        }
       }),
       prisma2.order.findMany({
         where: { studentId: userId },
@@ -51271,7 +51274,8 @@ dashboardRouter.get(
         departAt: booking.trip.departAt.toISOString(),
         seats: booking.seats,
         totalAmount: money2(booking.totalAmount),
-        status: booking.status
+        status: booking.status,
+        reason: booking.cancelReason
       })),
       housing: housing.map((request) => ({
         id: request.id,
@@ -51282,6 +51286,7 @@ dashboardRouter.get(
         monthlyRent: money2(request.property.monthlyRent),
         imageUrl: request.property.images[0]?.url ?? null,
         status: request.status,
+        reason: request.statusEvents[0]?.reason ?? null,
         createdAt: request.createdAt.toISOString()
       })),
       orders: orders.map((order2) => ({
@@ -51412,10 +51417,16 @@ providerDashboardRouter.get(
     if (!user) throw HttpError.notFound("That account does not exist.");
     const verification = await currentRequest(userId, "DRIVER");
     const tripWhere = profile ? { driverProfileId: profile.id } : { driverProfileId: "__none__" };
-    const [requests, rides, waiting, upcoming, acceptedSeats, earnings] = await Promise.all([
+    const [requests, accepted, rides, waiting, upcoming, acceptedSeats, earnings] = await Promise.all([
       prisma2.rideBooking.findMany({
         where: { status: "REQUESTED", trip: tripWhere },
         orderBy: { createdAt: "asc" },
+        take: 4,
+        include: { trip: true, student: true }
+      }),
+      prisma2.rideBooking.findMany({
+        where: { status: "ACCEPTED", trip: tripWhere },
+        orderBy: { trip: { departAt: "asc" } },
         take: 4,
         include: { trip: true, student: true }
       }),
@@ -51465,6 +51476,17 @@ providerDashboardRouter.get(
         totalAmount: money3(booking.totalAmount),
         note: booking.note,
         createdAt: booking.createdAt.toISOString()
+      })),
+      accepted: accepted.map((booking) => ({
+        id: booking.id,
+        reference: booking.reference,
+        student: booking.student.fullName,
+        phone: booking.student.phone,
+        origin: booking.trip.originLabel,
+        destination: booking.trip.destinationLabel,
+        departAt: booking.trip.departAt.toISOString(),
+        seats: booking.seats,
+        totalAmount: money3(booking.totalAmount)
       })),
       rides: rides.map((trip) => ({
         id: trip.id,
@@ -53329,7 +53351,10 @@ bookingRouter.get(
         where: { studentId },
         orderBy: { createdAt: "desc" },
         take: 20,
-        include: { property: { include: { images: { orderBy: { position: "asc" }, take: 1 } } } }
+        include: {
+          property: { include: { images: { orderBy: { position: "asc" }, take: 1 } } },
+          statusEvents: { orderBy: { createdAt: "desc" }, take: 1 }
+        }
       }),
       prisma2.order.findMany({
         where: { studentId },
@@ -53347,6 +53372,7 @@ bookingRouter.get(
         seats: b.seats,
         totalAmount: money5(cents(b.totalAmount)),
         createdAt: b.createdAt,
+        reason: b.cancelReason,
         origin: b.trip.originLabel,
         destination: b.trip.destinationLabel,
         departAt: b.trip.departAt,
@@ -53357,6 +53383,9 @@ bookingRouter.get(
         id: r.id,
         reference: r.reference,
         status: r.status,
+        /* The owner's reason, read from the last status change so the student
+           is never told "declined" without knowing why (audit 3.1). */
+        reason: r.statusEvents[0]?.reason ?? null,
         createdAt: r.createdAt,
         preferredMoveIn: r.preferredMoveIn,
         propertyId: r.propertyId,

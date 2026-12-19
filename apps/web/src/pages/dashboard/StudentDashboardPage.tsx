@@ -206,6 +206,11 @@ export function StudentDashboardPage() {
                         <span className="dsh__status">
                           {BOOKING_STATUS[booking.status]?.[locale === 'ar' ? 0 : 1] ?? booking.status}
                         </span>
+                        {booking.reason && (
+                          <span className="dsh__reason">
+                            {L('السبب', 'Reason')}: {booking.reason}
+                          </span>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -245,6 +250,11 @@ export function StudentDashboardPage() {
                         <span className="dsh__status">
                           {HOUSING_STATUS[request.status]?.[locale === 'ar' ? 0 : 1] ?? request.status}
                         </span>
+                        {request.reason && (
+                          <span className="dsh__reason">
+                            {L('السبب', 'Reason')}: {request.reason}
+                          </span>
+                        )}
                       </div>
                     </li>
                   ))}

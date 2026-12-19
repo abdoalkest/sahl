@@ -38,10 +38,16 @@ providerDashboardRouter.get(
     const verification = await currentRequest(userId, 'DRIVER');
     const tripWhere = profile ? { driverProfileId: profile.id } : { driverProfileId: '__none__' };
 
-    const [requests, rides, waiting, upcoming, acceptedSeats, earnings] = await Promise.all([
+    const [requests, accepted, rides, waiting, upcoming, acceptedSeats, earnings] = await Promise.all([
       prisma.rideBooking.findMany({
         where: { status: 'REQUESTED', trip: tripWhere },
         orderBy: { createdAt: 'asc' },
+        take: 4,
+        include: { trip: true, student: true },
+      }),
+      prisma.rideBooking.findMany({
+        where: { status: 'ACCEPTED', trip: tripWhere },
+        orderBy: { trip: { departAt: 'asc' } },
         take: 4,
         include: { trip: true, student: true },
       }),
@@ -94,6 +100,17 @@ providerDashboardRouter.get(
         totalAmount: money(booking.totalAmount),
         note: booking.note,
         createdAt: booking.createdAt.toISOString(),
+      })),
+      accepted: accepted.map((booking) => ({
+        id: booking.id,
+        reference: booking.reference,
+        student: booking.student.fullName,
+        phone: booking.student.phone,
+        origin: booking.trip.originLabel,
+        destination: booking.trip.destinationLabel,
+        departAt: booking.trip.departAt.toISOString(),
+        seats: booking.seats,
+        totalAmount: money(booking.totalAmount),
       })),
       rides: rides.map((trip) => ({
         id: trip.id,

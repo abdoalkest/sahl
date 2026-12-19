@@ -43,7 +43,10 @@ dashboardRouter.get(
         where: { studentId: userId, status: { in: [...ACTIVE_HOUSING] } },
         orderBy: { createdAt: 'desc' },
         take: 3,
-        include: { property: { include: { images: { take: 1, orderBy: { position: 'asc' } } } } },
+        include: {
+          property: { include: { images: { take: 1, orderBy: { position: 'asc' } } } },
+          statusEvents: { orderBy: { createdAt: 'desc' }, take: 1 },
+        },
       }),
       prisma.order.findMany({
         where: { studentId: userId },
@@ -114,6 +117,7 @@ dashboardRouter.get(
         seats: booking.seats,
         totalAmount: money(booking.totalAmount),
         status: booking.status,
+        reason: booking.cancelReason,
       })),
       housing: housing.map((request) => ({
         id: request.id,
@@ -124,6 +128,7 @@ dashboardRouter.get(
         monthlyRent: money(request.property.monthlyRent),
         imageUrl: request.property.images[0]?.url ?? null,
         status: request.status,
+        reason: request.statusEvents[0]?.reason ?? null,
         createdAt: request.createdAt.toISOString(),
       })),
       orders: orders.map((order) => ({

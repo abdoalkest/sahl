@@ -57,6 +57,42 @@ export function DriverDashboardPage() {
   });
   const [tripNote, setTripNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const [askReasonFor, setAskReasonFor] = useState<string | null>(null);
+  const [reasonText, setReasonText] = useState('');
+  const [answer, setAnswer] = useState<string | null>(null);
+
+  /** One call for every answer the driver can give a booking. */
+  async function answerBooking(
+    id: string,
+    decision: 'ACCEPT' | 'REJECT' | 'COMPLETE' | 'NO_SHOW' | 'CANCEL',
+    reason?: string,
+  ) {
+    setDeciding(id);
+    setAnswer(null);
+    try {
+      await api.decideBooking(id, decision, reason);
+      const fresh = await api.driverDashboard();
+      setState({ status: 'ready', data: fresh });
+      setAskReasonFor(null);
+      setReasonText('');
+      setAnswer(
+        decision === 'ACCEPT'
+          ? L('قبلت الحجز، والطالب هيتبلغ.', 'Accepted. The student has been told.')
+          : decision === 'REJECT'
+            ? L('رفضت الحجز، والسبب راح للطالب.', 'Declined. The student got your reason.')
+            : decision === 'COMPLETE'
+              ? L('اتسجلت الرحلة مكتملة.', 'Marked complete.')
+              : decision === 'NO_SHOW'
+                ? L('اتسجل غياب، والطالب هيتبلغ.', 'Recorded as a no-show.')
+                : L('الرحلة اتلغت والكرسي رجع متاح.', 'Cancelled, and the seat is free again.'),
+      );
+    } catch (error) {
+      setAnswer(error instanceof ApiRequestError ? error.message : L('مقدرتش أنفذ الطلب', 'That did not go through'));
+    } finally {
+      setDeciding(null);
+    }
+  }
 
   // The date is built from the parts the driver picked, in their own language,
   // and read back to them in the same words before anything is published.
@@ -365,7 +401,150 @@ export function DriverDashboardPage() {
                         </p>
                       </div>
                       <div className="ops__rowend">
-                        <span className="ops__pill ops__pill--warn">{word(BOOKING, request.status, locale)}</span>
+                        {askReasonFor === request.id ? (
+                          <div className="ops__answer">
+                            <label className="ops__field">
+                              <span>{L('السبب (الطالب هيشوفه)', 'Reason (the student sees it)')}</span>
+                              <input
+                                value={reasonText}
+                                onChange={(event) => setReasonText(event.target.value)}
+                                placeholder={L('مثال: الرحلة اتملت', 'e.g. the ride is full')}
+                              />
+                            </label>
+                            <div className="ops__arow">
+                              <button
+                                type="button"
+                                className="ops__act ops__act--solid"
+                                disabled={deciding === request.id || reasonText.trim().length < 3}
+                                onClick={() => answerBooking(request.id, 'REJECT', reasonText.trim())}
+                              >
+                                {L('تأكيد الرفض', 'Confirm decline')}
+                              </button>
+                              <button
+                                type="button"
+                                className="ops__act"
+                                onClick={() => {
+                                  setAskReasonFor(null);
+                                  setReasonText('');
+                                }}
+                              >
+                                {L('إلغاء', 'Back')}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="ops__arow">
+                            <button
+                              type="button"
+                              className="ops__act ops__act--solid"
+                              disabled={deciding === request.id}
+                              onClick={() => answerBooking(request.id, 'ACCEPT')}
+                            >
+                              {L('قبول', 'Accept')}
+                            </button>
+                            <button
+                              type="button"
+                              className="ops__act"
+                              disabled={deciding === request.id}
+                              onClick={() => {
+                                setAskReasonFor(request.id);
+                                setReasonText('');
+                              }}
+                            >
+                              {L('رفض', 'Decline')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </OpsSection>
+
+            <OpsSection
+              title={L('حجوزات مؤكدة', 'Confirmed seats')}
+              note={L('سجّل إن الرحلة خلصت أو إن الطالب ما حضرش', 'Close the ride or record a no-show')}
+            >
+              {answer && <p className="ops__notice">{answer}</p>}
+              {data.accepted.length === 0 ? (
+                <OpsEmpty
+                  title={L('مفيش حجوزات مؤكدة', 'Nothing confirmed yet')}
+                  note={L(
+                    'لما تقبل حجز، بيظهر هنا لحد ما تسجل إن الرحلة خلصت.',
+                    'An accepted booking waits here until you close it out.',
+                  )}
+                />
+              ) : (
+                <div className="ops__list">
+                  {data.accepted.map((booking) => (
+                    <article className="ops__row" key={booking.id}>
+                      <p className="ops__rowwhen">{dayLine(booking.departAt, locale)}</p>
+                      <div>
+                        <p className="ops__rowtitle">
+                          {booking.student} · {booking.origin} ← {booking.destination}
+                        </p>
+                        <p className="ops__rowmeta">
+                          {clock(booking.departAt, locale).time} {clock(booking.departAt, locale).meridiem} ·{' '}
+                          {L(`${booking.seats} كرسي`, `${booking.seats} seat(s)`)} ·{' '}
+                          <a href={`tel:${booking.phone}`}>{booking.phone}</a>
+                        </p>
+                      </div>
+                      <div className="ops__rowend">
+                        {askReasonFor === booking.id ? (
+                          <div className="ops__answer">
+                            <label className="ops__field">
+                              <span>{L('السبب (الطالب هيشوفه)', 'Reason (the student sees it)')}</span>
+                              <input
+                                value={reasonText}
+                                onChange={(event) => setReasonText(event.target.value)}
+                                placeholder={L('مثال: الطالب ما ردش', 'e.g. no answer at pickup')}
+                              />
+                            </label>
+                            <div className="ops__arow">
+                              <button
+                                type="button"
+                                className="ops__act ops__act--solid"
+                                disabled={deciding === booking.id || reasonText.trim().length < 3}
+                                onClick={() => answerBooking(booking.id, 'NO_SHOW', reasonText.trim())}
+                              >
+                                {L('تأكيد الغياب', 'Confirm no-show')}
+                              </button>
+                              <button
+                                type="button"
+                                className="ops__act"
+                                onClick={() => {
+                                  setAskReasonFor(null);
+                                  setReasonText('');
+                                }}
+                              >
+                                {L('إلغاء', 'Back')}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="ops__arow">
+                            <button
+                              type="button"
+                              className="ops__act ops__act--solid"
+                              disabled={deciding === booking.id}
+                              onClick={() => answerBooking(booking.id, 'COMPLETE')}
+                            >
+                              {L('خلصت', 'Completed')}
+                            </button>
+                            <button
+                              type="button"
+                              className="ops__act"
+                              disabled={deciding === booking.id}
+                              onClick={() => {
+                                setAskReasonFor(booking.id);
+                                setReasonText('');
+                              }}
+                            >
+                              {L('غياب', 'No-show')}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </article>
                   ))}

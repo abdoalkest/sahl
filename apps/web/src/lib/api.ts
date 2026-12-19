@@ -106,6 +106,7 @@ export type StudentDashboard = {
     seats: number;
     totalAmount: string | null;
     status: string;
+    reason: string | null;
   }>;
   housing: Array<{
     id: string;
@@ -116,6 +117,7 @@ export type StudentDashboard = {
     monthlyRent: string | null;
     imageUrl: string | null;
     status: string;
+    reason: string | null;
     createdAt: string;
   }>;
   orders: Array<{
@@ -161,6 +163,17 @@ export type DriverDashboard = {
     note: string | null;
     status: string;
     createdAt: string;
+  }>;
+  accepted: Array<{
+    id: string;
+    reference: string;
+    student: string;
+    phone: string;
+    origin: string;
+    destination: string;
+    departAt: string;
+    seats: number;
+    totalAmount: string | null;
   }>;
   rides: Array<{
     id: string;
@@ -411,13 +424,17 @@ export const api = {
       body: '{}',
     }),
 
-  decideBooking: (bookingId: string, decision: 'ACCEPT' | 'REJECT') =>
+  decideBooking: (
+    bookingId: string,
+    decision: 'ACCEPT' | 'REJECT' | 'COMPLETE' | 'NO_SHOW' | 'CANCEL',
+    reason?: string,
+  ) =>
     catalogRequest<{ booking: { id: string; reference: string; status: string } }>(
       `/provider/bookings/${bookingId}/decision`,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify(reason ? { decision, reason } : { decision }),
       },
     ),
 

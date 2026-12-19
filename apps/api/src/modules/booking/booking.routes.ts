@@ -374,7 +374,10 @@ bookingRouter.get(
         where: { studentId },
         orderBy: { createdAt: 'desc' },
         take: 20,
-        include: { property: { include: { images: { orderBy: { position: 'asc' }, take: 1 } } } },
+        include: {
+          property: { include: { images: { orderBy: { position: 'asc' }, take: 1 } } },
+          statusEvents: { orderBy: { createdAt: 'desc' }, take: 1 },
+        },
       }),
       prisma.order.findMany({
         where: { studentId },
@@ -393,6 +396,7 @@ bookingRouter.get(
         seats: b.seats,
         totalAmount: money(cents(b.totalAmount)),
         createdAt: b.createdAt,
+        reason: b.cancelReason,
         origin: b.trip.originLabel,
         destination: b.trip.destinationLabel,
         departAt: b.trip.departAt,
@@ -403,6 +407,9 @@ bookingRouter.get(
         id: r.id,
         reference: r.reference,
         status: r.status,
+        /* The owner's reason, read from the last status change so the student
+           is never told "declined" without knowing why (audit 3.1). */
+        reason: r.statusEvents[0]?.reason ?? null,
         createdAt: r.createdAt,
         preferredMoveIn: r.preferredMoveIn,
         propertyId: r.propertyId,

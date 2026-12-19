@@ -24,6 +24,13 @@ const EMPTY: Record<ServiceKey, [Copy, Copy]> = {
   'study-spots': [['مفيش أماكن بالمواصفات دي','No places match that'], ['جرّب تشيل فلتر أو تدور باسم تاني.','Drop a filter or search another name.']],
   offers: [['مفيش عروض بالمواصفات دي','No offers match that'], ['جرّب تشيل فلتر أو تدور بكلمة تانية.','Drop a filter or search another term.']],
 };
+/* The offers page splits the way a student shops: a meal, a drink, or a discount. */
+const OFFER_TABS: { label: Copy; kind?: string; category?: string }[] = [
+  { label: ['كل العروض', 'All offers'] },
+  { label: ['أكل', 'Food'], kind: 'FOOD', category: 'meals' },
+  { label: ['مشروبات وعصائر', 'Drinks'], category: 'drinks' },
+  { label: ['خصومات الطلاب', 'Student discounts'], kind: 'STUDENT_DISCOUNT' },
+];
 const COUNT: Record<ServiceKey, Copy> = {housing:['وحدة منشورة','homes published'],transport:['رحلة متاحة','rides open'],'study-spots':['مكان منشور','places published'],offers:['عرض متاح','offers open']};
 const UNITS: Record<ServiceKey, Copy>={housing:['في الشهر','per month'],transport:['للمقعد','per seat'],'study-spots':['للدخول','entry'],offers:['للعرض','per offer']};
 const scopes: Record<ServiceKey, Copy>={housing:['سكن للإيجار','Rentals only'],transport:['مقاعد في رحلات','Seats on rides'],'study-spots':['دليل أماكن المذاكرة','Study spots directory'],offers:['الأكل والعروض','Food and student deals']};
@@ -88,9 +95,9 @@ export function CatalogPage({service}:{service:ServiceKey}) {
     <header className="page-head"><div className="container"><span className="eyebrow">{tx(scopes[service])}</span><h1 className="page-head__title" data-reveal>{item?title(item):pick(def.label)}</h1><p className="page-head__subtitle">{item?(locale==='en'?item.descriptionEn||item.description:item.description)||'':pick(def.description)}</p></div></header>
     <div className="container page-body catalog">
       {!id&&service==='offers'&&<nav aria-label={tx(['أنواع العروض','Offer types'])} className="cluster">
-        {[['', ['كل العروض','All offers'] as Copy], ...Object.entries(KINDS)].map(([value,label]) => {
-          const current=(params.get('kind')??'')===value;
-          return <button className={`sahl-btn ${current?'sahl-btn--primary':'sahl-btn--secondary'}`} key={String(value)} aria-pressed={current} onClick={()=>{const next=new URLSearchParams(params);next.delete('page');if(value)next.set('kind',String(value));else next.delete('kind');setParams(next);}}>{tx(label as Copy)}</button>;
+        {OFFER_TABS.map((tab) => {
+          const current = (params.get('kind') ?? '') === (tab.kind ?? '') && (params.get('category') ?? '') === (tab.category ?? '');
+          return <button className={`sahl-btn ${current?'sahl-btn--primary':'sahl-btn--secondary'}`} key={tab.label[1]} aria-pressed={current} onClick={()=>{const next=new URLSearchParams(params);next.delete('page');next.delete('kind');next.delete('category');if(tab.kind)next.set('kind',tab.kind);if(tab.category)next.set('category',tab.category);setParams(next);}}>{tx(tab.label)}</button>;
         })}
       </nav>}
       {!id&&<>

@@ -49661,6 +49661,7 @@ var catalogSchema = external_exports.object({
   start: external_exports.string().trim().max(80).optional(),
   end: external_exports.string().trim().max(80).optional(),
   kind: external_exports.string().max(30).optional(),
+  category: external_exports.string().trim().max(40).optional(),
   furnishing: external_exports.enum(["FURNISHED", "SEMI_FURNISHED", "UNFURNISHED"]).optional(),
   date: external_exports.iso.date().optional(),
   min: optionalDecimal,
@@ -49697,7 +49698,7 @@ function dayBounds(date5) {
 }
 async function loadCatalog(prisma2, service, filters, id2) {
   let items;
-  const { q, area, min, max, page, kind } = filters;
+  const { q, area, min, max, page, kind, category } = filters;
   const skip = id2 ? 0 : (page - 1) * limit;
   const take = id2 ? 1 : limit + 1;
   const price = min || max ? { gte: min, lte: max } : void 0;
@@ -49718,19 +49719,20 @@ async function loadCatalog(prisma2, service, filters, id2) {
       kind: parsedKind.data,
       area: areaMatch,
       price,
+      category: category ? { slug: category } : void 0,
       restaurant: { isActive: true, verificationStatus: "VERIFIED", owner: { status: "ACTIVE", deletedAt: null } },
       AND: [{ OR: [{ kind: "STUDENT_DISCOUNT" }, { quantityAvailable: { gt: 0 } }] }, ...q ? [{ OR: [{ title: contains(q) }, { titleEn: contains(q) }, { restaurant: { name: contains(q) } }, { description: contains(q) }] }] : []]
     }, include: { restaurant: { select: { name: true, logoUrl: true, _count: { select: { tables: true } } } }, category: { select: { nameAr: true, nameEn: true } } } });
     items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn, description: r.description, descriptionEn: r.descriptionEn, area: r.area, price: optionalMoney(r.price), provider: r.restaurant?.name, kind: r.kind, images: r.imageUrl ? [r.imageUrl] : r.restaurant?.logoUrl ? [r.restaurant.logoUrl] : [], extras: { category: r.category?.[filters.locale === "ar" ? "nameAr" : "nameEn"] ?? null, endsAt: r.endsAt.toISOString(), code: r.code, terms: r.terms, discountType: r.discountType, discount: r.discountValue?.toFixed(2) ?? null, pickup: r.pickupEnabled, delivery: r.deliveryEnabled, deliveryFee: optionalMoney(r.deliveryFee) ?? null, minutes: r.preparationMinutes, quantity: r.quantityAvailable, restaurantId: r.restaurantId ?? null, bookable: (r.restaurant?._count?.tables ?? 0) > 0 } }));
   } else if (service === "study-spots") {
-    const category = keys.study.safeParse(kind);
-    if (kind && !category.success) return { items: [], hasMore: false, page };
-    const rows = await prisma2.studySpot.findMany({ skip, take, orderBy: [{ createdAt: "desc" }, { id: "asc" }], where: { id: id2, status: "PUBLISHED", category: category.data, area: areaMatch, priceFrom: price, nearUniversity: filters.campus ? true : void 0, wifi: filters.wifi ? true : void 0, powerOutlets: filters.power ? true : void 0, quiet: filters.quiet ? true : void 0, OR: q ? [{ name: contains(q) }, { area: contains(q) }, { description: contains(q) }, { addressLine: contains(q) }] : void 0 }, include: { images: img, openingHours: true } });
+    const category2 = keys.study.safeParse(kind);
+    if (kind && !category2.success) return { items: [], hasMore: false, page };
+    const rows = await prisma2.studySpot.findMany({ skip, take, orderBy: [{ createdAt: "desc" }, { id: "asc" }], where: { id: id2, status: "PUBLISHED", category: category2.data, area: areaMatch, priceFrom: price, nearUniversity: filters.campus ? true : void 0, wifi: filters.wifi ? true : void 0, powerOutlets: filters.power ? true : void 0, quiet: filters.quiet ? true : void 0, OR: q ? [{ name: contains(q) }, { area: contains(q) }, { description: contains(q) }, { addressLine: contains(q) }] : void 0 }, include: { images: img, openingHours: true } });
     items = rows.map((r) => ({ id: r.id, title: r.name, titleEn: r.nameEn ?? null, description: r.description, area: r.area, kind: r.category, price: optionalMoney(r.priceFrom), images: r.images.map((x) => x.url), coordinates: coordinates(r.latitude, r.longitude), features: r.amenities, hours: r.openingHours.map(({ day, opensMinute, closesMinute, isClosed }) => ({ day, opensMinute, closesMinute, isClosed })), extras: { address: r.addressLine, wifi: r.wifi, power: r.powerOutlets, quiet: r.quiet, near: r.nearUniversity, priceNote: r.priceNote } }));
   } else if (service === "housing") {
-    const category = keys.property.safeParse(kind);
-    if (kind && !category.success) return { items: [], hasMore: false, page };
-    const rows = await prisma2.property.findMany({ skip, take, orderBy: [{ publishedAt: "desc" }, { id: "asc" }], where: { id: id2, status: "AVAILABLE", publishedAt: { lte: now }, propertyType: category.data, area: areaMatch, monthlyRent: price, nearUniversity: filters.campus ? true : void 0, rooms: filters.rooms ? { gte: filters.rooms } : void 0, furnishing: filters.furnishing, ownerProfile: { user: ownerApproved("PROPERTY_OWNER") }, OR: q ? [{ title: contains(q) }, { area: contains(q) }, { description: contains(q) }] : void 0 }, include: { images: img } });
+    const category2 = keys.property.safeParse(kind);
+    if (kind && !category2.success) return { items: [], hasMore: false, page };
+    const rows = await prisma2.property.findMany({ skip, take, orderBy: [{ publishedAt: "desc" }, { id: "asc" }], where: { id: id2, status: "AVAILABLE", publishedAt: { lte: now }, propertyType: category2.data, area: areaMatch, monthlyRent: price, nearUniversity: filters.campus ? true : void 0, rooms: filters.rooms ? { gte: filters.rooms } : void 0, furnishing: filters.furnishing, ownerProfile: { user: ownerApproved("PROPERTY_OWNER") }, OR: q ? [{ title: contains(q) }, { area: contains(q) }, { description: contains(q) }] : void 0 }, include: { images: img } });
     items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn ?? null, description: r.description, descriptionEn: r.descriptionEn ?? null, area: r.area, kind: r.propertyType, price: r.monthlyRent.toFixed(2), images: r.images.map((x) => x.url), features: r.amenities, extras: { city: r.city, near: r.nearUniversity, rooms: r.rooms, bathrooms: r.bathrooms, areaSqm: r.areaSqm?.toString() ?? null, furnishing: r.furnishing, verified: true } }));
   } else {
     const rows = await prisma2.rideTrip.findMany({

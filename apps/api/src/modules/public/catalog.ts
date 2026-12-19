@@ -7,7 +7,7 @@ const optionalDecimal = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/).optional();
 export const catalogSchema = z.object({
   q: z.string().trim().max(100).optional(), area: z.string().trim().max(80).optional(),
   start: z.string().trim().max(80).optional(), end: z.string().trim().max(80).optional(),
-  kind: z.string().max(30).optional(), furnishing: z.enum(['FURNISHED','SEMI_FURNISHED','UNFURNISHED']).optional(),
+  kind: z.string().max(30).optional(), category: z.string().trim().max(40).optional(), furnishing: z.enum(['FURNISHED','SEMI_FURNISHED','UNFURNISHED']).optional(),
   date: z.iso.date().optional(), min: optionalDecimal, max: optionalDecimal,
   rooms: z.coerce.number().int().min(1).max(50).optional(), seats: z.coerce.number().int().min(1).max(50).optional(),
   campus: z.literal('1').optional(), wifi: z.literal('1').optional(), power: z.literal('1').optional(), quiet: z.literal('1').optional(),
@@ -41,7 +41,7 @@ function dayBounds(date: string) {
 
 export async function loadCatalog(prisma: PrismaClient, service: Service, filters: Filters, id?: string): Promise<CatalogResults> {
   let items: CatalogRecord[];
-  const {q,area,min,max,page,kind} = filters;
+  const {q,area,min,max,page,kind,category} = filters;
   const skip = id ? 0 : (page-1)*limit;
   const take = id ? 1 : limit + 1;
   const price = min || max ? { gte: min, lte: max } : undefined;
@@ -53,7 +53,7 @@ export async function loadCatalog(prisma: PrismaClient, service: Service, filter
   if (service === 'offers') {
     const parsedKind = keys.offer.safeParse(kind);
     if (kind && !parsedKind.success) return {items:[],hasMore:false,page};
-    const rows = await prisma.offer.findMany({skip,take,orderBy:[{endsAt:'asc'},{id:'asc'}],where:{id,status:'APPROVED',approvedAt:{not:null},approvedBy:{role:'ADMIN'},startsAt:{lte:now},endsAt:{gt:now},kind:parsedKind.data,area:areaMatch,price,
+    const rows = await prisma.offer.findMany({skip,take,orderBy:[{endsAt:'asc'},{id:'asc'}],where:{id,status:'APPROVED',approvedAt:{not:null},approvedBy:{role:'ADMIN'},startsAt:{lte:now},endsAt:{gt:now},kind:parsedKind.data,area:areaMatch,price,category:category?{slug:category}:undefined,
       restaurant:{isActive:true,verificationStatus:'VERIFIED',owner:{status:'ACTIVE',deletedAt:null}},
       AND:[{OR:[{kind:'STUDENT_DISCOUNT'},{quantityAvailable:{gt:0}}]}, ...(q ? [{OR:[{title:contains(q)},{titleEn:contains(q)},{restaurant:{name:contains(q)}},{description:contains(q)}]}] : [])]},include:{restaurant:{select:{name:true,logoUrl:true,_count:{select:{tables:true}}}},category:{select:{nameAr:true,nameEn:true}}}});
     items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:r.code,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null,bookable:(r.restaurant?._count?.tables??0)>0}}));

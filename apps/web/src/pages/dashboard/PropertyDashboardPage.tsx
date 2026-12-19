@@ -74,7 +74,7 @@ export function PropertyDashboardPage() {
             <span>{today(locale)}</span>
             <span>
               <b>{data.counts.published}</b> {L('وحدة منشورة', 'published')}
-              {data.properties[0] ? ` · ${placeLabel(data.properties[0].area, locale)}، ${placeLabel(data.properties[0].city, locale)}` : ''}
+              {data.properties[0] ? ` · ${placeLabel(data.properties[0].area, locale)}${locale === 'ar' ? '، ' : ', '}${placeLabel(data.properties[0].city, locale)}` : ''}
             </span>
           </>
         ) : (
@@ -110,7 +110,7 @@ export function PropertyDashboardPage() {
                   {request.message
                     ? request.message
                     : L(
-                        `${placeLabel(request.area, locale)}، ${placeLabel(request.city, locale)}. الطلب وصلك ${waited(request.createdAt, locale)}.`,
+                        `${placeLabel(request.area, locale)}${locale === 'ar' ? '، ' : ', '}${placeLabel(request.city, locale)}. الطلب وصلك ${waited(request.createdAt, locale)}.`,
                         `${request.area}, ${request.city}. The request has been ${waited(request.createdAt, locale)}.`,
                       )}
                 </p>

@@ -106,7 +106,13 @@ export function RestaurantDashboardPage() {
         data ? (
           <>
             <span>{today(locale)}</span>
-            {data.business.area && <span>{placeLabel(data.business.area, locale)}، {placeLabel('Tanta', locale)}</span>}
+            {data.business.area && (
+              <span>
+                {placeLabel(data.business.area, locale)}
+                {locale === 'ar' ? '، ' : ', '}
+                {placeLabel('Tanta', locale)}
+              </span>
+            )}
             <span>
               <b>{data.counts.approvedOffers}</b> {L('عرض منشور', 'published offers')}
             </span>

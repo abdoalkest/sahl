@@ -244,19 +244,19 @@ export function HomeV6() {
               <b data-count data-to={String(counts.housing)}>
                 {counts.housing}
               </b>{' '}
-              {L('عقار منشور', 'properties published')}
+              {L('عقار منشور', counts.housing === 1 ? 'property published' : 'properties published')}
             </span>
             <span>
               <b data-count data-to={String(counts.rides)}>
                 {counts.rides}
               </b>{' '}
-              {L('رحلة منشورة', 'rides published')}
+              {L('رحلة منشورة', counts.rides === 1 ? 'ride published' : 'rides published')}
             </span>
             <span>
               <b data-count data-to={String(counts.offers)}>
                 {counts.offers}
               </b>{' '}
-              {L('عرض متاح', 'offers live')}
+              {L('عرض متاح', counts.offers === 1 ? 'offer live' : 'offers live')}
             </span>
           </p>
         </div>

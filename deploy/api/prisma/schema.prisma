@@ -89,6 +89,8 @@ model User {
   offersApproved       Offer[]               @relation("OfferApprover")
   pagesUpdated         ContentPage[]
   reservations         Reservation[]
+  cafeCodes            CafeCode[]            @relation("CafeCodeStudent")
+  cafeCodesRedeemed    CafeCode[]            @relation("CafeCodeRedeemer")
 
   @@index([role, status])
   @@map("users")
@@ -782,6 +784,7 @@ model Offer {
   updatedAt          DateTime       @updatedAt @db.Timestamptz(6)
 
   orderItems OrderItem[]
+  cafeCodes  CafeCode[]
 
   @@index([status, endsAt])
   @@index([restaurantId, status])
@@ -937,6 +940,53 @@ model Order {
   @@index([studentId, status])
   @@index([restaurantId, status, createdAt])
   @@map("orders")
+}
+
+/// A code a student shows at the cafe. Simulation only: no money moves, and
+/// the fee is a platform number the admin sets. The fee is copied onto the row
+/// when the code is redeemed, so changing the fee later never rewrites history.
+model CafeCode {
+  id           String         @id @default(cuid())
+  code         String         @unique
+  offerId      String
+  offer        Offer          @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User           @relation("CafeCodeStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  status       CafeCodeStatus @default(ISSUED)
+  issuedAt     DateTime       @default(now()) @db.Timestamptz(6)
+  expiresAt    DateTime       @db.Timestamptz(6)
+  redeemedAt   DateTime?      @db.Timestamptz(6)
+  redeemedById String?
+  redeemedBy   User?          @relation("CafeCodeRedeemer", fields: [redeemedById], references: [id], onDelete: SetNull)
+  cancelledAt  DateTime?      @db.Timestamptz(6)
+  feeAmount    Decimal?       @db.Decimal(10, 2)
+  feeCurrency  String         @default("EGP")
+  createdAt    DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(6)
+
+  @@index([studentId, status])
+  @@index([offerId, status])
+  @@map("cafe_codes")
+}
+
+enum CafeCodeStatus {
+  ISSUED
+  REDEEMED
+  EXPIRED
+  CANCELLED
+}
+
+/// One place for the numbers the platform owns rather than a shop: today the
+/// cafe's per-redemption fee. A string value keeps the table open, and the code
+/// that reads it decides the type.
+model PlatformSetting {
+  key         String   @id
+  value       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("platform_settings")
 }
 
 model OrderItem {

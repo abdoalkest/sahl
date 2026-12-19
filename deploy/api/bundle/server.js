@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router15;
+    module2.exports = Router16;
     module2.exports.Route = Route;
-    function Router15(options) {
-      if (!(this instanceof Router15)) {
-        return new Router15(options);
+    function Router16(options) {
+      if (!(this instanceof Router16)) {
+        return new Router16(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router15.prototype = function() {
+    Router16.prototype = function() {
     };
-    Router15.prototype.param = function param(name, fn) {
+    Router16.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router15.prototype.handle = function handle(req, res, callback) {
+    Router16.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router15.prototype.use = function use(handler) {
+    Router16.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router15.prototype.route = function route(path2) {
+    Router16.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router15.prototype.listRoutes = function listRoutes() {
+    Router16.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router15.prototype[method] = function(path2) {
+      Router16.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router15 = require_router();
+    var Router16 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router15({
+            router = new Router16({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router15 = require_router();
+    var Router16 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router15.Route;
-    exports2.Router = Router15;
+    exports2.Route = Router16.Route;
+    exports2.Router = Router16;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -27584,9 +27584,9 @@ function stringifyPrimitive(value) {
     return `"${value}"`;
   return `${value}`;
 }
-function optionalKeys(shape2) {
-  return Object.keys(shape2).filter((k) => {
-    return shape2[k]._zod.optin !== void 0 && shape2[k]._zod.optout === "optional";
+function optionalKeys(shape3) {
+  return Object.keys(shape3).filter((k) => {
+    return shape3[k]._zod.optin !== void 0 && shape3[k]._zod.optout === "optional";
   });
 }
 function pick(schema, mask) {
@@ -27624,33 +27624,33 @@ function omit(schema, mask) {
   mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)).filter((key) => !omitted.has(key)));
   return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
 }
-function extend(schema, shape2) {
-  if (!isPlainObject(shape2)) {
+function extend(schema, shape3) {
+  if (!isPlainObject(shape3)) {
     throw new Error("Invalid input to extend: expected a plain object");
   }
   const checks = schema._zod.def.checks;
   const hasChecks = checks && checks.length > 0;
   if (hasChecks) {
     const existingShape = sourceShape(schema);
-    for (const key of Reflect.ownKeys(shape2)) {
+    for (const key of Reflect.ownKeys(shape3)) {
       if (Object.getOwnPropertyDescriptor(existingShape, key) !== void 0) {
         throw new Error("Cannot overwrite keys on object schemas containing refinements. Use `.safeExtend()` instead.");
       }
     }
   }
-  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape2) }));
+  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape3) }));
 }
-function extended(schema, shape2) {
+function extended(schema, shape3) {
   const newShape = {};
   mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)));
-  mirrorProps(newShape, shape2);
+  mirrorProps(newShape, shape3);
   return newShape;
 }
-function safeExtend(schema, shape2) {
-  if (!isPlainObject(shape2)) {
+function safeExtend(schema, shape3) {
+  if (!isPlainObject(shape3)) {
     throw new Error("Invalid input to safeExtend: expected a plain object");
   }
-  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape2) }));
+  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape3) }));
 }
 function merge(a, b) {
   if (!b?._zod?.def) {
@@ -30648,10 +30648,10 @@ var init_schemas = __esm({
       }
       const _normalized = cached(() => normalizeDef(def));
       defineLazyInternal(inst, "propValues", (zod) => {
-        const shape2 = zod.def.shape;
+        const shape3 = zod.def.shape;
         const propValues = {};
-        for (const key in shape2) {
-          const field = shape2[key]._zod;
+        for (const key in shape3) {
+          const field = shape3[key]._zod;
           if (field.values) {
             if (!Object.prototype.hasOwnProperty.call(propValues, key)) {
               assignProp(propValues, key, /* @__PURE__ */ new Set());
@@ -30683,7 +30683,7 @@ var init_schemas = __esm({
         }
         payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
         const proms = [];
-        const shape2 = value.shape;
+        const shape3 = value.shape;
         const abortEarly = ctx?.abortEarly;
         let seen = payload.issues.length;
         for (const key of value.allKeys) {
@@ -30694,7 +30694,7 @@ var init_schemas = __esm({
           }
           if (key === "__proto__")
             continue;
-          const el = shape2[key];
+          const el = shape3[key];
           const optin = el._zod.optin;
           const optout = el._zod.optout;
           const r = el._zod.run({ value: input2[key], issues: [] }, ctx);
@@ -30715,10 +30715,10 @@ var init_schemas = __esm({
       const superParse = inst._zod.parse;
       const _normalized = cached(() => normalizeDef(def));
       const memo2 = globalConfig.memoizer;
-      const generateFastpass = (shape2) => {
+      const generateFastpass = (shape3) => {
         const normalized = _normalized.value;
         const syms = normalized.symbolKeys;
-        const doc = new Doc(["payload", "ctx"], { shape: shape2, inst, memo: memo2, syms });
+        const doc = new Doc(["payload", "ctx"], { shape: shape3, inst, memo: memo2, syms });
         const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
         const prefixStr = (id2, k) => `
           let ${id2}_ab = false;
@@ -30745,7 +30745,7 @@ var init_schemas = __esm({
           const id2 = ids[key];
           const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
           const isPresent = `${k} in input`;
-          const schema = shape2[key];
+          const schema = shape3[key];
           const optin = schema?._zod?.optin;
           const isOptionalIn = optin !== void 0;
           const isOptionalOut = schema?._zod?.optout === "optional";
@@ -31780,7 +31780,7 @@ function isRecursive(inst, stack, resolve) {
         result = answer;
     }
   };
-  const shape2 = (sh, spread) => {
+  const shape3 = (sh, spread) => {
     let answer = NONE;
     for (const key of Reflect.ownKeys(sh)) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
@@ -31801,7 +31801,7 @@ function isRecursive(inst, stack, resolve) {
   switch (kind) {
     case "object": {
       const raw = rawShape(def);
-      merge2(raw ? shape2(raw, true) : ASSUMED);
+      merge2(raw ? shape3(raw, true) : ASSUMED);
       check2(def.catchall);
       break;
     }
@@ -40453,12 +40453,12 @@ function generatePropertiesChecks(doc, ctx, def, accessor) {
     throw new ZodCompileUnsupportedError(`check with a custom "when" condition`);
   }
   doc.write(`if (${accessor} == null) return INVALID;`);
-  const shape2 = def.shape;
-  for (const key of Reflect.ownKeys(shape2)) {
+  const shape3 = def.shape;
+  for (const key of Reflect.ownKeys(shape3)) {
     const keyExpr = typeof key === "symbol" ? addConstant(ctx, key) : esc(key);
     const inputVar = newVar(ctx);
     doc.write(`const ${inputVar} = ${accessor}[${keyExpr}];`);
-    compileChild(doc, ctx, shape2[key], inputVar, false);
+    compileChild(doc, ctx, shape3[key], inputVar, false);
   }
 }
 function generatePropertyCheck(doc, ctx, def, accessor) {
@@ -40814,13 +40814,13 @@ function generateDateCheck(doc, accessor) {
 function generateObjectCheck(doc, ctx, schema, accessor, buildsValue = true) {
   const def = schema._zod.def;
   doc.write(`if (typeof ${accessor} !== "object" || ${accessor} === null || Array.isArray(${accessor})) return INVALID;`);
-  const shape2 = def.shape;
-  const keys2 = Object.keys(shape2);
-  const symbolKeys = Object.getOwnPropertySymbols(shape2);
+  const shape3 = def.shape;
+  const keys2 = Object.keys(shape3);
+  const symbolKeys = Object.getOwnPropertySymbols(shape3);
   const allKeys = symbolKeys.length ? [...keys2, ...symbolKeys] : keys2;
   const keyExpr = (k) => typeof k === "symbol" ? addConstant(ctx, k) : esc(k);
   const propKey = (k) => typeof k === "symbol" ? `[${keyExpr(k)}]` : esc(k);
-  const propShape = shape2;
+  const propShape = shape3;
   if (keys2.includes("__proto__")) {
     throw new ZodCompileUnsupportedError('object shape key "__proto__"');
   }
@@ -42380,10 +42380,10 @@ function _property(property, schema, params) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _properties(shape2, params) {
+function _properties(shape3, params) {
   return new $ZodCheckProperties({
     check: "properties",
-    shape: shape2,
+    shape: shape3,
     ...normalizeParams(params)
   });
 }
@@ -43784,21 +43784,21 @@ var init_json_schema_processors = __esm({
     objectProcessor = (schema, ctx, _json, params) => {
       const json2 = _json;
       const def = schema._zod.def;
-      const shape2 = def.shape;
-      const symbolKeys = Object.getOwnPropertySymbols(shape2);
+      const shape3 = def.shape;
+      const symbolKeys = Object.getOwnPropertySymbols(shape3);
       if (symbolKeys.length && handleUnrepresentable(schema, ctx, json2, params, "Symbol keys cannot be represented in JSON Schema")) {
         return;
       }
       json2.type = "object";
       json2.properties = {};
-      for (const key in shape2) {
-        assignProp(json2.properties, key, processSchema(shape2[key], ctx, {
+      for (const key in shape3) {
+        assignProp(json2.properties, key, processSchema(shape3[key], ctx, {
           ...params,
           path: [...params.path, "properties", key]
         }));
       }
       const requiredKeys = [];
-      for (const key of Object.keys(shape2)) {
+      for (const key of Object.keys(shape3)) {
         const field = def.shape[key];
         if (ctx.io === "input" ? inputOptin(field) === void 0 : field._zod.optout === void 0) {
           requiredKeys.push(key);
@@ -44986,29 +44986,29 @@ function array(element, params) {
   return _array(ZodArray, element, params);
 }
 function keyof(schema) {
-  const shape2 = schema._zod.def.shape;
-  return _enum2(Object.keys(shape2));
+  const shape3 = schema._zod.def.shape;
+  return _enum2(Object.keys(shape3));
 }
-function object(shape2, params) {
+function object(shape3, params) {
   const def = {
     type: "object",
-    shape: shape2 ?? {},
+    shape: shape3 ?? {},
     ...util_exports.normalizeParams(params)
   };
   return new ZodObject(def);
 }
-function strictObject(shape2, params) {
+function strictObject(shape3, params) {
   return new ZodObject({
     type: "object",
-    shape: shape2,
+    shape: shape3,
     catchall: never(),
     ...util_exports.normalizeParams(params)
   });
 }
-function looseObject(shape2, params) {
+function looseObject(shape3, params) {
   return new ZodObject({
     type: "object",
-    shape: shape2,
+    shape: shape3,
     catchall: unknown(),
     ...util_exports.normalizeParams(params)
   });
@@ -46280,8 +46280,8 @@ var init_schemas2 = __esm({
     ZodInstanceOf = /* @__PURE__ */ $constructor("ZodInstanceOf", (inst, def) => {
       ZodCustom.init(inst, def);
     }, {
-      properties(shape2, params) {
-        return this.check(_properties(shape2, params));
+      properties(shape3, params) {
+        return this.check(_properties(shape3, params));
       }
     });
     stringbool = (...args) => _stringbool({
@@ -46743,13 +46743,13 @@ function convertBaseSchema(schema, ctx) {
       break;
     }
     case "object": {
-      const shape2 = {};
+      const shape3 = {};
       const properties = schema.properties || {};
       const requiredSet = new Set(schema.required || []);
       const additionalSchema = typeof schema.additionalProperties === "object" ? convertSchema(schema.additionalProperties, ctx) : void 0;
       for (const [key, propSchema] of Object.entries(properties)) {
         const propZodSchema = convertSchema(propSchema, ctx);
-        assignProp(shape2, key, requiredSet.has(key) ? propZodSchema : propZodSchema.optional());
+        assignProp(shape3, key, requiredSet.has(key) ? propZodSchema : propZodSchema.optional());
       }
       if (schema.patternProperties) {
         const patternProps = schema.patternProperties;
@@ -46761,8 +46761,8 @@ function convertBaseSchema(schema, ctx) {
           looseRecords.push(z.looseRecord(keySchema, patternValue));
         }
         const schemasToIntersect = [];
-        if (Object.keys(shape2).length > 0) {
-          schemasToIntersect.push(z.object(shape2).passthrough());
+        if (Object.keys(shape3).length > 0) {
+          schemasToIntersect.push(z.object(shape3).passthrough());
         }
         schemasToIntersect.push(...looseRecords);
         if (schemasToIntersect.length === 0) {
@@ -46777,7 +46777,7 @@ function convertBaseSchema(schema, ctx) {
           zodSchema = result;
         }
         if (schema.additionalProperties === false) {
-          const propertyKeys = Object.keys(shape2);
+          const propertyKeys = Object.keys(shape3);
           const patterns = patternKeys.map((p) => new RegExp(p));
           const basePatternSchema = zodSchema;
           zodSchema = zodSchema.check((payload) => {
@@ -46802,7 +46802,7 @@ function convertBaseSchema(schema, ctx) {
           });
         }
       } else {
-        const objectSchema = z.object(shape2);
+        const objectSchema = z.object(shape3);
         if (schema.additionalProperties === false) {
           zodSchema = objectSchema.strict();
         } else if (additionalSchema) {
@@ -47943,7 +47943,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express15 = __toESM(require_express2(), 1);
+var import_express16 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -52360,14 +52360,265 @@ providerOffersRouter.delete(
   })
 );
 
-// apps/api/src/modules/booking/booking.routes.ts
-var import_express12 = __toESM(require_express2(), 1);
+// apps/api/src/modules/dashboard/cafe.routes.ts
 var import_node_crypto7 = require("crypto");
+var import_express12 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var bookingRouter = (0, import_express12.Router)();
-var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto7.randomBytes)(3).toString("hex").toUpperCase()}`;
+var FEE_KEY = "cafe_redemption_fee";
+var FEE_DEFAULT = "5.00";
+var CODE_DAYS = 7;
+var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newCode() {
+  let out = "";
+  for (let i = 0; i < 8; i += 1) out += ALPHABET[(0, import_node_crypto7.randomInt)(ALPHABET.length)];
+  return out;
+}
+async function feeValue(prisma2) {
+  const row = await prisma2.platformSetting.findUnique({ where: { key: FEE_KEY } });
+  return row?.value ?? FEE_DEFAULT;
+}
+function shape2(row) {
+  return {
+    id: row.id,
+    code: row.code,
+    status: row.status,
+    issuedAt: row.issuedAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+    redeemedAt: row.redeemedAt?.toISOString() ?? null,
+    cancelledAt: row.cancelledAt?.toISOString() ?? null,
+    feeAmount: row.feeAmount?.toString() ?? null,
+    feeCurrency: row.feeCurrency,
+    offer: { id: row.offer.id, title: row.offer.title, restaurant: row.offer.restaurant?.name ?? null }
+  };
+}
+var SELECT = {
+  id: true,
+  code: true,
+  status: true,
+  issuedAt: true,
+  expiresAt: true,
+  redeemedAt: true,
+  cancelledAt: true,
+  feeAmount: true,
+  feeCurrency: true,
+  offer: { select: { id: true, title: true, restaurant: { select: { name: true } } } }
+};
+var cafeStudentRouter = (0, import_express12.Router)();
+cafeStudentRouter.use(requireAuth, requireRole("STUDENT"));
+cafeStudentRouter.get(
+  "/cafe-codes",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const rows = await prisma2.cafeCode.findMany({
+      where: { studentId: req.auth.userId },
+      orderBy: { issuedAt: "desc" },
+      take: 20,
+      select: SELECT
+    });
+    sendData(res, { codes: rows.map(shape2) });
+  })
+);
+cafeStudentRouter.post(
+  "/cafe-codes",
+  asyncHandler(async (req, res) => {
+    const parsed2 = external_exports.object({ offerId: external_exports.string().min(1) }).safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const offer = await prisma2.offer.findFirst({
+      where: { id: parsed2.data.offerId, status: "APPROVED" },
+      select: { id: true, endsAt: true, restaurantId: true }
+    });
+    if (!offer) throw HttpError.notFound("That offer is not open.");
+    if (offer.endsAt.getTime() <= Date.now()) throw new HttpError(409, "CONFLICT", "That offer has ended.");
+    const open2 = await prisma2.cafeCode.findFirst({
+      where: { studentId: req.auth.userId, offerId: offer.id, status: "ISSUED", expiresAt: { gt: /* @__PURE__ */ new Date() } },
+      select: SELECT
+    });
+    if (open2) {
+      sendData(res, { code: shape2(open2), reused: true });
+      return;
+    }
+    const expiresAt = new Date(Date.now() + CODE_DAYS * 24 * 60 * 60 * 1e3);
+    const created = await prisma2.$transaction(async (tx) => {
+      const row = await tx.cafeCode.create({
+        data: { code: newCode(), offerId: offer.id, studentId: req.auth.userId, expiresAt },
+        select: SELECT
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "CAFE_CODE_ISSUED",
+          entityType: "CafeCode",
+          entityId: row.id,
+          after: { offerId: offer.id, expiresAt: expiresAt.toISOString() },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return row;
+    });
+    sendData(res, { code: shape2(created), reused: false }, 201);
+  })
+);
+cafeStudentRouter.post(
+  "/cafe-codes/:codeId/cancel",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const existing = await prisma2.cafeCode.findFirst({
+      where: { id: String(req.params.codeId), studentId: req.auth.userId },
+      select: { id: true, status: true }
+    });
+    if (!existing) throw HttpError.notFound("That code is not yours.");
+    if (existing.status !== "ISSUED") {
+      throw new HttpError(409, "CONFLICT", "Only a code that has not been used can be cancelled.");
+    }
+    const row = await prisma2.$transaction(async (tx) => {
+      const updated = await tx.cafeCode.update({
+        where: { id: existing.id },
+        data: { status: "CANCELLED", cancelledAt: /* @__PURE__ */ new Date() },
+        select: SELECT
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "CAFE_CODE_CANCELLED",
+          entityType: "CafeCode",
+          entityId: updated.id,
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return updated;
+    });
+    sendData(res, { code: shape2(row) });
+  })
+);
+var cafeProviderRouter = (0, import_express12.Router)();
+cafeProviderRouter.use(requireAuth, requireRole("RESTAURANT_OWNER"));
+cafeProviderRouter.post(
+  "/cafe-codes/redeem",
+  asyncHandler(async (req, res) => {
+    const parsed2 = external_exports.object({ code: external_exports.string().trim().min(4).max(12) }).safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const restaurant = await prisma2.restaurant.findFirst({
+      where: { ownerId: req.auth.userId },
+      select: { id: true }
+    });
+    if (!restaurant) throw HttpError.notFound("That account has no restaurant.");
+    const code = parsed2.data.code.toUpperCase();
+    const row = await prisma2.cafeCode.findFirst({
+      where: { code, offer: { restaurantId: restaurant.id } },
+      select: { ...SELECT, status: true }
+    });
+    if (!row) throw HttpError.notFound("That code does not belong to this cafe.");
+    if (row.status === "REDEEMED") throw new HttpError(409, "CONFLICT", "That code has already been used.");
+    if (row.status === "CANCELLED") throw new HttpError(409, "CONFLICT", "That code was cancelled.");
+    if (row.expiresAt.getTime() <= Date.now()) {
+      await prisma2.cafeCode.update({ where: { id: row.id }, data: { status: "EXPIRED" } });
+      throw new HttpError(409, "CONFLICT", "That code has expired.");
+    }
+    const fee = await feeValue(prisma2);
+    const updated = await prisma2.$transaction(async (tx) => {
+      const moved = await tx.cafeCode.updateMany({
+        where: { id: row.id, status: "ISSUED" },
+        data: { status: "REDEEMED", redeemedAt: /* @__PURE__ */ new Date(), redeemedById: req.auth.userId, feeAmount: fee }
+      });
+      if (moved.count === 0) throw new HttpError(409, "CONFLICT", "That code has already been used.");
+      const fresh = await tx.cafeCode.findUniqueOrThrow({ where: { id: row.id }, select: SELECT });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "CAFE_CODE_REDEEMED",
+          entityType: "CafeCode",
+          entityId: row.id,
+          after: { fee, restaurantId: restaurant.id },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return fresh;
+    });
+    sendData(res, { code: shape2(updated) });
+  })
+);
+cafeProviderRouter.get(
+  "/cafe-codes/redeemed",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const restaurant = await prisma2.restaurant.findFirst({
+      where: { ownerId: req.auth.userId },
+      select: { id: true }
+    });
+    if (!restaurant) throw HttpError.notFound("That account has no restaurant.");
+    const rows = await prisma2.cafeCode.findMany({
+      where: { status: "REDEEMED", offer: { restaurantId: restaurant.id } },
+      orderBy: { redeemedAt: "desc" },
+      take: 50,
+      select: SELECT
+    });
+    sendData(res, {
+      redemptions: rows.map(shape2),
+      totalFee: rows.reduce((sum, row) => sum + Number(row.feeAmount ?? 0), 0).toFixed(2)
+    });
+  })
+);
+var cafeAdminRouter = (0, import_express12.Router)();
+cafeAdminRouter.use(requireAuth, requireRole("ADMIN"));
+cafeAdminRouter.get(
+  "/cafe-fee",
+  asyncHandler(async (_req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    sendData(res, { fee: await feeValue(prisma2), currency: "EGP" });
+  })
+);
+cafeAdminRouter.patch(
+  "/cafe-fee",
+  asyncHandler(async (req, res) => {
+    const parsed2 = external_exports.object({ fee: external_exports.string().regex(/^\d{1,4}(\.\d{1,2})?$/) }).safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const before = await feeValue(prisma2);
+    await prisma2.$transaction(async (tx) => {
+      await tx.platformSetting.upsert({
+        where: { key: FEE_KEY },
+        create: { key: FEE_KEY, value: parsed2.data.fee, updatedById: req.auth.userId },
+        update: { value: parsed2.data.fee, updatedById: req.auth.userId }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "SETTING_UPDATED",
+          entityType: "PlatformSetting",
+          entityId: FEE_KEY,
+          before: { fee: before },
+          after: { fee: parsed2.data.fee },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+    });
+    sendData(res, { fee: parsed2.data.fee, currency: "EGP" });
+  })
+);
+
+// apps/api/src/modules/booking/booking.routes.ts
+var import_express13 = __toESM(require_express2(), 1);
+var import_node_crypto8 = require("crypto");
+init_zod();
+init_prisma();
+init_http();
+var bookingRouter = (0, import_express13.Router)();
+var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto8.randomBytes)(3).toString("hex").toUpperCase()}`;
 var cents = (value) => Math.round(Number(value ?? 0) * 100);
 var money5 = (value) => (value / 100).toFixed(2);
 var mobile = external_exports.string().trim().regex(/^(?:\+20|0)1[0125][0-9]{8}$/);
@@ -53063,11 +53314,11 @@ bookingRouter.post(
 );
 
 // apps/api/src/modules/ai/ai.routes.ts
-var import_express13 = __toESM(require_express2(), 1);
+var import_express14 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var aiRouter = (0, import_express13.Router)();
+var aiRouter = (0, import_express14.Router)();
 var askInput = external_exports.object({
   message: external_exports.string().trim().min(2).max(600),
   locale: external_exports.enum(["ar", "en"]).default("ar"),
@@ -53217,8 +53468,8 @@ function labelOf(service, ar) {
 }
 
 // apps/api/src/modules/complaints/complaint.routes.ts
-var import_express14 = __toESM(require_express2(), 1);
-var import_node_crypto8 = require("crypto");
+var import_express15 = __toESM(require_express2(), 1);
+var import_node_crypto9 = require("crypto");
 var import_client4 = require("@prisma/client");
 init_zod();
 init_prisma();
@@ -53226,7 +53477,7 @@ init_http();
 var TARGETS = ["TRIP", "PROPERTY", "RESTAURANT", "OFFER", "USER", "OTHER"];
 var CATEGORIES = ["ORDER", "RIDE", "HOUSING", "RESERVATION", "ACCOUNT", "PAYMENT", "OTHER"];
 var DECISIONS = ["IN_REVIEW", "RESOLVED", "REJECTED", "CLOSED"];
-var reference2 = () => `SAHL-C-${(0, import_node_crypto8.randomBytes)(3).toString("hex").toUpperCase()}`;
+var reference2 = () => `SAHL-C-${(0, import_node_crypto9.randomBytes)(3).toString("hex").toUpperCase()}`;
 function parse4(schema, body) {
   const parsed2 = schema.safeParse(body);
   if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
@@ -53242,7 +53493,7 @@ var decideInput = external_exports.object({
   decision: external_exports.enum(DECISIONS),
   resolution: external_exports.string().trim().max(1e3).optional()
 });
-var complaintRouter = (0, import_express14.Router)();
+var complaintRouter = (0, import_express15.Router)();
 complaintRouter.use(requireAuth);
 complaintRouter.post(
   "/me/complaints",
@@ -53316,7 +53567,7 @@ complaintRouter.get(
     });
   })
 );
-var adminComplaintRouter = (0, import_express14.Router)();
+var adminComplaintRouter = (0, import_express15.Router)();
 adminComplaintRouter.use(requireAuth, requireRole("ADMIN"));
 adminComplaintRouter.get(
   "/complaints",
@@ -53454,7 +53705,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express15.default)();
+  const app2 = (0, import_express16.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -53464,8 +53715,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express15.default.json({ limit: "256kb" }));
-  app2.use(import_express15.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express16.default.json({ limit: "256kb" }));
+  app2.use(import_express16.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -53489,6 +53740,9 @@ function createApp() {
   app2.use("/api/v1/provider", providerRouter);
   app2.use("/api/v1/provider", providerDashboardRouter);
   app2.use("/api/v1/provider", providerOffersRouter);
+  app2.use("/api/v1/provider", cafeProviderRouter);
+  app2.use("/api/v1/admin", cafeAdminRouter);
+  app2.use("/api/v1/student", cafeStudentRouter);
   app2.use("/api/v1", bookingRouter);
   app2.use("/api/v1", aiRouter);
   app2.use("/api/v1", complaintRouter);

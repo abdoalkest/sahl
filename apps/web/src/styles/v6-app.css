@@ -205,7 +205,7 @@ h3 {
 /* The mark: one green tile, one white stroke, one orange point. */
 .sahl-logo__tile { fill: var(--a-green); }
 .sahl-logo__glyph { stroke: #fff; }
-.sahl-logo__dot { fill: var(--a-orange); }
+.sahl-logo__bar { fill: var(--a-orange); }
 
 .sahl-footer .sahl-logo__tile { fill: #fff; }
 .sahl-footer .sahl-logo__glyph { stroke: var(--a-green); }

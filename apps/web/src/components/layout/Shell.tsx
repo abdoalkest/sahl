@@ -41,9 +41,10 @@ import { useSceneMotion } from '../../pages/public/variants/motion';
 /* ------------------------------------------------------------------ */
 
 /**
- * The mark is an S drawn as one stroke, closed by an orange point: the letter
- * of SAHL, and the full stop that says the work is done. It holds at 16px in a
- * favicon because it is a single weight, a single curve and a single dot.
+ * The mark is a gate: a low wide arch standing clear of a broad orange
+ * threshold. The gap between the two is what keeps it reading as a doorway at
+ * 16px instead of a padlock. It is the same drawing in the header, the footer
+ * and the favicon.
  * The lockup carries both names: the one you are reading in, then the other.
  */
 export function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
@@ -55,11 +56,11 @@ export function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
           <rect className="sahl-logo__tile" width="32" height="32" rx="9" />
           <path
             className="sahl-logo__glyph"
-            d="M20.6 11.6a4.7 4.7 0 0 0-8.6 2.9c0 3.9 8.4 4.3 8.4 8.3a4.7 4.7 0 0 1-8.6 2.6"
-            strokeWidth="2.7"
+            d="M7.8 22.2V17.4a8.2 8.2 0 0 1 16.4 0v4.8"
+            strokeWidth="3"
             strokeLinecap="round"
           />
-          <circle className="sahl-logo__dot" cx="24.4" cy="24.4" r="2.4" />
+          <rect className="sahl-logo__bar" x="4.4" y="23.2" width="23.2" height="2.6" rx="1.3" />
         </svg>
       </span>
       <span className="sahl-logo__text">

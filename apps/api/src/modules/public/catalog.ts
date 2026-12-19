@@ -70,8 +70,8 @@ export async function loadCatalog(prisma: PrismaClient, service: Service, filter
   } else {
     const rows=await prisma.rideTrip.findMany({skip,take,orderBy:[{departAt:'asc'},{id:'asc'}],where:{id,status:'PUBLISHED',publishedAt:{lte:now},departAt:{...((filters.date)?dayBounds(filters.date):{}),gt:now},seatsBooked:{lt:prisma.rideTrip.fields.seatsTotal},seatPrice:price,
       originLabel:filters.start?contains(filters.start):undefined,destinationLabel:filters.end?contains(filters.end):undefined,vehicle:{status:'VERIFIED'},driverProfile:{user:ownerApproved('DRIVER')},OR:q?[{originLabel:contains(q)},{destinationLabel:contains(q)}]:undefined},
-      include:{vehicle:{select:{make:true,model:true}},driverProfile:{select:{user:{select:{fullName:true}}}}}});
-    items=rows.filter(r=>!filters.seats||r.seatsTotal-r.seatsBooked>=filters.seats).map(r=>({id:r.id,title:r.originLabel,description:r.description,kind:'RIDE',price:r.seatPrice.toFixed(2),provider:r.driverProfile.user.fullName,images:[],extras:{destination:r.destinationLabel,departure:r.departAt.toISOString(),available:r.seatsTotal-r.seatsBooked,vehicle:`${r.vehicle.make} ${r.vehicle.model}`,verified:true}}));
+      include:{vehicle:{select:{make:true,model:true}},driverProfile:{select:{user:{select:{fullName:true,fullNameEn:true}}}}}});
+    items=rows.filter(r=>!filters.seats||r.seatsTotal-r.seatsBooked>=filters.seats).map(r=>({id:r.id,title:r.originLabel,description:r.description,kind:'RIDE',price:r.seatPrice.toFixed(2),provider:(filters.locale==='en'?(r.driverProfile.user.fullNameEn??r.driverProfile.user.fullName):r.driverProfile.user.fullName),images:[],extras:{destination:r.destinationLabel,departure:r.departAt.toISOString(),available:r.seatsTotal-r.seatsBooked,vehicle:`${r.vehicle.make} ${r.vehicle.model}`,verified:true}}));
   }
   if (id && items[0]) {
     const targetType = {offers:'OFFER','study-spots':'STUDY_SPOT',housing:'PROPERTY',transport:'TRIP'} as const;

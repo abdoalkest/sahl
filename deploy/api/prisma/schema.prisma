@@ -55,6 +55,8 @@ model User {
   phone           String     @unique
   passwordHash    String
   fullName        String
+  /// The name as it should read on the English pages.
+  fullNameEn      String?
   role            Role
   status          UserStatus @default(ACTIVE)
   preferredLocale Locale     @default(AR)

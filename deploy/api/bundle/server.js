@@ -49750,9 +49750,9 @@ async function loadCatalog(prisma2, service, filters, id2) {
         driverProfile: { user: ownerApproved("DRIVER") },
         OR: q ? [{ originLabel: contains(q) }, { destinationLabel: contains(q) }] : void 0
       },
-      include: { vehicle: { select: { make: true, model: true } }, driverProfile: { select: { user: { select: { fullName: true } } } } }
+      include: { vehicle: { select: { make: true, model: true } }, driverProfile: { select: { user: { select: { fullName: true, fullNameEn: true } } } } }
     });
-    items = rows.filter((r) => !filters.seats || r.seatsTotal - r.seatsBooked >= filters.seats).map((r) => ({ id: r.id, title: r.originLabel, description: r.description, kind: "RIDE", price: r.seatPrice.toFixed(2), provider: r.driverProfile.user.fullName, images: [], extras: { destination: r.destinationLabel, departure: r.departAt.toISOString(), available: r.seatsTotal - r.seatsBooked, vehicle: `${r.vehicle.make} ${r.vehicle.model}`, verified: true } }));
+    items = rows.filter((r) => !filters.seats || r.seatsTotal - r.seatsBooked >= filters.seats).map((r) => ({ id: r.id, title: r.originLabel, description: r.description, kind: "RIDE", price: r.seatPrice.toFixed(2), provider: filters.locale === "en" ? r.driverProfile.user.fullNameEn ?? r.driverProfile.user.fullName : r.driverProfile.user.fullName, images: [], extras: { destination: r.destinationLabel, departure: r.departAt.toISOString(), available: r.seatsTotal - r.seatsBooked, vehicle: `${r.vehicle.make} ${r.vehicle.model}`, verified: true } }));
   }
   if (id2 && items[0]) {
     const targetType = { offers: "OFFER", "study-spots": "STUDY_SPOT", housing: "PROPERTY", transport: "TRIP" };

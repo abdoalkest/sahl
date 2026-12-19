@@ -6,6 +6,7 @@ import { formatDay as day, formatDateTime as when, formatMoney as egp, formatNum
 import { DashboardShell } from '../../components/layout/Shell';
 import { ArrowForwardIcon } from '../../components/icons';
 import { CafeCodesPanel } from '../../components/cafe/CafeCodesPanel';
+import { StudentPicks } from '../../components/student/StudentPicks';
 
 const BOOKING_STATUS: Record<string, [string, string]> = {
   REQUESTED: ['في انتظار السائق', 'Waiting on the driver'],
@@ -318,6 +319,7 @@ export function StudentDashboardPage() {
                 </ul>
               )}
             </section>
+            <StudentPicks />
             <CafeCodesPanel scope="student" />
           </>
         )}

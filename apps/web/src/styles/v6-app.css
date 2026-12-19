@@ -1580,6 +1580,41 @@ textarea.sahl-input,
   margin-block-start: 2px;
 }
 
+/* What a student can do today, on the dashboard: three columns, two rows each. */
+.dsh__picks { display: grid; gap: var(--a-3); }
+.dsh__pickshead { display: grid; gap: 4px; }
+.dsh__pickstitle { margin: 0; font-size: var(--a-20); font-weight: 700; }
+.dsh__picksnote { margin: 0; font-size: var(--a-13, 13px); color: var(--a-ink-3); }
+.dsh__pickcols { display: grid; gap: var(--a-5); grid-template-columns: 1fr; }
+@media (min-width: 760px) { .dsh__pickcols { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.dsh__pickcol { display: grid; gap: var(--a-2); align-content: start; }
+.dsh__pickcolhead {
+  margin: 0 0 2px;
+  font-size: var(--a-12);
+  font-weight: 600;
+  color: var(--a-ink-3);
+  border-block-end: 1px solid var(--a-rule);
+  padding-block-end: 6px;
+}
+.dsh__pick {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 6px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: inherit;
+}
+.dsh__pick:hover { background: #f6f8f6; }
+.dsh__pick img,
+.dsh__pickblank { inline-size: 56px; block-size: 44px; object-fit: cover; border-radius: 4px; background: #e8efe9; }
+.dsh__pickbody { display: grid; gap: 2px; min-inline-size: 0; }
+.dsh__pickname { font-size: var(--a-13, 13px); font-weight: 600; line-height: 1.45; }
+.dsh__pickmeta { font-size: var(--a-12); color: var(--a-ink-3); }
+.dsh__pickempty { margin: 0; font-size: var(--a-12); color: var(--a-ink-3); }
+.dsh__pickmore { font-size: var(--a-12); font-weight: 600; color: var(--a-green); text-decoration: none; }
+
 /* The count sits on the line above the cards, so a short list still reads as a list. */
 .catalog__count {
   margin: 0 0 var(--a-3);

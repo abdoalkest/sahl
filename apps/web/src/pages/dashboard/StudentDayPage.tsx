@@ -6,6 +6,7 @@ import { api, ApiRequestError, type StudentDashboard } from '../../lib/api';
 import { formatDay, formatLongDay, formatMoney, formatNumber, isolate } from '../../lib/format';
 import { api as apiClient } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
+import { StudentPicks } from '../../components/student/StudentPicks';
 
 const RESERVATION_STATUS: Record<string, [string, string]> = {
   REQUESTED: ['مستني تأكيد المكان', 'Waiting on the place'],
@@ -284,6 +285,8 @@ export function StudentDayPage() {
                 </ul>
               </section>
             )}
+
+            <StudentPicks />
 
             <nav className="day__foot" aria-label={L('بقية حسابك', 'The rest of your account')}>
               <Link to="/rides">{L('الرحلات', 'Rides')}</Link>

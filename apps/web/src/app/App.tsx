@@ -31,6 +31,7 @@ import { DriverDashboardPage } from '../pages/dashboard/DriverDashboardPage';
 import { PropertyDashboardPage } from '../pages/dashboard/PropertyDashboardPage';
 import { RestaurantDashboardPage } from '../pages/dashboard/RestaurantDashboardPage';
 import { AdminOverviewPage } from '../pages/admin/AdminOverviewPage';
+import { CafesPage } from '../pages/public/CafesPage';
 import { ComplaintsPage } from '../pages/app/ComplaintsPage';
 
 type Localized = readonly [string, string];
@@ -90,6 +91,7 @@ export function App() {
           {(['about','services','faq','contact','privacy','terms','transport-policy','payment-policy','ai'] as const).map(page =>
             <Route key={page} path={`/${page}`} element={<PublicShell><Information page={page}/></PublicShell>} />,
           )}
+          <Route path="/cafes" element={<PublicShell><CafesPage /></PublicShell>} />
           <Route path="/login" element={<SignInPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify" element={<VerifyPage />} />

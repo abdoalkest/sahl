@@ -14,6 +14,7 @@ export const dictionary = {
   'nav.services': { ar: 'الخدمات', en: 'Services' },
   'nav.offers': { ar: 'العروض', en: 'Offers' },
   'nav.housing': { ar: 'السكن', en: 'Housing' },
+  'nav.cafes': { ar: 'الكافيهات', en: 'Cafes' },
   'nav.more': { ar: 'المزيد', en: 'More' },
   'nav.assistant': { ar: 'مساعد سهل', en: 'Assistant' },
   'nav.about': { ar: 'من نحن', en: 'About' },

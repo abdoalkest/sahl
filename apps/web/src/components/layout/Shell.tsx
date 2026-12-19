@@ -134,6 +134,7 @@ const PUBLIC_LINKS = [
   { to: '/', key: 'nav.home' as const, icon: 'home' },
   { to: '/services', key: 'nav.services' as const, icon: 'list' },
   { to: '/offers', key: 'nav.offers' as const, icon: 'tag' },
+  { to: '/cafes', key: 'nav.cafes' as const, icon: 'tag' },
   { to: '/housing', key: 'nav.housing' as const, icon: 'home' },
 ] as const;
 

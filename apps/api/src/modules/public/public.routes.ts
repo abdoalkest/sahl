@@ -93,3 +93,59 @@ publicRouter.post('/contact', rateLimit({windowMs:60*60*1000,limit:3,standardHea
   catch { throw HttpError.databaseUnavailable(); }
   sendData(res,{received:true},201);
 }));
+
+/**
+ * The cafes that take a SAHL code. A cafe is public only when it is verified,
+ * active, and has an approved offer running right now, so the page can never
+ * show a cafe a student could not actually use.
+ */
+publicRouter.get(
+  '/cafes',
+  asyncHandler(async (_req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const now = new Date();
+    const rows = await prisma.restaurant.findMany({
+      where: {
+        businessType: 'CAFE',
+        isActive: true,
+        verificationStatus: 'VERIFIED',
+        offers: { some: { status: 'APPROVED', startsAt: { lte: now }, endsAt: { gt: now } } },
+      },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true, name: true, area: true, addressLine: true, logoUrl: true, phone: true,
+        offers: {
+          where: { status: 'APPROVED', startsAt: { lte: now }, endsAt: { gt: now } },
+          orderBy: { discountValue: 'desc' },
+          take: 1,
+          select: { id: true, title: true, discountType: true, discountValue: true, price: true, terms: true, endsAt: true },
+        },
+      },
+    });
+    sendData(res, {
+      cafes: rows.map((row) => {
+        const offer = row.offers[0];
+        return {
+          id: row.id,
+          name: row.name,
+          area: row.area,
+          address: row.addressLine,
+          logoUrl: row.logoUrl,
+          phone: row.phone,
+          offer: offer
+            ? {
+                id: offer.id,
+                title: offer.title,
+                discountType: offer.discountType,
+                discountValue: offer.discountValue?.toFixed(2) ?? null,
+                price: offer.price?.toFixed(2) ?? null,
+                terms: offer.terms,
+                endsAt: offer.endsAt.toISOString(),
+              }
+            : null,
+        };
+      }),
+    });
+  }),
+);

@@ -131,6 +131,7 @@ export function HomeV6() {
             <Link to="/transport">{L('الرحلات', 'Rides')}</Link>
             <Link to="/study-spots">{L('المذاكرة', 'Study spots')}</Link>
             <Link to="/offers">{L('العروض', 'Offers')}</Link>
+            <Link to="/cafes">{L('الكافيهات', 'Cafes')}</Link>
             <Link to="/about">{L('عن سهل', 'About')}</Link>
           </nav>
           <div className="s6__headeractions">
@@ -661,6 +662,7 @@ export function HomeV6() {
               <Link to="/transport">{L('الرحلات', 'Rides')}</Link>
               <Link to="/study-spots">{L('المذاكرة', 'Study spots')}</Link>
               <Link to="/offers">{L('العروض', 'Offers')}</Link>
+              <Link to="/cafes">{L('الكافيهات', 'Cafes')}</Link>
             </div>
             <div className="s6__footcol">
               <p className="s6__foothead">{L('الحساب', 'Account')}</p>

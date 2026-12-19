@@ -1,0 +1,132 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useLocale } from '../../i18n/LocaleContext';
+import { useAuth } from '../../auth/AuthContext';
+import { ApiRequestError, catalogRequest } from '../../lib/api';
+import { formatMoney } from '../../lib/format';
+import { placeLabel } from '../../lib/places';
+import { Button } from '../../components/ui/primitives';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/patterns';
+
+/**
+ * The cafes that take a SAHL code. Every card is a real cafe with a real offer:
+ * the student takes a seven-day code here, shows it at the counter, and the cafe
+ * records one use. It is a demo discount — no money moves — and the page says so.
+ */
+
+type Cafe = {
+  id: string;
+  name: string;
+  area: string;
+  address: string;
+  logoUrl: string | null;
+  offer: { id: string; title: string; discountType: string; discountValue: string | null; price: string | null; terms: string | null } | null;
+};
+
+export function CafesPage() {
+  const { locale } = useLocale();
+  const { state } = useAuth();
+  const navigate = useNavigate();
+  const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
+  const [cafes, setCafes] = useState<Cafe[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [code, setCode] = useState<{ cafeId: string; code: string; expiresAt: string } | null>(null);
+
+  useEffect(() => {
+    catalogRequest<{ cafes: Cafe[] }>('/public/cafes')
+      .then((result) => setCafes(result.cafes))
+      .catch((caught: unknown) =>
+        setError(caught instanceof ApiRequestError ? caught.message : L('مش قادرين نجيب الكافيهات.', 'Could not load the cafes.')),
+      );
+  }, [locale]);
+
+  const takeCode = async (cafe: Cafe) => {
+    if (!cafe.offer) return;
+    if (state.status !== 'signedIn') {
+      navigate(`/login?next=${encodeURIComponent('/cafes')}`);
+      return;
+    }
+    setBusy(cafe.id);
+    try {
+      const result = await catalogRequest<{ code: { code: string; expiresAt: string }; reused: boolean }>('/student/cafe-codes', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ offerId: cafe.offer.id }),
+      });
+      setCode({ cafeId: cafe.id, code: result.code.code, expiresAt: result.code.expiresAt });
+    } catch (caught) {
+      setError(caught instanceof ApiRequestError ? caught.message : L('الكود ما طلعش.', 'The code did not go through.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <header className="page-head">
+        <div className="container">
+          <span className="eyebrow">{L('الطعام والكافيهات', 'Food and cafes')}</span>
+          <h1 className="page-head__title">{L('كافيهات بتاخد كود سهل', 'Cafes that take a SAHL code')}</h1>
+          <p className="page-head__subtitle">
+            {L(
+              'خد كود من هنا، قوله على الكاشير، والكافيه يسجّل استخدام واحد. خصم تجريبي — مفيش فلوس بتتحرك.',
+              'Take a code here, say it at the counter, and the cafe records one use. Demo discount: no money moves.',
+            )}
+          </p>
+        </div>
+      </header>
+      <div className="container page-body">
+        {!cafes && !error && <LoadingState label={L('بنجهز الكافيهات', 'Loading the cafes')} />}
+        {error && <ErrorState title={L('حصلت مشكلة', 'Something went wrong')} body={error} retryLabel={L('جرّب تاني', 'Try again')} />}
+        {cafes && cafes.length === 0 && (
+          <EmptyState
+            title={L('مفيش كافيهات مشتركة لسه', 'No cafes have joined yet')}
+            body={L('أول ما كافيه يشترك في نظام الكود هيظهر هنا.', 'The first cafe to join the code system shows up here.')}
+          />
+        )}
+        {cafes && cafes.length > 0 && (
+          <>
+            <p className="catalog__count">
+              <b>{cafes.length}</b> {L('كافيه مشارك', 'cafes taking part')}
+            </p>
+            <div className="catalog__cards">
+              {cafes.map((cafe) => (
+                <article className="catalog__tile result-card" key={cafe.id}>
+                  {cafe.logoUrl ? (
+                    <img src={cafe.logoUrl} alt={cafe.name} loading="lazy" className="result-card__media" />
+                  ) : null}
+                  <div className="result-card__body">
+                    <h2 className="result-card__title">{cafe.name}</h2>
+                    <p className="result-card__meta">{placeLabel(cafe.area, locale)} · {cafe.address}</p>
+                    {cafe.offer && (
+                      <>
+                        <p className="result-card__meta">{cafe.offer.title}</p>
+                        <span className="result-card__deal">
+                          <span className="result-card__dealchip">
+                            {L('خصم تجريبي', 'Demo discount')} {cafe.offer.discountType === 'PERCENTAGE' ? `${Number(cafe.offer.discountValue)}%` : formatMoney(cafe.offer.discountValue, locale)}
+                          </span>
+                          {cafe.offer.price && <span className="result-card__studentprice">{formatMoney(cafe.offer.price, locale)}</span>}
+                        </span>
+                        <p className="result-card__meta">{L('الكود صالح 7 أيام، واستخدام واحد بس.', 'The code lasts 7 days and works once.')}</p>
+                      </>
+                    )}
+                    {code && code.cafeId === cafe.id ? (
+                      <p className="ops__notice" dir="ltr">
+                        {code.code}
+                      </p>
+                    ) : (
+                      <Button loading={busy === cafe.id} onClick={() => void takeCode(cafe)}>
+                        {state.status === 'signedIn' ? L('خد كود', 'Take a code') : L('سجّل دخول وخد كود', 'Sign in and take a code')}
+                      </Button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}

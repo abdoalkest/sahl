@@ -49838,6 +49838,59 @@ publicRouter.post("/contact", rate_limit_default({ windowMs: 60 * 60 * 1e3, limi
   }
   sendData(res, { received: true }, 201);
 }));
+publicRouter.get(
+  "/cafes",
+  asyncHandler(async (_req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const now = /* @__PURE__ */ new Date();
+    const rows = await prisma2.restaurant.findMany({
+      where: {
+        businessType: "CAFE",
+        isActive: true,
+        verificationStatus: "VERIFIED",
+        offers: { some: { status: "APPROVED", startsAt: { lte: now }, endsAt: { gt: now } } }
+      },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        area: true,
+        addressLine: true,
+        logoUrl: true,
+        phone: true,
+        offers: {
+          where: { status: "APPROVED", startsAt: { lte: now }, endsAt: { gt: now } },
+          orderBy: { discountValue: "desc" },
+          take: 1,
+          select: { id: true, title: true, discountType: true, discountValue: true, price: true, terms: true, endsAt: true }
+        }
+      }
+    });
+    sendData(res, {
+      cafes: rows.map((row) => {
+        const offer = row.offers[0];
+        return {
+          id: row.id,
+          name: row.name,
+          area: row.area,
+          address: row.addressLine,
+          logoUrl: row.logoUrl,
+          phone: row.phone,
+          offer: offer ? {
+            id: offer.id,
+            title: offer.title,
+            discountType: offer.discountType,
+            discountValue: offer.discountValue?.toFixed(2) ?? null,
+            price: offer.price?.toFixed(2) ?? null,
+            terms: offer.terms,
+            endsAt: offer.endsAt.toISOString()
+          } : null
+        };
+      })
+    });
+  })
+);
 
 // apps/api/src/modules/auth/auth.routes.ts
 var import_express3 = __toESM(require_express2(), 1);

@@ -2,6 +2,10 @@
 
 Student-life services for Tanta and Tanta University. Arabic is the default; English is available from the language switch. This is a foundation, not a launch or a live marketplace.
 
+## See it running
+
+The current build is at <https://sahl-ashen.vercel.app> (API health: <https://sahl-api-v2.vercel.app/api/v1/health>). Every listing on it is sample content, entered to show the platform working: the flats, the rides, the restaurant and the study spots belong to accounts created for the demonstration, not to real providers, and nothing there is a real booking or a real price from a real business. Sign in with any role and click through the dashboards to see the whole flow.
+
 ## Accounts
 
 Registration and sign-in run against the database: four self-registerable roles, each with its own form, plus an admin account provisioned from the server. Sessions are database rows behind an HttpOnly cookie, email and phone confirmation use hashed single-use codes, and password reset ends every existing session. No mail or SMS provider is wired yet, so in development the code is shown on the confirmation screen and logged by the API; production needs a provider before anyone can confirm an account.

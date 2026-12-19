@@ -40,25 +40,31 @@ import { useSceneMotion } from '../../pages/public/variants/motion';
 /* Logo                                                                */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The mark is an S drawn as one stroke, closed by an orange point: the letter
+ * of SAHL, and the full stop that says the work is done. It holds at 16px in a
+ * favicon because it is a single weight, a single curve and a single dot.
+ * The lockup carries both names: the one you are reading in, then the other.
+ */
 export function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   return (
     <Link to="/" className={`sahl-logo sahl-logo--${size}`} aria-label={t('brand.name')}>
       <span className="sahl-logo__mark" aria-hidden="true">
         <svg viewBox="0 0 32 32" width="100%" height="100%" fill="none">
-          <rect width="32" height="32" rx="9" fill="currentColor" />
+          <rect className="sahl-logo__tile" width="32" height="32" rx="9" />
           <path
-            d="M9 20.5c0-4.4 3-7.8 7-7.8s7 3.4 7 7.8"
-            stroke="#fff"
-            strokeWidth="2.2"
+            className="sahl-logo__glyph"
+            d="M20.6 11.6a4.7 4.7 0 0 0-8.6 2.9c0 3.9 8.4 4.3 8.4 8.3a4.7 4.7 0 0 1-8.6 2.6"
+            strokeWidth="2.7"
             strokeLinecap="round"
           />
-          <circle cx="16" cy="9" r="2.2" fill="#F07A26" />
+          <circle className="sahl-logo__dot" cx="24.4" cy="24.4" r="2.4" />
         </svg>
       </span>
       <span className="sahl-logo__text">
         <span className="sahl-logo__name">{t('brand.name')}</span>
-        <span className="sahl-logo__tag">{t('brand.tagline')}</span>
+        <span className="sahl-logo__tag">{locale === 'ar' ? 'SAHL' : 'سهل'}</span>
       </span>
     </Link>
   );

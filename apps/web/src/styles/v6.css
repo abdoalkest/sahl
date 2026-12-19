@@ -107,17 +107,10 @@
   gap: var(--s6-4);
   height: var(--s6-header);
 }
-.s6__mark {
-  font-family: var(--s6-display);
-  font-size: 1.3rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: var(--s6-green);
-}
 .s6__nav { display: none; gap: var(--s6-5); justify-self: center; }
 .s6__nav a { font-size: var(--s6-t-sm); color: var(--s6-ink-2); }
 .s6__nav a:hover { color: var(--s6-green); }
-.s6__headeractions { display: flex; align-items: center; gap: var(--s6-3); }
+.s6__headeractions { display: flex; align-items: center; gap: var(--s6-3); justify-self: end; }
 .s6__lang {
   border: 0;
   background: none;
@@ -192,7 +185,16 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to left, rgba(4, 30, 23, 0.82) 0%, rgba(4, 30, 23, 0.6) 42%, rgba(4, 30, 23, 0.18) 72%, rgba(4, 30, 23, 0.05) 100%);
+  background:
+    linear-gradient(to top, rgba(4, 30, 23, 0.74) 0%, rgba(4, 30, 23, 0.36) 36%, rgba(4, 30, 23, 0) 66%),
+    linear-gradient(to left, rgba(4, 30, 23, 0.86) 0%, rgba(4, 30, 23, 0.6) 44%, rgba(4, 30, 23, 0.16) 76%, rgba(4, 30, 23, 0.04) 100%);
+}
+
+/* The text column follows the reading direction, so the scrim has to as well. */
+[dir='ltr'] .s6__heroimg::after {
+  background:
+    linear-gradient(to top, rgba(4, 30, 23, 0.74) 0%, rgba(4, 30, 23, 0.36) 36%, rgba(4, 30, 23, 0) 66%),
+    linear-gradient(to right, rgba(4, 30, 23, 0.86) 0%, rgba(4, 30, 23, 0.6) 44%, rgba(4, 30, 23, 0.16) 76%, rgba(4, 30, 23, 0.04) 100%);
 }
 .s6__heroin {
   position: relative;
@@ -219,6 +221,9 @@
   line-height: 1.04;
   letter-spacing: -0.03em;
   max-width: 16ch;
+  /* the app layer sets every h1 to deep green; on the hero photo that is unreadable */
+  color: #fff;
+  text-shadow: 0 1px 24px rgba(4, 30, 23, 0.35);
 }
 .s6__herosub { font-size: var(--s6-t-md); line-height: 1.7; color: rgba(255, 255, 255, 0.86); max-width: 44ch; }
 .s6__heroact { display: flex; flex-wrap: wrap; gap: var(--s6-3); align-items: center; }
@@ -298,7 +303,7 @@
   transition: border-color 160ms ease, transform 160ms ease;
 }
 .s6__card:hover { border-color: var(--s6-green-soft); }
-.s6__cardimg { aspect-ratio: 3.4 / 1; overflow: hidden; background: var(--s6-line-2); }
+.s6__cardimg { aspect-ratio: 2.8 / 1; overflow: hidden; background: var(--s6-line-2); }
 .s6__cardimg img { transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1); }
 .s6__card:hover .s6__cardimg img { transform: scale(1.04); }
 .s6__cardbody { display: grid; gap: var(--s6-2); padding: var(--s6-4); align-content: start; }
@@ -455,7 +460,7 @@
   .s6__sectionhead { grid-template-columns: 1.15fr 1fr; align-items: end; gap: var(--s6-6); }
   .s6__sectionhead > .s6__eyebrow { grid-column: 1 / -1; }
   .s6__rail { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
-  .s6__cardimg { aspect-ratio: 3.4 / 1; }
+  .s6__cardimg { aspect-ratio: 2.6 / 1; }
   .s6__statsin { padding-block: var(--s6-9); grid-template-columns: 0.9fr 1.6fr; align-items: start; gap: var(--s6-8); }
   .s6__steps { gap: var(--s6-5); }
   .s6__step { padding: var(--s6-6); }
@@ -546,6 +551,11 @@
   .s6 .s6__headeractions > .s6__btn {
     display: none;
   }
+
+  /* The section nav is hidden here, so the header is two columns: the lockup
+     and the actions. Without this the actions fall into the empty middle
+     column and float in the centre of the bar. */
+  .s6__headerin { grid-template-columns: auto 1fr; }
 }
 
 .s6__drawer {

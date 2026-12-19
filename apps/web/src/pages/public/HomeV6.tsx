@@ -5,6 +5,7 @@ import { usePublicHome } from './usePublicHome';
 import { useLocale } from '../../i18n/LocaleContext';
 import { BookIcon, BusIcon, FileIcon, HomeIcon, InfoIcon, ListIcon, TagIcon, UsersIcon } from '../../components/icons';
 import { useSceneMotion } from './variants/motion';
+import { Logo } from '../../components/layout/Shell';
 import { placeLabel } from '../../lib/places';
 import '../../styles/v6.css';
 
@@ -105,9 +106,7 @@ export function HomeV6() {
     <div className="s6" ref={root}>
       <header className="s6__header">
         <div className="s6__container s6__headerin">
-          <Link className="s6__mark" to="/">
-            {L('سهل', 'SAHL')}
-          </Link>
+          <Logo />
           <nav className="s6__nav" aria-label={L('أقسام الموقع', 'Sections')}>
             <Link to="/housing">{L('السكن', 'Housing')}</Link>
             <Link to="/transport">{L('الرحلات', 'Rides')}</Link>

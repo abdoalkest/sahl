@@ -47,6 +47,20 @@ const CITIES: Record<string, string> = {
   'el mahalla el kubra': 'المحلة الكبرى',
 };
 
+const titleCase = (value: string) => value.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+
+/**
+ * The other direction: an owner may type the district in Arabic, and the English
+ * page should still read "Tanta", not the Arabic word.
+ */
+const ARABIC_TO_LATIN: Record<string, string> = {};
+for (const [latin, arabic] of Object.entries(DISTRICTS)) {
+  if (!ARABIC_TO_LATIN[arabic]) ARABIC_TO_LATIN[arabic] = titleCase(latin);
+}
+for (const [latin, arabic] of Object.entries(CITIES)) {
+  if (!ARABIC_TO_LATIN[arabic]) ARABIC_TO_LATIN[arabic] = titleCase(latin);
+}
+
 function one(part: string): string {
   const key = part.trim().toLowerCase().replace(/\s+/g, ' ');
   return DISTRICTS[key] ?? part.trim();
@@ -55,7 +69,13 @@ function one(part: string): string {
 /** The label for an area, district or address, in the language on screen. */
 export function placeLabel(value: string | null | undefined, locale: string): string {
   if (!value) return '';
-  if (locale !== 'ar') return value;
+  if (locale !== 'ar') {
+    return value
+      .split(',')
+      .map((part) => ARABIC_TO_LATIN[part.trim()] ?? part.trim())
+      .filter(Boolean)
+      .join(', ');
+  }
   // "El Geish, Tanta" is a district followed by its city.
   const parts = value.split(',').map((part) => part.trim()).filter(Boolean);
   const last: string = parts.length > 0 ? (parts[parts.length - 1] as string) : value;

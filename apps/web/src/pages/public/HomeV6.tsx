@@ -6,6 +6,8 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { BookIcon, BusIcon, FileIcon, HomeIcon, InfoIcon, ListIcon, TagIcon, UsersIcon } from '../../components/icons';
 import { useSceneMotion } from './variants/motion';
 import { Logo } from '../../components/layout/Shell';
+import { useAuth } from '../../auth/AuthContext';
+import { ROLE_HOME_PATH } from '@sahl/shared';
 import { placeLabel } from '../../lib/places';
 import '../../styles/v6.css';
 
@@ -34,6 +36,8 @@ export function HomeV6() {
   const root = useSceneMotion<HTMLDivElement>();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { state: authState } = useAuth();
+  const account = authState.status === 'signedIn' ? authState.me.user : null;
   const [searchOpen, setSearchOpen] = useState(false);
   const { state } = usePublicHome();
   const { locale, toggleLocale } = useLocale();
@@ -157,12 +161,20 @@ export function HomeV6() {
                 <path d="M16 16l4.5 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
               </svg>
             </button>
-            <Link className="s6__signin" to="/login">
-              {L('دخول', 'Sign in')}
-            </Link>
-            <Link className="s6__btn s6__btn--small" to="/register">
-              {L('ابدأ حساب', 'Create account')}
-            </Link>
+            {account ? (
+              <Link className="s6__btn s6__btn--small" to={ROLE_HOME_PATH[account.role]}>
+                {L('حسابي', 'My account')}
+              </Link>
+            ) : (
+              <>
+                <Link className="s6__signin" to="/login">
+                  {L('دخول', 'Sign in')}
+                </Link>
+                <Link className="s6__btn s6__btn--small" to="/register">
+                  {L('ابدأ حساب', 'Create account')}
+                </Link>
+              </>
+            )}
             <button
               type="button"
               className="s6__burger"

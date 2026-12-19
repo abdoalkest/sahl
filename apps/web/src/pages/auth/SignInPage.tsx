@@ -77,8 +77,14 @@ export function SignInPage() {
         <Button type="submit" block loading={busy}>
           {tx(['دخول', 'Sign in'])}
         </Button>
+        <Button variant="secondary" block to="/forgot-password">
+          {tx(['نسيت كلمة السر؟', 'Forgot your password?'])}
+        </Button>
         <p className="auth__aside">
-          <Link to="/forgot-password">{tx(['نسيت كلمة السر؟', 'Forgot your password?'])}</Link>
+          {tx([
+            'هنبعت كود على بريدك، تدخله وتختار كلمة سر جديدة.',
+            'We email you a code, you enter it, and choose a new password.',
+          ])}
         </p>
       </form>
     </AuthLayout>

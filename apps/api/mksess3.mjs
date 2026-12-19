@@ -4,7 +4,7 @@ import { PrismaClient } from '@prisma/client';
 const env = readFileSync('/workspace/sahl/apps/api/.env','utf8');
 const url = /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim().replace(/^"|"$/g,'');
 const p = new PrismaClient({ datasources: { db: { url } } });
-const u = await p.user.create({ data: { email: `dash-${randomUUID()}@example.invalid`, phone: `+2010${Math.floor(Math.random()*100000000)}`, passwordHash: 'x', fullName: 'طالب تجربة', role: 'STUDENT' }, select: { id: true } });
+const u = await p.user.create({ data: { email: `mob-${randomUUID()}@example.invalid`, phone: `+2010${Math.floor(Math.random()*100000000)}`, passwordHash: 'x', fullName: 'طالب موبايل', role: 'STUDENT' }, select: { id: true } });
 const token = randomBytes(32).toString('base64url');
 const s = await p.userSession.create({ data: { userId: u.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now()+3600_000), ipAddress: '127.0.0.1' }, select: { id: true } });
 console.log(JSON.stringify({ token, sessionId: s.id, userId: u.id }));

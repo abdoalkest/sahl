@@ -33,6 +33,7 @@ export function StudentPicks() {
   const { locale } = useLocale();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const [data, setData] = useState<Record<string, Item[]>>({});
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,7 +46,10 @@ export function StudentPicks() {
       ),
     )
       .then((pairs) => {
-        if (!cancelled) setData(Object.fromEntries(pairs));
+        if (!cancelled) {
+          setData(Object.fromEntries(pairs));
+          setLoaded(true);
+        }
       })
       .catch((caught: unknown) => {
         if (!cancelled) setError(caught instanceof ApiRequestError ? caught.message : L('مش قادرين نجيب الاقتراحات.', 'Could not load the picks.'));
@@ -77,7 +81,13 @@ export function StudentPicks() {
             <p className="dsh__pickcolhead">{L(group.label[0], group.label[1])}</p>
             {(data[group.key] ?? []).map((item) => (
               <Link className="dsh__pick" to={`${group.to}/${item.id}`} key={item.id}>
-                {item.images[0] ? <img src={item.images[0]} alt="" loading="lazy" /> : <span className="dsh__pickblank" aria-hidden="true" />}
+                {item.images[0] ? (
+                  <img src={item.images[0]} alt="" loading="lazy" />
+                ) : (
+                  <span className={`dsh__pickblank dsh__pickblank--${group.key}`} aria-hidden="true">
+                    {group.key === 'transport' ? '↔' : group.key === 'offers' ? '٪' : '✎'}
+                  </span>
+                )}
                 <span className="dsh__pickbody">
                   <span className="dsh__pickname">{title(item)}</span>
                   <span className="dsh__pickmeta">
@@ -89,7 +99,8 @@ export function StudentPicks() {
                 </span>
               </Link>
             ))}
-            {(data[group.key] ?? []).length === 0 && <p className="dsh__pickempty">{L('مفيش حاجة منشورة دلوقتي.', 'Nothing published right now.')}</p>}
+            {loaded && (data[group.key] ?? []).length === 0 && <p className="dsh__pickempty">{L('مفيش حاجة منشورة دلوقتي.', 'Nothing published right now.')}</p>}
+            {!loaded && <p className="dsh__pickempty">{L('بنجهز الاقتراحات…', 'Loading the picks…')}</p>}
             <Link className="dsh__pickmore" to={group.to}>{L('شوف الكل', 'See all')}</Link>
           </div>
         ))}

@@ -1608,7 +1608,18 @@ textarea.sahl-input,
 }
 .dsh__pick:hover { background: #f6f8f6; }
 .dsh__pick img,
-.dsh__pickblank { inline-size: 56px; block-size: 44px; object-fit: cover; border-radius: 4px; background: #e8efe9; }
+.dsh__pickblank { inline-size: 56px; block-size: 44px; object-fit: cover; border-radius: 4px; }
+/* No photograph is not a grey hole: each kind of card gets its own tinted tile. */
+.dsh__pickblank {
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+.dsh__pickblank--transport { background: #e6efe9; color: #1d5a41; }
+.dsh__pickblank--offers { background: #fbeade; color: #a4531f; }
+.dsh__pickblank--study-spots { background: #eae7f2; color: #4a3f6b; }
 .dsh__pickbody { display: grid; gap: 2px; min-inline-size: 0; }
 .dsh__pickname { font-size: var(--a-13, 13px); font-weight: 600; line-height: 1.45; }
 .dsh__pickmeta { font-size: var(--a-12); color: var(--a-ink-3); }

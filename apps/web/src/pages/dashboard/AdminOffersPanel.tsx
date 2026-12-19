@@ -86,6 +86,8 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
       startsAt: new Date(String(form.get('startsAt'))).toISOString(),
       endsAt: new Date(String(form.get('endsAt'))).toISOString(),
       imageUrl: String(form.get('imageUrl') ?? '').trim() || null,
+      quantityAvailable: Number(form.get('quantityAvailable')) || 0,
+      preparationMinutes: Number(form.get('preparationMinutes')) || 0,
       status: String(form.get('status') ?? 'APPROVED'),
     };
     setBusy(true);
@@ -171,6 +173,14 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
           <label className="ops__field">
             <span>{L('قيمة الخصم', 'Discount value')}</span>
             <input name="discountValue" defaultValue={editing?.discountValue ?? ''} inputMode="decimal" dir="ltr" />
+          </label>
+          <label className="ops__field">
+            <span>{L('عدد المتاح', 'How many')}</span>
+            <input name="quantityAvailable" type="number" min="0" defaultValue={editing ? '' : '20'} dir="ltr" />
+          </label>
+          <label className="ops__field">
+            <span>{L('وقت التجهيز (دقيقة)', 'Preparation (minutes)')}</span>
+            <input name="preparationMinutes" type="number" min="1" defaultValue={editing ? '' : '15'} dir="ltr" />
           </label>
           <label className="ops__field">
             <span>{L('يبدأ', 'Starts')}</span>

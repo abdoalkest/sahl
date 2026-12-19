@@ -4,6 +4,7 @@ import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { offerInput, offerPatch, shape } from './admin.offers.routes.js';
+import { checkOperating } from './admin.offers.routes.js';
 
 /**
  * The restaurant's own desk for its offers. The restaurant is never taken from
@@ -60,6 +61,8 @@ providerOffersRouter.post(
     /* A shop's own offer waits for the platform to look at it. */
     const status = input.status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL';
 
+    checkOperating(status, input);
+
     const created = await prisma.$transaction(async (tx) => {
       const row = await tx.offer.create({
         data: {
@@ -77,6 +80,8 @@ providerOffersRouter.post(
           endsAt: new Date(input.endsAt),
           imageUrl: input.imageUrl ?? null,
           quantityAvailable: input.quantityAvailable ?? null,
+          preparationMinutes: input.preparationMinutes ?? null,
+          deliveryFee: input.deliveryFee ?? null,
           pickupEnabled: input.pickupEnabled ?? true,
           deliveryEnabled: input.deliveryEnabled ?? false,
           status,
@@ -138,6 +143,8 @@ providerOffersRouter.patch(
           endsAt,
           imageUrl: input.imageUrl === undefined ? existing.imageUrl : input.imageUrl,
           quantityAvailable: input.quantityAvailable === undefined ? existing.quantityAvailable : input.quantityAvailable,
+          preparationMinutes: input.preparationMinutes === undefined ? existing.preparationMinutes : input.preparationMinutes,
+          deliveryFee: input.deliveryFee === undefined ? existing.deliveryFee : input.deliveryFee,
           pickupEnabled: input.pickupEnabled ?? existing.pickupEnabled,
           deliveryEnabled: input.deliveryEnabled ?? existing.deliveryEnabled,
           status: input.status === 'DRAFT' ? 'DRAFT' : existing.status,

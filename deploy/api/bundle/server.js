@@ -51887,6 +51887,16 @@ init_http();
 var adminOffersRouter = (0, import_express10.Router)();
 adminOffersRouter.use(requireAuth, requireRole("ADMIN"));
 var money4 = external_exports.union([external_exports.string(), external_exports.number()]).transform((value) => String(value).trim());
+function checkOperating(status, input2) {
+  if (status === "DRAFT" || status === "REJECTED") return;
+  const missing = [];
+  if (input2.quantityAvailable === null || input2.quantityAvailable === void 0) missing.push("quantityAvailable");
+  if (input2.preparationMinutes === null || input2.preparationMinutes === void 0) missing.push("preparationMinutes");
+  if (!input2.pickupEnabled && !input2.deliveryEnabled) missing.push("pickupEnabled|deliveryEnabled");
+  if (missing.length > 0) {
+    throw new HttpError(409, "CONFLICT", `This offer needs ${missing.join(", ")} before it can be published.`);
+  }
+}
 var offerInput = external_exports.object({
   restaurantId: external_exports.string().trim().min(1),
   title: external_exports.string().trim().min(3).max(120),
@@ -51901,6 +51911,8 @@ var offerInput = external_exports.object({
   endsAt: external_exports.string().datetime().or(external_exports.string().min(10)),
   imageUrl: external_exports.string().trim().url().max(500).optional().nullable(),
   quantityAvailable: external_exports.number().int().min(0).max(1e5).optional().nullable(),
+  preparationMinutes: external_exports.number().int().min(1).max(600).optional().nullable(),
+  deliveryFee: money4.optional().nullable(),
   pickupEnabled: external_exports.boolean().optional(),
   deliveryEnabled: external_exports.boolean().optional(),
   status: external_exports.enum(["DRAFT", "PENDING_APPROVAL", "APPROVED"]).default("APPROVED")
@@ -51968,6 +51980,7 @@ adminOffersRouter.post(
     if (new Date(input2.endsAt) <= new Date(input2.startsAt)) {
       throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
     }
+    checkOperating(input2.status, input2);
     const created = await prisma2.$transaction(async (tx) => {
       const row = await tx.offer.create({
         data: {
@@ -51985,6 +51998,8 @@ adminOffersRouter.post(
           endsAt: new Date(input2.endsAt),
           imageUrl: input2.imageUrl ?? null,
           quantityAvailable: input2.quantityAvailable ?? null,
+          preparationMinutes: input2.preparationMinutes ?? null,
+          deliveryFee: input2.deliveryFee ?? null,
           pickupEnabled: input2.pickupEnabled ?? true,
           deliveryEnabled: input2.deliveryEnabled ?? false,
           status: input2.status,
@@ -52035,6 +52050,12 @@ adminOffersRouter.patch(
     const startsAt = input2.startsAt ? new Date(input2.startsAt) : existing.startsAt;
     const endsAt = input2.endsAt ? new Date(input2.endsAt) : existing.endsAt;
     if (endsAt <= startsAt) throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
+    checkOperating(input2.status ?? existing.status, {
+      quantityAvailable: input2.quantityAvailable === void 0 ? existing.quantityAvailable : input2.quantityAvailable,
+      preparationMinutes: input2.preparationMinutes === void 0 ? existing.preparationMinutes : input2.preparationMinutes,
+      pickupEnabled: input2.pickupEnabled ?? existing.pickupEnabled,
+      deliveryEnabled: input2.deliveryEnabled ?? existing.deliveryEnabled
+    });
     const updated = await prisma2.$transaction(async (tx) => {
       const row = await tx.offer.update({
         where: { id: existing.id },
@@ -52050,6 +52071,8 @@ adminOffersRouter.patch(
           endsAt,
           imageUrl: input2.imageUrl === void 0 ? existing.imageUrl : input2.imageUrl,
           quantityAvailable: input2.quantityAvailable === void 0 ? existing.quantityAvailable : input2.quantityAvailable,
+          preparationMinutes: input2.preparationMinutes === void 0 ? existing.preparationMinutes : input2.preparationMinutes,
+          deliveryFee: input2.deliveryFee === void 0 ? existing.deliveryFee : input2.deliveryFee,
           pickupEnabled: input2.pickupEnabled ?? existing.pickupEnabled,
           deliveryEnabled: input2.deliveryEnabled ?? existing.deliveryEnabled,
           status: input2.status ?? existing.status
@@ -52184,6 +52207,7 @@ providerOffersRouter.post(
       throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
     }
     const status = input2.status === "DRAFT" ? "DRAFT" : "PENDING_APPROVAL";
+    checkOperating(status, input2);
     const created = await prisma2.$transaction(async (tx) => {
       const row = await tx.offer.create({
         data: {
@@ -52201,6 +52225,8 @@ providerOffersRouter.post(
           endsAt: new Date(input2.endsAt),
           imageUrl: input2.imageUrl ?? null,
           quantityAvailable: input2.quantityAvailable ?? null,
+          preparationMinutes: input2.preparationMinutes ?? null,
+          deliveryFee: input2.deliveryFee ?? null,
           pickupEnabled: input2.pickupEnabled ?? true,
           deliveryEnabled: input2.deliveryEnabled ?? false,
           status,
@@ -52266,6 +52292,8 @@ providerOffersRouter.patch(
           endsAt,
           imageUrl: input2.imageUrl === void 0 ? existing.imageUrl : input2.imageUrl,
           quantityAvailable: input2.quantityAvailable === void 0 ? existing.quantityAvailable : input2.quantityAvailable,
+          preparationMinutes: input2.preparationMinutes === void 0 ? existing.preparationMinutes : input2.preparationMinutes,
+          deliveryFee: input2.deliveryFee === void 0 ? existing.deliveryFee : input2.deliveryFee,
           pickupEnabled: input2.pickupEnabled ?? existing.pickupEnabled,
           deliveryEnabled: input2.deliveryEnabled ?? existing.deliveryEnabled,
           status: input2.status === "DRAFT" ? "DRAFT" : existing.status

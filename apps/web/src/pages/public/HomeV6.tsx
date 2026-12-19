@@ -8,6 +8,7 @@ import { useSceneMotion } from './variants/motion';
 import { Logo } from '../../components/layout/Shell';
 import { useAuth } from '../../auth/AuthContext';
 import { ROLE_HOME_PATH } from '@sahl/shared';
+import { PreviewBar } from '../../components/layout/Shell';
 import { placeLabel } from '../../lib/places';
 import '../../styles/v6.css';
 
@@ -120,6 +121,7 @@ export function HomeV6() {
 
   return (
     <div className="s6" ref={root}>
+      <PreviewBar />
       <header className="s6__header">
         <div className="s6__container s6__headerin">
           <Logo />

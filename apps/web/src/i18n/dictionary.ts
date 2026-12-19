@@ -148,6 +148,10 @@ export const dictionary = {
   'footer.contact': { ar: 'تواصل معنا', en: 'Contact us' },
   'footer.rights': { ar: 'كل الحقوق محفوظة', en: 'All rights reserved' },
   'footer.built': { ar: 'بيتبني في طنطا', en: 'Built in Tanta' },
+  'footer.demo': {
+    ar: 'المحتوى المعروض هنا بيانات تجريبية لعرض المنصة، وليس حجوزات حقيقية من مزوّدين.',
+    en: 'What you see here is sample content for showing the platform, not real bookings from real providers.',
+  },
 
   'state.loading': { ar: 'بنجهّز البيانات…', en: 'Loading…' },
   'state.retry': { ar: 'حاول تاني', en: 'Try again' },

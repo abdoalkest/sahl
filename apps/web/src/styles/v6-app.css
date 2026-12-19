@@ -1934,3 +1934,12 @@ textarea:focus-visible {
 .assistant__fail { margin: 0; color: #7a1a14; }
 .assistant__ask { display: grid; gap: 10px; align-items: end; }
 @media (min-width: 640px) { .assistant__ask { grid-template-columns: 1fr auto; } }
+
+/* One quiet line under the footer: the listings are a demonstration. */
+.sahl-footer__demo {
+  flex-basis: 100%;
+  margin-block-start: var(--a-2);
+  font-size: var(--a-12);
+  line-height: 1.7;
+  color: var(--a-ink-4, rgb(255 255 255 / 0.45));
+}

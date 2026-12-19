@@ -329,6 +329,7 @@ export function PublicFooter() {
           © {new Date().getFullYear()} {t('brand.name')} — {t('footer.rights')}
         </span>
         <span className="sahl-footer__built">{t('footer.built')}</span>
+        <span className="sahl-footer__demo">{t('footer.demo')}</span>
       </div>
     </footer>
   );

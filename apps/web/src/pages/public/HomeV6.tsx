@@ -433,7 +433,7 @@ export function HomeV6() {
                 n: '01',
                 title: L('حساب وكارنيه', 'An account and a student card'),
                 text: L('بتسجل ببياناتك وبريدك، وبتأكد رقمك، وبتدخل على حسابك.', 'You register with your details and email, confirm your number, and sign in.'),
-                specs: [L('٥ دقايق', 'five minutes'), L('من غير رسوم', 'no fees'), L('تأكيد على الرقم', 'phone confirmed')],
+                specs: [L('5 دقايق', 'five minutes'), L('من غير رسوم', 'no fees'), L('تأكيد على الرقم', 'phone confirmed')],
               },
               {
                 n: '02',

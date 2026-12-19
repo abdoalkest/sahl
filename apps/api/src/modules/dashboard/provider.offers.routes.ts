@@ -22,7 +22,9 @@ const ownPatch = offerPatch.extend({ restaurantId: z.string().optional() });
 async function ownRestaurant(userId: string) {
   const prisma = getPrisma();
   if (!prisma) throw HttpError.databaseNotConfigured();
-  const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId } });
+  /* An owner can hold more than one shop; the desk always opens the same one
+     rather than whichever row the database happens to return first. */
+  const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } });
   if (!restaurant) throw HttpError.notFound('That account has no restaurant.');
   return { prisma, restaurant };
 }

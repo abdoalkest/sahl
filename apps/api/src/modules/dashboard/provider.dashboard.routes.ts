@@ -306,7 +306,7 @@ providerDashboardRouter.get(
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw HttpError.notFound('That account does not exist.');
     const verification = await currentRequest(userId, 'RESTAURANT_OWNER');
-    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'desc' } });
+    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } });
     const where = { restaurantId: restaurant?.id ?? '__none__' };
 
     const [orders, offers, waiting, inProgress, approvedOffers, sales, reservations, tables] = await Promise.all([
@@ -417,7 +417,7 @@ providerDashboardRouter.post(
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: req.auth!.userId } });
+    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: req.auth!.userId }, orderBy: { createdAt: 'asc' } });
     if (!restaurant) throw HttpError.notFound('That account does not exist.');
     const order = await prisma.order.findFirst({
       where: { id: String(req.params.orderId), restaurantId: restaurant.id },
@@ -486,7 +486,7 @@ providerDashboardRouter.post(
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: req.auth!.userId } });
+    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: req.auth!.userId }, orderBy: { createdAt: 'asc' } });
     if (!restaurant) throw HttpError.notFound('That account does not exist.');
     const row = await prisma.reservation.findFirst({
       where: { id: String(req.params.reservationId), restaurantId: restaurant.id },
@@ -541,7 +541,7 @@ providerDashboardRouter.post(
     if (!prisma) throw HttpError.databaseNotConfigured();
     const userId = req.auth!.userId;
 
-    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId } });
+    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } });
     if (!restaurant) throw HttpError.notFound('That account does not exist.');
     const order = await prisma.order.findFirst({
       where: { id: String(req.params.orderId), restaurantId: restaurant.id },

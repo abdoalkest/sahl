@@ -51531,7 +51531,7 @@ providerDashboardRouter.get(
     const user = await prisma2.user.findUnique({ where: { id: userId } });
     if (!user) throw HttpError.notFound("That account does not exist.");
     const verification = await currentRequest(userId, "RESTAURANT_OWNER");
-    const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: "desc" } });
+    const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: "asc" } });
     const where = { restaurantId: restaurant?.id ?? "__none__" };
     const [orders, offers, waiting, inProgress, approvedOffers, sales, reservations, tables] = await Promise.all([
       prisma2.order.findMany({
@@ -51636,7 +51636,7 @@ providerDashboardRouter.post(
     if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
     const prisma2 = getPrisma();
     if (!prisma2) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: req.auth.userId } });
+    const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: req.auth.userId }, orderBy: { createdAt: "asc" } });
     if (!restaurant) throw HttpError.notFound("That account does not exist.");
     const order2 = await prisma2.order.findFirst({
       where: { id: String(req.params.orderId), restaurantId: restaurant.id },
@@ -51702,7 +51702,7 @@ providerDashboardRouter.post(
     if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
     const prisma2 = getPrisma();
     if (!prisma2) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: req.auth.userId } });
+    const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: req.auth.userId }, orderBy: { createdAt: "asc" } });
     if (!restaurant) throw HttpError.notFound("That account does not exist.");
     const row = await prisma2.reservation.findFirst({
       where: { id: String(req.params.reservationId), restaurantId: restaurant.id }
@@ -51754,7 +51754,7 @@ providerDashboardRouter.post(
     const prisma2 = getPrisma();
     if (!prisma2) throw HttpError.databaseNotConfigured();
     const userId = req.auth.userId;
-    const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: userId } });
+    const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: "asc" } });
     if (!restaurant) throw HttpError.notFound("That account does not exist.");
     const order2 = await prisma2.order.findFirst({
       where: { id: String(req.params.orderId), restaurantId: restaurant.id }
@@ -52231,7 +52231,7 @@ var ownPatch = offerPatch.extend({ restaurantId: external_exports.string().optio
 async function ownRestaurant(userId) {
   const prisma2 = getPrisma();
   if (!prisma2) throw HttpError.databaseNotConfigured();
-  const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: userId } });
+  const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: "asc" } });
   if (!restaurant) throw HttpError.notFound("That account has no restaurant.");
   return { prisma: prisma2, restaurant };
 }

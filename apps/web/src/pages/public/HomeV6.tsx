@@ -136,7 +136,7 @@ export function HomeV6() {
                 name="q"
                 type="search"
                 className="sahl-search__input"
-                placeholder={L('دوّر على سكن، رحلة، عرض…', 'Search housing, a ride, an offer…')}
+                placeholder={L('ابحث في سهل', 'Search SAHL')}
                 autoComplete="off"
               />
               <button type="submit" className="sahl-search__go" aria-label={L('ابدأ البحث', 'Run search')}>

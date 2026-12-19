@@ -590,10 +590,14 @@ h3 {
 }
 
 .result-card__body {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
   align-content: start;
   padding: var(--a-4);
+  /* The card fills its row, so "Details" sits on one line across a row even
+     when one title takes two lines and its neighbour takes one. */
+  height: 100%;
 }
 
 .result-card__title {
@@ -629,7 +633,8 @@ h3 {
   font-size: var(--a-14);
   font-weight: 600;
   color: var(--a-orange);
-  margin-block-start: var(--a-1);
+  margin-block-start: auto;
+  padding-block-start: var(--a-1);
 }
 
 .catalog__gallery {

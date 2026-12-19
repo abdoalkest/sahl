@@ -20,7 +20,7 @@ export const dictionary = {
   'nav.faq': { ar: 'الأسئلة الشائعة', en: 'FAQ' },
   'nav.contact': { ar: 'تواصل معنا', en: 'Contact' },
   'nav.searchLabel': { ar: 'بحث في سهل', en: 'Search SAHL' },
-  'nav.searchPlaceholder': { ar: 'دوّر على سكن، رحلة، عرض…', en: 'Search housing, a ride, an offer…' },
+  'nav.searchPlaceholder': { ar: 'ابحث في سهل', en: 'Search SAHL' },
   'nav.searchGo': { ar: 'ابدأ البحث', en: 'Run search' },
   'nav.login': { ar: 'تسجيل الدخول', en: 'Sign in' },
   'nav.register': { ar: 'إنشاء حساب', en: 'Create account' },

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney } from '../../lib/format';
 import { usePublicHome } from './usePublicHome';
@@ -38,6 +38,16 @@ export function HomeV6() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { state: authState } = useAuth();
   const account = authState.status === 'signedIn' ? authState.me.user : null;
+
+  /* The menu is a panel over the page, so the page behind it must not scroll. */
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [menuOpen]);
   const [searchOpen, setSearchOpen] = useState(false);
   const { state } = usePublicHome();
   const { locale, toggleLocale } = useLocale();
@@ -194,7 +204,16 @@ export function HomeV6() {
             </button>
           </div>
         </div>
-        {menuOpen && (
+      </header>
+
+      {menuOpen && (
+        <>
+          <button
+            type="button"
+            className="s6__scrim"
+            aria-label={L('إغلاق القائمة', 'Close the menu')}
+            onClick={() => setMenuOpen(false)}
+          />
           <nav className="s6__drawer" aria-label={L('أقسام الموقع', 'Sections')}>
             {[
               { to: '/housing', label: L('السكن', 'Housing'), Icon: HomeIcon },
@@ -222,8 +241,8 @@ export function HomeV6() {
               </Link>
             </div>
           </nav>
-        )}
-      </header>
+        </>
+      )}
 
       <section className="s6__hero">
         <div className="s6__heroimg">

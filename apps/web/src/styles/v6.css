@@ -95,7 +95,7 @@
 .s6__header {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 70;
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--s6-line);
@@ -558,12 +558,43 @@
   .s6__headerin { grid-template-columns: auto 1fr; }
 }
 
+/* The menu is a solid panel that covers the page, not a strip that grows the
+   header: a fixed sheet under the bar, a scrim over the page, and the page
+   itself locked while it is open. */
+.s6__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  border: 0;
+  background: rgba(4, 30, 23, 0.42);
+  animation: s6-fade 160ms ease-out;
+}
+
 .s6__drawer {
+  position: fixed;
+  inset-block-start: var(--s6-header);
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 60;
   display: grid;
+  align-content: start;
   gap: 2px;
-  padding: var(--s6-3) var(--s6-gutter) var(--s6-5);
+  padding: var(--s6-3) var(--s6-gutter) var(--s6-6);
   border-top: 1px solid var(--s6-line);
   background: #fff;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: s6-sheet 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes s6-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes s6-sheet {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (min-width: 900px) {

@@ -460,7 +460,9 @@ model Property {
   ownerProfileId String
   ownerProfile   PropertyOwnerProfile @relation(fields: [ownerProfileId], references: [id], onDelete: Cascade)
   title          String
+  titleEn        String?
   description    String
+  descriptionEn  String?
   propertyType   PropertyType
   addressLine    String
   area           String
@@ -572,6 +574,9 @@ model StudySpot {
   id             String            @id @default(cuid())
   slug           String            @unique
   name           String
+  /// The same name in English, so the English page reads English rather than
+  /// an Arabic name inside an English layout.
+  nameEn         String?
   category       StudySpotCategory
   description    String?
   addressLine    String

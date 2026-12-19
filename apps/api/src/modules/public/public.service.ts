@@ -82,6 +82,7 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
   const studySpotCards: StudySpotCard[] = studySpots.map((spot) => ({
     id: spot.id,
     name: spot.name,
+    nameEn: spot.nameEn,
     category: spot.category,
     area: spot.area,
     priceFrom: money(spot.priceFrom),
@@ -104,6 +105,7 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
   const propertyCards: PropertyCard[] = properties.map((property) => ({
     id: property.id,
     title: property.title,
+    titleEn: property.titleEn,
     area: property.area,
     monthlyRent: property.monthlyRent.toFixed(2),
     rooms: property.rooms,

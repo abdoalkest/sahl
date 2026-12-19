@@ -45,6 +45,7 @@ export type OfferCard = {
 export type StudySpotCard = {
   id: string;
   name: string;
+  nameEn?: string | null;
   category: string;
   area: string | null;
   priceFrom: Money | null;
@@ -65,6 +66,7 @@ export type TripCard = {
 export type PropertyCard = {
   id: string;
   title: string;
+  titleEn?: string | null;
   area: string | null;
   monthlyRent: Money;
   rooms: number;

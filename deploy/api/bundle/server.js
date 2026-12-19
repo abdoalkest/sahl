@@ -49608,6 +49608,7 @@ async function loadPublicHome(prisma2) {
   const studySpotCards = studySpots.map((spot) => ({
     id: spot.id,
     name: spot.name,
+    nameEn: spot.nameEn,
     category: spot.category,
     area: spot.area,
     priceFrom: money(spot.priceFrom),
@@ -49626,6 +49627,7 @@ async function loadPublicHome(prisma2) {
   const propertyCards = properties.map((property) => ({
     id: property.id,
     title: property.title,
+    titleEn: property.titleEn,
     area: property.area,
     monthlyRent: property.monthlyRent.toFixed(2),
     rooms: property.rooms,
@@ -49724,12 +49726,12 @@ async function loadCatalog(prisma2, service, filters, id2) {
     const category = keys.study.safeParse(kind);
     if (kind && !category.success) return { items: [], hasMore: false, page };
     const rows = await prisma2.studySpot.findMany({ skip, take, orderBy: [{ createdAt: "desc" }, { id: "asc" }], where: { id: id2, status: "PUBLISHED", category: category.data, area: areaMatch, priceFrom: price, nearUniversity: filters.campus ? true : void 0, wifi: filters.wifi ? true : void 0, powerOutlets: filters.power ? true : void 0, quiet: filters.quiet ? true : void 0, OR: q ? [{ name: contains(q) }, { area: contains(q) }, { description: contains(q) }, { addressLine: contains(q) }] : void 0 }, include: { images: img, openingHours: true } });
-    items = rows.map((r) => ({ id: r.id, title: r.name, description: r.description, area: r.area, kind: r.category, price: optionalMoney(r.priceFrom), images: r.images.map((x) => x.url), coordinates: coordinates(r.latitude, r.longitude), features: r.amenities, hours: r.openingHours.map(({ day, opensMinute, closesMinute, isClosed }) => ({ day, opensMinute, closesMinute, isClosed })), extras: { address: r.addressLine, wifi: r.wifi, power: r.powerOutlets, quiet: r.quiet, near: r.nearUniversity, priceNote: r.priceNote } }));
+    items = rows.map((r) => ({ id: r.id, title: r.name, titleEn: r.nameEn ?? null, description: r.description, area: r.area, kind: r.category, price: optionalMoney(r.priceFrom), images: r.images.map((x) => x.url), coordinates: coordinates(r.latitude, r.longitude), features: r.amenities, hours: r.openingHours.map(({ day, opensMinute, closesMinute, isClosed }) => ({ day, opensMinute, closesMinute, isClosed })), extras: { address: r.addressLine, wifi: r.wifi, power: r.powerOutlets, quiet: r.quiet, near: r.nearUniversity, priceNote: r.priceNote } }));
   } else if (service === "housing") {
     const category = keys.property.safeParse(kind);
     if (kind && !category.success) return { items: [], hasMore: false, page };
     const rows = await prisma2.property.findMany({ skip, take, orderBy: [{ publishedAt: "desc" }, { id: "asc" }], where: { id: id2, status: "AVAILABLE", publishedAt: { lte: now }, propertyType: category.data, area: areaMatch, monthlyRent: price, nearUniversity: filters.campus ? true : void 0, rooms: filters.rooms ? { gte: filters.rooms } : void 0, furnishing: filters.furnishing, ownerProfile: { user: ownerApproved("PROPERTY_OWNER") }, OR: q ? [{ title: contains(q) }, { area: contains(q) }, { description: contains(q) }] : void 0 }, include: { images: img } });
-    items = rows.map((r) => ({ id: r.id, title: r.title, description: r.description, area: r.area, kind: r.propertyType, price: r.monthlyRent.toFixed(2), images: r.images.map((x) => x.url), features: r.amenities, extras: { city: r.city, near: r.nearUniversity, rooms: r.rooms, bathrooms: r.bathrooms, areaSqm: r.areaSqm?.toString() ?? null, furnishing: r.furnishing, verified: true } }));
+    items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn ?? null, description: r.description, descriptionEn: r.descriptionEn ?? null, area: r.area, kind: r.propertyType, price: r.monthlyRent.toFixed(2), images: r.images.map((x) => x.url), features: r.amenities, extras: { city: r.city, near: r.nearUniversity, rooms: r.rooms, bathrooms: r.bathrooms, areaSqm: r.areaSqm?.toString() ?? null, furnishing: r.furnishing, verified: true } }));
   } else {
     const rows = await prisma2.rideTrip.findMany({
       skip,

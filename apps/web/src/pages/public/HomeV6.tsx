@@ -593,6 +593,12 @@ export function HomeV6() {
           <div className="s6__footbottom">
             <span>{L('سهل · منصة طلاب طنطا · الغربية', 'SAHL · for Tanta’s students · Gharbia')}</span>
             <span>{L('عربي · إنجليزي', 'Arabic · English')}</span>
+            <span className="s6__footdemo">
+              {L(
+                'المحتوى المعروض هنا بيانات تجريبية لعرض المنصة، وليس حجوزات حقيقية من مزوّدين.',
+                'What you see here is sample content for showing the platform, not real bookings from real providers.',
+              )}
+            </span>
           </div>
         </div>
       </footer>

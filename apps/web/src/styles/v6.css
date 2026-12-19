@@ -588,3 +588,12 @@
   gap: var(--s6-2);
   margin-top: var(--s6-4);
 }
+
+/* One quiet line under the footer: the listings are a demonstration. */
+.s6__footdemo {
+  flex-basis: 100%;
+  margin-top: var(--s6-2, 0.5rem);
+  font-size: var(--s6-t-xs);
+  line-height: 1.7;
+  opacity: 0.75;
+}

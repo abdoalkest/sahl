@@ -5,6 +5,7 @@ import { api, ApiRequestError, type AdminComplaintRow, type AdminOverview } from
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { COMPLAINT, COMPLAINT_CATEGORY, DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
 import { AdminOffersPanel } from '../dashboard/AdminOffersPanel';
+import { CafeFeeField } from '../../components/cafe/CafeFeeField';
 import { Button } from '../../components/ui/primitives';
 
 const STATE_ORDER = ['PENDING_REVIEW', 'VERIFIED', 'REJECTED', 'ADDITIONAL_DOCUMENTS_REQUIRED', 'NOT_SUBMITTED'];
@@ -422,6 +423,7 @@ export function AdminOverviewPage() {
       </OpsSection>
 
       <AdminOffersPanel />
+      <CafeFeeField />
     </OpsShell>
   );
 }

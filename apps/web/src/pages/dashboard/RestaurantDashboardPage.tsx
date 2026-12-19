@@ -5,6 +5,7 @@ import { api, ApiRequestError, type RestaurantDashboard } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { AdminOffersPanel } from './AdminOffersPanel';
+import { CafeCodesPanel } from '../../components/cafe/CafeCodesPanel';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { OFFER, ORDER, RESERVATION, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
 
@@ -355,6 +356,7 @@ export function RestaurantDashboardPage() {
         </div>
       )}
       <AdminOffersPanel scope="provider" />
+      <CafeCodesPanel scope="cafe" />
 
       </OpsShell>
   );

@@ -5,6 +5,7 @@ import { api, ApiRequestError, type StudentDashboard } from '../../lib/api';
 import { formatDay as day, formatDateTime as when, formatMoney as egp, formatNumber } from '../../lib/format';
 import { DashboardShell } from '../../components/layout/Shell';
 import { ArrowForwardIcon } from '../../components/icons';
+import { CafeCodesPanel } from '../../components/cafe/CafeCodesPanel';
 
 const BOOKING_STATUS: Record<string, [string, string]> = {
   REQUESTED: ['في انتظار السائق', 'Waiting on the driver'],
@@ -317,6 +318,7 @@ export function StudentDashboardPage() {
                 </ul>
               )}
             </section>
+            <CafeCodesPanel scope="student" />
           </>
         )}
       </div>

@@ -1552,6 +1552,29 @@ textarea.sahl-input,
   color: var(--a-ink-3);
 }
 
+.result-card__deal {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-block-start: var(--a-1);
+}
+
+.result-card__dealchip {
+  font-size: var(--a-12);
+  font-weight: 600;
+  color: var(--a-green-ink, #0f4d3a);
+  background: var(--a-green-wash, #e8f0ec);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+.result-card__was {
+  font-size: var(--a-12);
+  color: var(--a-ink-3);
+  text-decoration-thickness: 1px;
+}
+
 .result-card--notext .service-card__link {
   margin-block-start: var(--a-2);
   padding-block-start: var(--a-3);

@@ -61,6 +61,8 @@ export function HomeV6() {
     study: collections?.studySpots.length ?? 0,
   };
 
+  const bestOffer = collections?.offers[0] ?? null;
+
   const services = [
     {
       key: 'housing',
@@ -569,6 +571,53 @@ export function HomeV6() {
         </div>
       </section>
 
+      {account ? (
+        <section className="s6__section s6__quick">
+          <div className="s6__container">
+            <div className="s6__sectionhead">
+              <p className="s6__eyebrow">{L('خدماتك', 'Your services')}</p>
+              <h2 className="s6__sectiontitle" data-reveal>
+                {L('إيه اللي محتاجه النهاردة؟', 'What do you need today?')}
+              </h2>
+              <p className="s6__sectionline" data-reveal style={{ ['--d' as string]: '60ms' }}>
+                {L(
+                  'الحساب واحد، والخدمات أربعة. اختار اللي محتاجه وروح على طول.',
+                  'One account, four services. Pick what you need and go straight there.',
+                )}
+              </p>
+            </div>
+            <div className="s6__quickgrid">
+              <Link className="s6__quickcard s6__quickcard--offer" to="/offers" data-reveal>
+                <span className="s6__quicktop">
+                  <span className="s6__quickicon" aria-hidden="true"><TagIcon size={20} /></span>
+                  {bestOffer?.discountLabel ? (
+                    <span className="s6__quickbadge">{bestOffer.discountLabel}</span>
+                  ) : null}
+                </span>
+                <span className="s6__quicktitle">{L('العروض', 'Offers')}</span>
+                <span className="s6__quickmeta">
+                  {bestOffer
+                    ? `${bestOffer.title} · ${bestOffer.providerName}`
+                    : L('مفيش عرض منشور دلوقتي', 'No offer published right now')}
+                </span>
+              </Link>
+              {[
+                { href: '/transport', Icon: BusIcon, title: L('المواصلات', 'Rides'), meta: counts.rides > 0 ? L(`${counts.rides} رحلة منشورة`, `${counts.rides} published rides`) : L('لسه مفيش رحلات', 'no rides yet') },
+                { href: '/housing', Icon: HomeIcon, title: L('السكن', 'Housing'), meta: counts.housing > 0 ? L(`${counts.housing} وحدة منشورة`, `${counts.housing} published units`) : L('لسه مفيش وحدات', 'no units yet') },
+                { href: '/study-spots', Icon: BookIcon, title: L('المذاكرة', 'Study spots'), meta: counts.study > 0 ? L(`${counts.study} مكان منشور`, `${counts.study} published places`) : L('لسه مفيش أماكن', 'no places yet') },
+              ].map(({ href, Icon, title, meta }) => (
+                <Link className="s6__quickcard" to={href} key={href} data-reveal>
+                  <span className="s6__quicktop">
+                    <span className="s6__quickicon" aria-hidden="true"><Icon size={20} /></span>
+                  </span>
+                  <span className="s6__quicktitle">{title}</span>
+                  <span className="s6__quickmeta">{meta}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : (
       <section className="s6__band">
         <div className="s6__bandimg">
           <img src={IMG.room} alt={L('أوضة فاضية بنور النهار على الأرض الخشب', 'An empty room with daylight across a wooden floor')} loading="lazy" />
@@ -588,6 +637,7 @@ export function HomeV6() {
           </div>
         </div>
       </section>
+      )}
 
       <footer className="s6__footer">
         <div className="s6__container s6__footerin">

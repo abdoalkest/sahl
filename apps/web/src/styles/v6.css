@@ -638,3 +638,81 @@
   line-height: 1.7;
   opacity: 0.75;
 }
+
+/* ------------------------------------------------------- signed-in quick rail */
+/* For a signed-in reader the invitation to join is noise, so the band becomes
+   the four services themselves, with the offer that is running on top. */
+.s6__quickgrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s6-3);
+  margin-block-start: var(--s6-5);
+}
+
+.s6__quickcard {
+  display: grid;
+  align-content: start;
+  gap: var(--s6-2);
+  padding: var(--s6-4);
+  border: 1px solid var(--s6-line);
+  border-radius: var(--s6-radius);
+  background: var(--s6-white);
+  transition: border-color 160ms ease;
+}
+
+.s6__quickcard:hover { border-color: var(--s6-green-soft); }
+
+.s6__quickcard--offer {
+  background: #fdf4ee;
+  border-color: #efd3bd;
+}
+
+.s6__quicktop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s6-2);
+}
+
+.s6__quickicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--s6-paper);
+  color: var(--s6-green);
+}
+
+.s6__quickbadge {
+  font-size: var(--s6-t-2xs);
+  font-weight: 700;
+  color: #fff;
+  background: var(--s6-orange);
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.s6__quicktitle {
+  font-family: var(--s6-display);
+  font-size: var(--s6-t-lg);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--s6-green);
+}
+
+.s6__quickmeta {
+  font-size: var(--s6-t-xs);
+  line-height: 1.6;
+  color: var(--s6-grey);
+}
+
+@media (max-width: 899px) {
+  .s6__quickgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 420px) {
+  .s6__quickgrid { grid-template-columns: 1fr; }
+}

@@ -9,6 +9,7 @@ import { Logo } from '../../components/layout/Shell';
 import { useAuth } from '../../auth/AuthContext';
 import { ROLE_HOME_PATH } from '@sahl/shared';
 import { PreviewBar } from '../../components/layout/Shell';
+import { countLabel } from '../../lib/plural';
 import { placeLabel } from '../../lib/places';
 import '../../styles/v6.css';
 
@@ -112,7 +113,7 @@ export function HomeV6() {
       type: L('مذاكرة', 'Study spots'),
       title: L('أماكن مذاكرة بالصور والمواعيد', 'Study spots with photos and hours'),
       provider: L('أماكن قريبة من الجامعة', 'places near campus'),
-      meta: counts.study > 0 ? L(`${counts.study} مكان منشور`, `${counts.study} published`) : L('لسه مفيش منشور', 'nothing published yet'),
+      meta: counts.study > 0 ? `${counts.study} ${countLabel(counts.study, { ar: { one: 'مكان منشور', two: 'مكانين منشورين', few: 'أماكن منشورة', many: 'مكان منشور' }, en: { one: 'published place', many: 'published places' } }, locale)}` : L('لسه مفيش منشور', 'nothing published yet'),
       price: collections?.studySpots[0]?.priceFrom ?? null,
       unit: L('للدخول', 'entry'),
       live: counts.study > 0,
@@ -616,9 +617,9 @@ export function HomeV6() {
                 </span>
               </Link>
               {[
-                { href: '/transport', Icon: BusIcon, title: L('المواصلات', 'Rides'), meta: counts.rides > 0 ? L(`${counts.rides} رحلة منشورة`, `${counts.rides} published rides`) : L('لسه مفيش رحلات', 'no rides yet') },
-                { href: '/housing', Icon: HomeIcon, title: L('السكن', 'Housing'), meta: counts.housing > 0 ? L(`${counts.housing} وحدة منشورة`, `${counts.housing} published units`) : L('لسه مفيش وحدات', 'no units yet') },
-                { href: '/study-spots', Icon: BookIcon, title: L('المذاكرة', 'Study spots'), meta: counts.study > 0 ? L(`${counts.study} مكان منشور`, `${counts.study} published places`) : L('لسه مفيش أماكن', 'no places yet') },
+                { href: '/transport', Icon: BusIcon, title: L('المواصلات', 'Rides'), meta: counts.rides > 0 ? `${counts.rides} ${countLabel(counts.rides, { ar: { one: 'رحلة منشورة', two: 'رحلتين منشورتين', few: 'رحلات منشورة', many: 'رحلة منشورة' }, en: { one: 'published ride', many: 'published rides' } }, locale)}` : L('لسه مفيش رحلات', 'no rides yet') },
+                { href: '/housing', Icon: HomeIcon, title: L('السكن', 'Housing'), meta: counts.housing > 0 ? `${counts.housing} ${countLabel(counts.housing, { ar: { one: 'وحدة منشورة', two: 'وحدتين منشورتين', few: 'وحدات منشورة', many: 'وحدة منشورة' }, en: { one: 'published home', many: 'published homes' } }, locale)}` : L('لسه مفيش وحدات', 'no units yet') },
+                { href: '/study-spots', Icon: BookIcon, title: L('المذاكرة', 'Study spots'), meta: counts.study > 0 ? `${counts.study} ${countLabel(counts.study, { ar: { one: 'مكان منشور', two: 'مكانين منشورين', few: 'أماكن منشورة', many: 'مكان منشور' }, en: { one: 'published place', many: 'published places' } }, locale)}` : L('لسه مفيش أماكن', 'no places yet') },
               ].map(({ href, Icon, title, meta }) => (
                 <Link className="s6__quickcard" to={href} key={href} data-reveal>
                   <span className="s6__quicktop">

@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 import { placeLabel } from '../../lib/places';
+import { CAFE_FORMS, countLabel } from '../../lib/plural';
 import { Button } from '../../components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/patterns';
 
@@ -88,7 +89,7 @@ export function CafesPage() {
         {cafes && cafes.length > 0 && (
           <>
             <p className="catalog__count">
-              <b>{cafes.length}</b> {L('كافيه مشارك', 'cafes taking part')}
+              <b>{cafes.length}</b> {countLabel(cafes.length, CAFE_FORMS, locale)}
             </p>
             <div className="catalog__cards">
               {cafes.map((cafe) => (

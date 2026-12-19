@@ -1,0 +1,198 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { getPrisma } from '../../db/prisma.js';
+import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
+import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { offerInput, offerPatch, shape } from './admin.offers.routes.js';
+
+/**
+ * The restaurant's own desk for its offers. The restaurant is never taken from
+ * the request: it comes from the account, so one owner can never write into
+ * another shop. The admin path stays separate because there the shop is chosen
+ * on purpose.
+ */
+export const providerOffersRouter = Router();
+
+providerOffersRouter.use(requireAuth, requireRole('RESTAURANT_OWNER'));
+
+const ownInput = offerInput.extend({ restaurantId: z.string().optional() });
+const ownPatch = offerPatch.extend({ restaurantId: z.string().optional() });
+
+async function ownRestaurant(userId: string) {
+  const prisma = getPrisma();
+  if (!prisma) throw HttpError.databaseNotConfigured();
+  const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId } });
+  if (!restaurant) throw HttpError.notFound('That account has no restaurant.');
+  return { prisma, restaurant };
+}
+
+providerOffersRouter.get(
+  '/offers',
+  asyncHandler(async (req, res) => {
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const offers = await prisma.offer.findMany({
+      where: { restaurantId: restaurant.id },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, title: true, titleEn: true, description: true, price: true,
+        discountType: true, discountValue: true, startsAt: true, endsAt: true,
+        status: true, imageUrl: true, restaurant: { select: { id: true, name: true } },
+      },
+    });
+    sendData(res, { offers: offers.map(shape), restaurant: { id: restaurant.id, name: restaurant.name } });
+  }),
+);
+
+providerOffersRouter.post(
+  '/offers',
+  asyncHandler(async (req, res) => {
+    const parsed = ownInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const input = parsed.data;
+
+    if (input.discountType !== 'NONE' && !input.discountValue) {
+      throw new HttpError(409, 'CONFLICT', 'A discount needs a value.');
+    }
+    if (new Date(input.endsAt) <= new Date(input.startsAt)) {
+      throw new HttpError(409, 'CONFLICT', 'An offer has to end after it starts.');
+    }
+    /* A shop's own offer waits for the platform to look at it. */
+    const status = input.status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL';
+
+    const created = await prisma.$transaction(async (tx) => {
+      const row = await tx.offer.create({
+        data: {
+          restaurantId: restaurant.id,
+          businessType: restaurant.businessType,
+          kind: 'FOOD',
+          title: input.title,
+          titleEn: input.titleEn ?? null,
+          description: input.description,
+          descriptionEn: input.descriptionEn ?? null,
+          price: input.price ? input.price : null,
+          discountType: input.discountType,
+          discountValue: input.discountValue ? input.discountValue : null,
+          startsAt: new Date(input.startsAt),
+          endsAt: new Date(input.endsAt),
+          imageUrl: input.imageUrl ?? null,
+          quantityAvailable: input.quantityAvailable ?? null,
+          pickupEnabled: input.pickupEnabled ?? true,
+          deliveryEnabled: input.deliveryEnabled ?? false,
+          status,
+          submittedAt: status === 'DRAFT' ? null : new Date(),
+        },
+        select: {
+          id: true, title: true, titleEn: true, description: true, price: true,
+          discountType: true, discountValue: true, startsAt: true, endsAt: true,
+          status: true, imageUrl: true, restaurant: { select: { id: true, name: true } },
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth!.userId,
+          action: 'OFFER_SUBMITTED',
+          entityType: 'Offer',
+          entityId: row.id,
+          after: { title: row.title, status: row.status, restaurantId: restaurant.id },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null,
+        },
+      });
+      return row;
+    });
+
+    sendData(res, { offer: shape(created) }, 201);
+  }),
+);
+
+providerOffersRouter.patch(
+  '/offers/:offerId',
+  asyncHandler(async (req, res) => {
+    const parsed = ownPatch.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const input = parsed.data;
+
+    const existing = await prisma.offer.findFirst({
+      where: { id: String(req.params.offerId), restaurantId: restaurant.id },
+    });
+    if (!existing) throw HttpError.notFound('That offer does not exist.');
+
+    const startsAt = input.startsAt ? new Date(input.startsAt) : existing.startsAt;
+    const endsAt = input.endsAt ? new Date(input.endsAt) : existing.endsAt;
+    if (endsAt <= startsAt) throw new HttpError(409, 'CONFLICT', 'An offer has to end after it starts.');
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.offer.update({
+        where: { id: existing.id },
+        data: {
+          title: input.title ?? existing.title,
+          titleEn: input.titleEn === undefined ? existing.titleEn : input.titleEn,
+          description: input.description ?? existing.description,
+          descriptionEn: input.descriptionEn === undefined ? existing.descriptionEn : input.descriptionEn,
+          price: input.price === undefined ? existing.price : input.price || null,
+          discountType: input.discountType ?? existing.discountType,
+          discountValue: input.discountValue === undefined ? existing.discountValue : input.discountValue || null,
+          startsAt,
+          endsAt,
+          imageUrl: input.imageUrl === undefined ? existing.imageUrl : input.imageUrl,
+          quantityAvailable: input.quantityAvailable === undefined ? existing.quantityAvailable : input.quantityAvailable,
+          pickupEnabled: input.pickupEnabled ?? existing.pickupEnabled,
+          deliveryEnabled: input.deliveryEnabled ?? existing.deliveryEnabled,
+          status: input.status === 'DRAFT' ? 'DRAFT' : existing.status,
+        },
+        select: {
+          id: true, title: true, titleEn: true, description: true, price: true,
+          discountType: true, discountValue: true, startsAt: true, endsAt: true,
+          status: true, imageUrl: true, restaurant: { select: { id: true, name: true } },
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth!.userId,
+          action: 'OFFER_EDITED_BY_SHOP',
+          entityType: 'Offer',
+          entityId: row.id,
+          before: { title: existing.title, discountValue: existing.discountValue === null ? null : String(existing.discountValue) },
+          after: { title: row.title, discountValue: row.discountValue === null ? null : String(row.discountValue) },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null,
+        },
+      });
+      return row;
+    });
+
+    sendData(res, { offer: shape(updated) });
+  }),
+);
+
+providerOffersRouter.delete(
+  '/offers/:offerId',
+  asyncHandler(async (req, res) => {
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const existing = await prisma.offer.findFirst({
+      where: { id: String(req.params.offerId), restaurantId: restaurant.id },
+      include: { _count: { select: { orderItems: true } } },
+    });
+    if (!existing) throw HttpError.notFound('That offer does not exist.');
+    if (existing._count.orderItems > 0) {
+      throw new HttpError(409, 'CONFLICT', 'An offer that already has orders cannot be deleted; suspend it instead.');
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth!.userId,
+          action: 'OFFER_DELETED_BY_SHOP',
+          entityType: 'Offer',
+          entityId: existing.id,
+          before: { title: existing.title, status: existing.status },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null,
+        },
+      });
+      await tx.offer.delete({ where: { id: existing.id } });
+    });
+    sendData(res, { deleted: true, id: existing.id });
+  }),
+);

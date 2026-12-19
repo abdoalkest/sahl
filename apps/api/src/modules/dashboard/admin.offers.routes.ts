@@ -16,7 +16,7 @@ adminOffersRouter.use(requireAuth, requireRole('ADMIN'));
 
 const money = z.union([z.string(), z.number()]).transform((value) => String(value).trim());
 
-const offerInput = z.object({
+export const offerInput = z.object({
   restaurantId: z.string().trim().min(1),
   title: z.string().trim().min(3).max(120),
   titleEn: z.string().trim().max(120).optional().nullable(),
@@ -35,9 +35,9 @@ const offerInput = z.object({
   status: z.enum(['DRAFT', 'PENDING_APPROVAL', 'APPROVED']).default('APPROVED'),
 });
 
-const offerPatch = offerInput.partial();
+export const offerPatch = offerInput.partial();
 
-type OfferRow = {
+export type OfferRow = {
   id: string;
   title: string;
   titleEn: string | null;
@@ -52,7 +52,7 @@ type OfferRow = {
   restaurant?: { id: string; name: string } | null;
 };
 
-function shape(row: OfferRow) {
+export function shape(row: OfferRow) {
   return {
     id: row.id,
     title: row.title,
@@ -225,5 +225,36 @@ adminOffersRouter.patch(
     });
 
     sendData(res, { offer: shape(updated) });
+  }),
+);
+
+adminOffersRouter.delete(
+  '/offers/:offerId',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const existing = await prisma.offer.findUnique({
+      where: { id: String(req.params.offerId) },
+      include: { _count: { select: { orderItems: true } } },
+    });
+    if (!existing) throw HttpError.notFound('That offer does not exist.');
+    if (existing._count.orderItems > 0) {
+      throw new HttpError(409, 'CONFLICT', 'An offer that already has orders cannot be deleted; suspend it instead.');
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth!.userId,
+          action: 'OFFER_DELETED',
+          entityType: 'Offer',
+          entityId: existing.id,
+          before: { title: existing.title, status: existing.status, restaurantId: existing.restaurantId },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null,
+        },
+      });
+      await tx.offer.delete({ where: { id: existing.id } });
+    });
+    sendData(res, { deleted: true, id: existing.id });
   }),
 );

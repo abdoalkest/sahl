@@ -133,7 +133,7 @@ export function OfferResultCard({ item }: { item: OfferCard }) {
         )}
         {item.discountLabel && (
           <span>
-            <Badge tone="accent">{item.discountLabel}</Badge>
+            <Badge tone="accent">{locale === 'ar' ? `خصم تجريبي ${item.discountLabel}` : `Demo discount ${item.discountLabel}`}</Badge>
           </span>
         )}
         {item.endsAt && (

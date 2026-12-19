@@ -592,7 +592,7 @@ export function HomeV6() {
                   <span className="s6__quickicon" aria-hidden="true"><TagIcon size={20} /></span>
                   {bestOffer?.discountLabel ? (
                     <span className="s6__quickbadge">
-                      {L(`خصم ${bestOffer.discountLabel}`, `${bestOffer.discountLabel} off`)}
+                      {L(`خصم تجريبي ${bestOffer.discountLabel}`, `Demo discount ${bestOffer.discountLabel}`)}
                     </span>
                   ) : null}
                 </span>

@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router14;
+    module2.exports = Router15;
     module2.exports.Route = Route;
-    function Router14(options) {
-      if (!(this instanceof Router14)) {
-        return new Router14(options);
+    function Router15(options) {
+      if (!(this instanceof Router15)) {
+        return new Router15(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router14.prototype = function() {
+    Router15.prototype = function() {
     };
-    Router14.prototype.param = function param(name, fn) {
+    Router15.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router14.prototype.handle = function handle(req, res, callback) {
+    Router15.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router14.prototype.use = function use(handler) {
+    Router15.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router14.prototype.route = function route(path2) {
+    Router15.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router14.prototype.listRoutes = function listRoutes() {
+    Router15.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router14.prototype[method] = function(path2) {
+      Router15.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router14 = require_router();
+    var Router15 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router14({
+            router = new Router15({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router14 = require_router();
+    var Router15 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router14.Route;
-    exports2.Router = Router14;
+    exports2.Route = Router15.Route;
+    exports2.Router = Router15;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -47943,7 +47943,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express14 = __toESM(require_express2(), 1);
+var import_express15 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -52098,14 +52098,247 @@ adminOffersRouter.patch(
     sendData(res, { offer: shape(updated) });
   })
 );
+adminOffersRouter.delete(
+  "/offers/:offerId",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const existing = await prisma2.offer.findUnique({
+      where: { id: String(req.params.offerId) },
+      include: { _count: { select: { orderItems: true } } }
+    });
+    if (!existing) throw HttpError.notFound("That offer does not exist.");
+    if (existing._count.orderItems > 0) {
+      throw new HttpError(409, "CONFLICT", "An offer that already has orders cannot be deleted; suspend it instead.");
+    }
+    await prisma2.$transaction(async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "OFFER_DELETED",
+          entityType: "Offer",
+          entityId: existing.id,
+          before: { title: existing.title, status: existing.status, restaurantId: existing.restaurantId },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      await tx.offer.delete({ where: { id: existing.id } });
+    });
+    sendData(res, { deleted: true, id: existing.id });
+  })
+);
+
+// apps/api/src/modules/dashboard/provider.offers.routes.ts
+var import_express11 = __toESM(require_express2(), 1);
+init_zod();
+init_prisma();
+init_http();
+var providerOffersRouter = (0, import_express11.Router)();
+providerOffersRouter.use(requireAuth, requireRole("RESTAURANT_OWNER"));
+var ownInput = offerInput.extend({ restaurantId: external_exports.string().optional() });
+var ownPatch = offerPatch.extend({ restaurantId: external_exports.string().optional() });
+async function ownRestaurant(userId) {
+  const prisma2 = getPrisma();
+  if (!prisma2) throw HttpError.databaseNotConfigured();
+  const restaurant = await prisma2.restaurant.findFirst({ where: { ownerId: userId } });
+  if (!restaurant) throw HttpError.notFound("That account has no restaurant.");
+  return { prisma: prisma2, restaurant };
+}
+providerOffersRouter.get(
+  "/offers",
+  asyncHandler(async (req, res) => {
+    const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
+    const offers = await prisma2.offer.findMany({
+      where: { restaurantId: restaurant.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        title: true,
+        titleEn: true,
+        description: true,
+        price: true,
+        discountType: true,
+        discountValue: true,
+        startsAt: true,
+        endsAt: true,
+        status: true,
+        imageUrl: true,
+        restaurant: { select: { id: true, name: true } }
+      }
+    });
+    sendData(res, { offers: offers.map(shape), restaurant: { id: restaurant.id, name: restaurant.name } });
+  })
+);
+providerOffersRouter.post(
+  "/offers",
+  asyncHandler(async (req, res) => {
+    const parsed2 = ownInput.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
+    const input2 = parsed2.data;
+    if (input2.discountType !== "NONE" && !input2.discountValue) {
+      throw new HttpError(409, "CONFLICT", "A discount needs a value.");
+    }
+    if (new Date(input2.endsAt) <= new Date(input2.startsAt)) {
+      throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
+    }
+    const status = input2.status === "DRAFT" ? "DRAFT" : "PENDING_APPROVAL";
+    const created = await prisma2.$transaction(async (tx) => {
+      const row = await tx.offer.create({
+        data: {
+          restaurantId: restaurant.id,
+          businessType: restaurant.businessType,
+          kind: "FOOD",
+          title: input2.title,
+          titleEn: input2.titleEn ?? null,
+          description: input2.description,
+          descriptionEn: input2.descriptionEn ?? null,
+          price: input2.price ? input2.price : null,
+          discountType: input2.discountType,
+          discountValue: input2.discountValue ? input2.discountValue : null,
+          startsAt: new Date(input2.startsAt),
+          endsAt: new Date(input2.endsAt),
+          imageUrl: input2.imageUrl ?? null,
+          quantityAvailable: input2.quantityAvailable ?? null,
+          pickupEnabled: input2.pickupEnabled ?? true,
+          deliveryEnabled: input2.deliveryEnabled ?? false,
+          status,
+          submittedAt: status === "DRAFT" ? null : /* @__PURE__ */ new Date()
+        },
+        select: {
+          id: true,
+          title: true,
+          titleEn: true,
+          description: true,
+          price: true,
+          discountType: true,
+          discountValue: true,
+          startsAt: true,
+          endsAt: true,
+          status: true,
+          imageUrl: true,
+          restaurant: { select: { id: true, name: true } }
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "OFFER_SUBMITTED",
+          entityType: "Offer",
+          entityId: row.id,
+          after: { title: row.title, status: row.status, restaurantId: restaurant.id },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return row;
+    });
+    sendData(res, { offer: shape(created) }, 201);
+  })
+);
+providerOffersRouter.patch(
+  "/offers/:offerId",
+  asyncHandler(async (req, res) => {
+    const parsed2 = ownPatch.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
+    const input2 = parsed2.data;
+    const existing = await prisma2.offer.findFirst({
+      where: { id: String(req.params.offerId), restaurantId: restaurant.id }
+    });
+    if (!existing) throw HttpError.notFound("That offer does not exist.");
+    const startsAt = input2.startsAt ? new Date(input2.startsAt) : existing.startsAt;
+    const endsAt = input2.endsAt ? new Date(input2.endsAt) : existing.endsAt;
+    if (endsAt <= startsAt) throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
+    const updated = await prisma2.$transaction(async (tx) => {
+      const row = await tx.offer.update({
+        where: { id: existing.id },
+        data: {
+          title: input2.title ?? existing.title,
+          titleEn: input2.titleEn === void 0 ? existing.titleEn : input2.titleEn,
+          description: input2.description ?? existing.description,
+          descriptionEn: input2.descriptionEn === void 0 ? existing.descriptionEn : input2.descriptionEn,
+          price: input2.price === void 0 ? existing.price : input2.price || null,
+          discountType: input2.discountType ?? existing.discountType,
+          discountValue: input2.discountValue === void 0 ? existing.discountValue : input2.discountValue || null,
+          startsAt,
+          endsAt,
+          imageUrl: input2.imageUrl === void 0 ? existing.imageUrl : input2.imageUrl,
+          quantityAvailable: input2.quantityAvailable === void 0 ? existing.quantityAvailable : input2.quantityAvailable,
+          pickupEnabled: input2.pickupEnabled ?? existing.pickupEnabled,
+          deliveryEnabled: input2.deliveryEnabled ?? existing.deliveryEnabled,
+          status: input2.status === "DRAFT" ? "DRAFT" : existing.status
+        },
+        select: {
+          id: true,
+          title: true,
+          titleEn: true,
+          description: true,
+          price: true,
+          discountType: true,
+          discountValue: true,
+          startsAt: true,
+          endsAt: true,
+          status: true,
+          imageUrl: true,
+          restaurant: { select: { id: true, name: true } }
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "OFFER_EDITED_BY_SHOP",
+          entityType: "Offer",
+          entityId: row.id,
+          before: { title: existing.title, discountValue: existing.discountValue === null ? null : String(existing.discountValue) },
+          after: { title: row.title, discountValue: row.discountValue === null ? null : String(row.discountValue) },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return row;
+    });
+    sendData(res, { offer: shape(updated) });
+  })
+);
+providerOffersRouter.delete(
+  "/offers/:offerId",
+  asyncHandler(async (req, res) => {
+    const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
+    const existing = await prisma2.offer.findFirst({
+      where: { id: String(req.params.offerId), restaurantId: restaurant.id },
+      include: { _count: { select: { orderItems: true } } }
+    });
+    if (!existing) throw HttpError.notFound("That offer does not exist.");
+    if (existing._count.orderItems > 0) {
+      throw new HttpError(409, "CONFLICT", "An offer that already has orders cannot be deleted; suspend it instead.");
+    }
+    await prisma2.$transaction(async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "OFFER_DELETED_BY_SHOP",
+          entityType: "Offer",
+          entityId: existing.id,
+          before: { title: existing.title, status: existing.status },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      await tx.offer.delete({ where: { id: existing.id } });
+    });
+    sendData(res, { deleted: true, id: existing.id });
+  })
+);
 
 // apps/api/src/modules/booking/booking.routes.ts
-var import_express11 = __toESM(require_express2(), 1);
+var import_express12 = __toESM(require_express2(), 1);
 var import_node_crypto7 = require("crypto");
 init_zod();
 init_prisma();
 init_http();
-var bookingRouter = (0, import_express11.Router)();
+var bookingRouter = (0, import_express12.Router)();
 var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto7.randomBytes)(3).toString("hex").toUpperCase()}`;
 var cents = (value) => Math.round(Number(value ?? 0) * 100);
 var money5 = (value) => (value / 100).toFixed(2);
@@ -52802,11 +53035,11 @@ bookingRouter.post(
 );
 
 // apps/api/src/modules/ai/ai.routes.ts
-var import_express12 = __toESM(require_express2(), 1);
+var import_express13 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var aiRouter = (0, import_express12.Router)();
+var aiRouter = (0, import_express13.Router)();
 var askInput = external_exports.object({
   message: external_exports.string().trim().min(2).max(600),
   locale: external_exports.enum(["ar", "en"]).default("ar"),
@@ -52956,7 +53189,7 @@ function labelOf(service, ar) {
 }
 
 // apps/api/src/modules/complaints/complaint.routes.ts
-var import_express13 = __toESM(require_express2(), 1);
+var import_express14 = __toESM(require_express2(), 1);
 var import_node_crypto8 = require("crypto");
 var import_client4 = require("@prisma/client");
 init_zod();
@@ -52981,7 +53214,7 @@ var decideInput = external_exports.object({
   decision: external_exports.enum(DECISIONS),
   resolution: external_exports.string().trim().max(1e3).optional()
 });
-var complaintRouter = (0, import_express13.Router)();
+var complaintRouter = (0, import_express14.Router)();
 complaintRouter.use(requireAuth);
 complaintRouter.post(
   "/me/complaints",
@@ -53055,7 +53288,7 @@ complaintRouter.get(
     });
   })
 );
-var adminComplaintRouter = (0, import_express13.Router)();
+var adminComplaintRouter = (0, import_express14.Router)();
 adminComplaintRouter.use(requireAuth, requireRole("ADMIN"));
 adminComplaintRouter.get(
   "/complaints",
@@ -53193,7 +53426,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express14.default)();
+  const app2 = (0, import_express15.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -53203,8 +53436,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express14.default.json({ limit: "256kb" }));
-  app2.use(import_express14.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express15.default.json({ limit: "256kb" }));
+  app2.use(import_express15.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -53227,6 +53460,7 @@ function createApp() {
   app2.use("/api/v1/admin", adminOffersRouter);
   app2.use("/api/v1/provider", providerRouter);
   app2.use("/api/v1/provider", providerDashboardRouter);
+  app2.use("/api/v1/provider", providerOffersRouter);
   app2.use("/api/v1", bookingRouter);
   app2.use("/api/v1", aiRouter);
   app2.use("/api/v1", complaintRouter);

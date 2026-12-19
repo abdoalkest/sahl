@@ -26,7 +26,7 @@ type Offer = {
 
 type Restaurant = { id: string; name: string };
 
-type Payload = { offers: Offer[]; restaurants: Restaurant[] };
+type Payload = { offers: Offer[]; restaurants?: Restaurant[]; restaurant?: Restaurant };
 
 const DISCOUNT_LABEL: Record<string, { ar: string; en: string }> = {
   NONE: { ar: 'بدون خصم', en: 'No discount' },
@@ -34,12 +34,23 @@ const DISCOUNT_LABEL: Record<string, { ar: string; en: string }> = {
   FIXED_AMOUNT: { ar: 'مبلغ ثابت', en: 'Fixed amount' },
 };
 
+/** What the offer cost before the discount, derived from the discount itself. */
+function oldPrice(offer: Offer): number | null {
+  const now = offer.price === null ? null : Number(offer.price);
+  const value = offer.discountValue === null ? null : Number(offer.discountValue);
+  if (now === null || !Number.isFinite(now) || value === null || !Number.isFinite(value)) return null;
+  if (offer.discountType === 'PERCENTAGE' && value > 0 && value < 100) return Math.round((now / (1 - value / 100)) * 100) / 100;
+  if (offer.discountType === 'FIXED_AMOUNT' && value > 0) return Math.round((now + value) * 100) / 100;
+  return null;
+}
+
 function toInput(value: string): string {
   return value.slice(0, 16);
 }
 
-export function AdminOffersPanel() {
+export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provider' }) {
   const { locale } = useLocale();
+  const base = scope === 'provider' ? '/provider/offers' : '/admin/offers';
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,13 +59,13 @@ export function AdminOffersPanel() {
 
   const load = useCallback(async () => {
     try {
-      const next = await catalogRequest<Payload>('/admin/offers');
+      const next = await catalogRequest<Payload>(base);
       setData(next);
       setError(null);
     } catch (caught) {
       setError(caught instanceof ApiRequestError ? caught.message : L('مش قادرين نجيب العروض.', 'Could not load the offers.'));
     }
-  }, [locale]);
+  }, [locale, base]);
 
   useEffect(() => {
     void load();
@@ -84,12 +95,25 @@ export function AdminOffersPanel() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       };
-      await catalogRequest(editing ? `/admin/offers/${editing.id}` : '/admin/offers', init);
+      await catalogRequest(editing ? `${base}/${editing.id}` : base, init);
       setEditing(null);
       (event.target as HTMLFormElement).reset();
       await load();
     } catch (caught) {
       setError(caught instanceof ApiRequestError ? caught.message : L('الحفظ ما تمّش.', 'The save did not go through.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (offer: Offer) => {
+    setBusy(true);
+    try {
+      await catalogRequest(`${base}/${offer.id}`, { method: 'DELETE' });
+      if (editing?.id === offer.id) setEditing(null);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof ApiRequestError ? caught.message : L('المسح ما تمّش.', 'The delete did not go through.'));
     } finally {
       setBusy(false);
     }
@@ -110,16 +134,18 @@ export function AdminOffersPanel() {
     >
       <form className="ops__form" onSubmit={submit} key={editing?.id ?? 'new'}>
         <div className="ops__grid">
-          <label className="ops__field">
-            <span>{L('المحل', 'Restaurant')}</span>
-            <select name="restaurantId" defaultValue={editing?.restaurantId ?? data?.restaurants[0]?.id ?? ''} required>
-              {(data?.restaurants ?? []).map((restaurant) => (
-                <option key={restaurant.id} value={restaurant.id}>
-                  {restaurant.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {scope === 'admin' ? (
+            <label className="ops__field">
+              <span>{L('المحل', 'Restaurant')}</span>
+              <select name="restaurantId" defaultValue={editing?.restaurantId ?? data?.restaurants?.[0]?.id ?? ''} required>
+                {(data?.restaurants ?? []).map((restaurant) => (
+                  <option key={restaurant.id} value={restaurant.id}>
+                    {restaurant.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label className="ops__field">
             <span>{L('اسم العرض', 'Offer title')}</span>
             <input name="title" defaultValue={editing?.title ?? ''} required minLength={3} />
@@ -164,8 +190,8 @@ export function AdminOffersPanel() {
           </label>
           <label className="ops__field">
             <span>{L('الحالة', 'Status')}</span>
-            <select name="status" defaultValue={editing?.status ?? 'APPROVED'}>
-              <option value="APPROVED">{L('منشور', 'Published')}</option>
+            <select name="status" defaultValue={editing?.status ?? (scope === 'provider' ? 'PENDING_APPROVAL' : 'APPROVED')}>
+              {scope === 'admin' && <option value="APPROVED">{L('منشور', 'Published')}</option>}
               <option value="PENDING_APPROVAL">{L('مستني موافقة', 'Waiting for approval')}</option>
               <option value="DRAFT">{L('مسودة', 'Draft')}</option>
             </select>
@@ -194,12 +220,18 @@ export function AdminOffersPanel() {
                 {offer.discountType === 'NONE'
                   ? L('بدون خصم', 'no discount')
                   : `${offer.discountType === 'PERCENTAGE' ? `${offer.discountValue}%` : formatMoney(offer.discountValue, locale)} ${L('خصم', 'off')}`}
-                {offer.price ? ` · ${formatMoney(offer.price, locale)}` : ''}
+                {offer.price ? ` · ${L('دلوقتي', 'now')} ${formatMoney(offer.price, locale)}` : ''}
+                {oldPrice(offer) ? ` · ${L('كان', 'was')} ${formatMoney(oldPrice(offer), locale)}` : ''}
               </small>
             </div>
-            <Button size="sm" variant="secondary" onClick={() => startEdit(offer)}>
-              {L('عدّل', 'Edit')}
-            </Button>
+            <span className="ops__rowact">
+              <Button size="sm" variant="secondary" onClick={() => startEdit(offer)}>
+                {L('عدّل', 'Edit')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void remove(offer)}>
+                {L('امسح', 'Delete')}
+              </Button>
+            </span>
           </article>
         ))}
       </div>

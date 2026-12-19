@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type RestaurantDashboard } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
+import { AdminOffersPanel } from './AdminOffersPanel';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { OFFER, ORDER, RESERVATION, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
 
@@ -353,6 +354,8 @@ export function RestaurantDashboardPage() {
           </div>
         </div>
       )}
-    </OpsShell>
+      <AdminOffersPanel scope="provider" />
+
+      </OpsShell>
   );
 }

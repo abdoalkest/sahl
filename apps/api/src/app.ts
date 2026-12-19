@@ -15,6 +15,7 @@ import { providerDashboardRouter } from './modules/dashboard/provider.dashboard.
 import { adminOverviewRouter } from './modules/dashboard/admin.overview.routes.js';
 import { adminPhoneRouter } from './modules/dashboard/admin.phone.routes.js';
 import { adminOffersRouter } from './modules/dashboard/admin.offers.routes.js';
+import { providerOffersRouter } from './modules/dashboard/provider.offers.routes.js';
 import { bookingRouter } from './modules/booking/booking.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { adminComplaintRouter, complaintRouter } from './modules/complaints/complaint.routes.js';
@@ -61,6 +62,7 @@ export function createApp(): Express {
   app.use('/api/v1/admin', adminOffersRouter);
   app.use('/api/v1/provider', providerRouter);
   app.use('/api/v1/provider', providerDashboardRouter);
+  app.use('/api/v1/provider', providerOffersRouter);
   app.use('/api/v1', bookingRouter);
   app.use('/api/v1', aiRouter);
   app.use('/api/v1', complaintRouter);

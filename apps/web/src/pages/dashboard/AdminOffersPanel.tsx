@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useLocale } from '../../i18n/LocaleContext';
+import { Button } from '../../components/ui/primitives';
+import { DashboardSection } from '../../components/layout/Shell';
+import { catalogRequest, ApiRequestError } from '../../lib/api';
+import { formatMoney } from '../../lib/format';
+
+/**
+ * The admin's offer desk. Offers belong to a restaurant, so the admin picks the
+ * restaurant it is writing for; every save goes through the API's audited
+ * endpoint, which records who changed what.
+ */
+type Offer = {
+  id: string;
+  title: string;
+  description: string;
+  price: string | null;
+  discountType: 'NONE' | 'PERCENTAGE' | 'FIXED_AMOUNT';
+  discountValue: string | null;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  restaurantId: string | null;
+  restaurantName: string | null;
+};
+
+type Restaurant = { id: string; name: string };
+
+type Payload = { offers: Offer[]; restaurants: Restaurant[] };
+
+const DISCOUNT_LABEL: Record<string, { ar: string; en: string }> = {
+  NONE: { ar: 'بدون خصم', en: 'No discount' },
+  PERCENTAGE: { ar: 'نسبة %', en: 'Percentage %' },
+  FIXED_AMOUNT: { ar: 'مبلغ ثابت', en: 'Fixed amount' },
+};
+
+function toInput(value: string): string {
+  return value.slice(0, 16);
+}
+
+export function AdminOffersPanel() {
+  const { locale } = useLocale();
+  const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
+  const [data, setData] = useState<Payload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Offer | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const next = await catalogRequest<Payload>('/admin/offers');
+      setData(next);
+      setError(null);
+    } catch (caught) {
+      setError(caught instanceof ApiRequestError ? caught.message : L('مش قادرين نجيب العروض.', 'Could not load the offers.'));
+    }
+  }, [locale]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const body = {
+      restaurantId: String(form.get('restaurantId') ?? ''),
+      title: String(form.get('title') ?? '').trim(),
+      titleEn: String(form.get('titleEn') ?? '').trim() || null,
+      description: String(form.get('description') ?? '').trim(),
+      descriptionEn: String(form.get('descriptionEn') ?? '').trim() || null,
+      price: String(form.get('price') ?? '').trim() || null,
+      discountType: String(form.get('discountType') ?? 'NONE'),
+      discountValue: String(form.get('discountValue') ?? '').trim() || null,
+      startsAt: new Date(String(form.get('startsAt'))).toISOString(),
+      endsAt: new Date(String(form.get('endsAt'))).toISOString(),
+      imageUrl: String(form.get('imageUrl') ?? '').trim() || null,
+      status: String(form.get('status') ?? 'APPROVED'),
+    };
+    setBusy(true);
+    try {
+      const init: RequestInit = {
+        method: editing ? 'PATCH' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      };
+      await catalogRequest(editing ? `/admin/offers/${editing.id}` : '/admin/offers', init);
+      setEditing(null);
+      (event.target as HTMLFormElement).reset();
+      await load();
+    } catch (caught) {
+      setError(caught instanceof ApiRequestError ? caught.message : L('الحفظ ما تمّش.', 'The save did not go through.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEdit = (offer: Offer) => {
+    setEditing(offer);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <DashboardSection
+      title={L('العروض', 'Offers')}
+      description={L(
+        'اكتب عرض لأي محل، وحدد خصمه ووقته. كل حفظ بيتسجل في سجل المراجعة باسم اللي عمله.',
+        'Write an offer for any restaurant, with its discount and its dates. Every save is written to the audit log with who did it.',
+      )}
+    >
+      <form className="ops__form" onSubmit={submit} key={editing?.id ?? 'new'}>
+        <div className="ops__grid">
+          <label className="ops__field">
+            <span>{L('المحل', 'Restaurant')}</span>
+            <select name="restaurantId" defaultValue={editing?.restaurantId ?? data?.restaurants[0]?.id ?? ''} required>
+              {(data?.restaurants ?? []).map((restaurant) => (
+                <option key={restaurant.id} value={restaurant.id}>
+                  {restaurant.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ops__field">
+            <span>{L('اسم العرض', 'Offer title')}</span>
+            <input name="title" defaultValue={editing?.title ?? ''} required minLength={3} />
+          </label>
+          <label className="ops__field">
+            <span>{L('الاسم بالإنجليزي', 'Title in English')}</span>
+            <input name="titleEn" defaultValue={editing ? '' : ''} dir="ltr" />
+          </label>
+          <label className="ops__field">
+            <span>{L('السعر بعد الخصم', 'Price after the discount')}</span>
+            <input name="price" defaultValue={editing?.price ?? ''} inputMode="decimal" dir="ltr" />
+          </label>
+          <label className="ops__field">
+            <span>{L('نوع الخصم', 'Discount type')}</span>
+            <select name="discountType" defaultValue={editing?.discountType ?? 'PERCENTAGE'}>
+              {Object.entries(DISCOUNT_LABEL).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {locale === 'ar' ? label.ar : label.en}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ops__field">
+            <span>{L('قيمة الخصم', 'Discount value')}</span>
+            <input name="discountValue" defaultValue={editing?.discountValue ?? ''} inputMode="decimal" dir="ltr" />
+          </label>
+          <label className="ops__field">
+            <span>{L('يبدأ', 'Starts')}</span>
+            <input type="datetime-local" name="startsAt" defaultValue={editing ? toInput(editing.startsAt) : ''} required />
+          </label>
+          <label className="ops__field">
+            <span>{L('ينتهي', 'Ends')}</span>
+            <input type="datetime-local" name="endsAt" defaultValue={editing ? toInput(editing.endsAt) : ''} required />
+          </label>
+          <label className="ops__field ops__field--wide">
+            <span>{L('الوصف', 'Description')}</span>
+            <input name="description" defaultValue={editing?.description ?? ''} required minLength={3} />
+          </label>
+          <label className="ops__field ops__field--wide">
+            <span>{L('رابط صورة العرض', 'Offer image link')}</span>
+            <input name="imageUrl" dir="ltr" placeholder="https://" />
+          </label>
+          <label className="ops__field">
+            <span>{L('الحالة', 'Status')}</span>
+            <select name="status" defaultValue={editing?.status ?? 'APPROVED'}>
+              <option value="APPROVED">{L('منشور', 'Published')}</option>
+              <option value="PENDING_APPROVAL">{L('مستني موافقة', 'Waiting for approval')}</option>
+              <option value="DRAFT">{L('مسودة', 'Draft')}</option>
+            </select>
+          </label>
+        </div>
+        {error && <p className="ops__error">{error}</p>}
+        <div className="ops__act">
+          <Button type="submit" loading={busy}>
+            {editing ? L('احفظ التعديل', 'Save the change') : L('انشر العرض', 'Publish the offer')}
+          </Button>
+          {editing && (
+            <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
+              {L('إلغاء التعديل', 'Cancel the edit')}
+            </Button>
+          )}
+        </div>
+      </form>
+
+      <div className="ops__list">
+        {(data?.offers ?? []).map((offer) => (
+          <article className="ops__row" key={offer.id}>
+            <div className="ops__rowmain">
+              <b>{offer.title}</b>
+              <small>
+                {offer.restaurantName ?? '—'} · {offer.status} ·{' '}
+                {offer.discountType === 'NONE'
+                  ? L('بدون خصم', 'no discount')
+                  : `${offer.discountType === 'PERCENTAGE' ? `${offer.discountValue}%` : formatMoney(offer.discountValue, locale)} ${L('خصم', 'off')}`}
+                {offer.price ? ` · ${formatMoney(offer.price, locale)}` : ''}
+              </small>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => startEdit(offer)}>
+              {L('عدّل', 'Edit')}
+            </Button>
+          </article>
+        ))}
+      </div>
+    </DashboardSection>
+  );
+}

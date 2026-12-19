@@ -417,3 +417,24 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
   color: var(--ink-900, #101a16);
   resize: vertical;
 }
+
+/* The admin offer desk: a form that wraps, and the list under it. */
+.ops__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+
+.ops__field { display: grid; gap: 0.35rem; font-size: var(--text-2xs); color: var(--grey); }
+.ops__field--wide { grid-column: 1 / -1; }
+.ops__field select,
+.ops__field input {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text);
+}

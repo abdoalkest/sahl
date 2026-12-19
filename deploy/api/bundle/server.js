@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router13;
+    module2.exports = Router14;
     module2.exports.Route = Route;
-    function Router13(options) {
-      if (!(this instanceof Router13)) {
-        return new Router13(options);
+    function Router14(options) {
+      if (!(this instanceof Router14)) {
+        return new Router14(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router13.prototype = function() {
+    Router14.prototype = function() {
     };
-    Router13.prototype.param = function param(name, fn) {
+    Router14.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router13.prototype.handle = function handle(req, res, callback) {
+    Router14.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router13.prototype.use = function use(handler) {
+    Router14.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router13.prototype.route = function route(path2) {
+    Router14.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router13.prototype.listRoutes = function listRoutes() {
+    Router14.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router13.prototype[method] = function(path2) {
+      Router14.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router13 = require_router();
+    var Router14 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router13({
+            router = new Router14({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router13 = require_router();
+    var Router14 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router13.Route;
-    exports2.Router = Router13;
+    exports2.Route = Router14.Route;
+    exports2.Router = Router14;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -27584,9 +27584,9 @@ function stringifyPrimitive(value) {
     return `"${value}"`;
   return `${value}`;
 }
-function optionalKeys(shape) {
-  return Object.keys(shape).filter((k) => {
-    return shape[k]._zod.optin !== void 0 && shape[k]._zod.optout === "optional";
+function optionalKeys(shape2) {
+  return Object.keys(shape2).filter((k) => {
+    return shape2[k]._zod.optin !== void 0 && shape2[k]._zod.optout === "optional";
   });
 }
 function pick(schema, mask) {
@@ -27624,33 +27624,33 @@ function omit(schema, mask) {
   mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)).filter((key) => !omitted.has(key)));
   return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
 }
-function extend(schema, shape) {
-  if (!isPlainObject(shape)) {
+function extend(schema, shape2) {
+  if (!isPlainObject(shape2)) {
     throw new Error("Invalid input to extend: expected a plain object");
   }
   const checks = schema._zod.def.checks;
   const hasChecks = checks && checks.length > 0;
   if (hasChecks) {
     const existingShape = sourceShape(schema);
-    for (const key of Reflect.ownKeys(shape)) {
+    for (const key of Reflect.ownKeys(shape2)) {
       if (Object.getOwnPropertyDescriptor(existingShape, key) !== void 0) {
         throw new Error("Cannot overwrite keys on object schemas containing refinements. Use `.safeExtend()` instead.");
       }
     }
   }
-  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape) }));
+  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape2) }));
 }
-function extended(schema, shape) {
+function extended(schema, shape2) {
   const newShape = {};
   mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)));
-  mirrorProps(newShape, shape);
+  mirrorProps(newShape, shape2);
   return newShape;
 }
-function safeExtend(schema, shape) {
-  if (!isPlainObject(shape)) {
+function safeExtend(schema, shape2) {
+  if (!isPlainObject(shape2)) {
     throw new Error("Invalid input to safeExtend: expected a plain object");
   }
-  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape) }));
+  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape2) }));
 }
 function merge(a, b) {
   if (!b?._zod?.def) {
@@ -30648,10 +30648,10 @@ var init_schemas = __esm({
       }
       const _normalized = cached(() => normalizeDef(def));
       defineLazyInternal(inst, "propValues", (zod) => {
-        const shape = zod.def.shape;
+        const shape2 = zod.def.shape;
         const propValues = {};
-        for (const key in shape) {
-          const field = shape[key]._zod;
+        for (const key in shape2) {
+          const field = shape2[key]._zod;
           if (field.values) {
             if (!Object.prototype.hasOwnProperty.call(propValues, key)) {
               assignProp(propValues, key, /* @__PURE__ */ new Set());
@@ -30683,7 +30683,7 @@ var init_schemas = __esm({
         }
         payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
         const proms = [];
-        const shape = value.shape;
+        const shape2 = value.shape;
         const abortEarly = ctx?.abortEarly;
         let seen = payload.issues.length;
         for (const key of value.allKeys) {
@@ -30694,7 +30694,7 @@ var init_schemas = __esm({
           }
           if (key === "__proto__")
             continue;
-          const el = shape[key];
+          const el = shape2[key];
           const optin = el._zod.optin;
           const optout = el._zod.optout;
           const r = el._zod.run({ value: input2[key], issues: [] }, ctx);
@@ -30715,10 +30715,10 @@ var init_schemas = __esm({
       const superParse = inst._zod.parse;
       const _normalized = cached(() => normalizeDef(def));
       const memo2 = globalConfig.memoizer;
-      const generateFastpass = (shape) => {
+      const generateFastpass = (shape2) => {
         const normalized = _normalized.value;
         const syms = normalized.symbolKeys;
-        const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
+        const doc = new Doc(["payload", "ctx"], { shape: shape2, inst, memo: memo2, syms });
         const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
         const prefixStr = (id2, k) => `
           let ${id2}_ab = false;
@@ -30745,7 +30745,7 @@ var init_schemas = __esm({
           const id2 = ids[key];
           const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
           const isPresent = `${k} in input`;
-          const schema = shape[key];
+          const schema = shape2[key];
           const optin = schema?._zod?.optin;
           const isOptionalIn = optin !== void 0;
           const isOptionalOut = schema?._zod?.optout === "optional";
@@ -31780,7 +31780,7 @@ function isRecursive(inst, stack, resolve) {
         result = answer;
     }
   };
-  const shape = (sh, spread) => {
+  const shape2 = (sh, spread) => {
     let answer = NONE;
     for (const key of Reflect.ownKeys(sh)) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
@@ -31801,7 +31801,7 @@ function isRecursive(inst, stack, resolve) {
   switch (kind) {
     case "object": {
       const raw = rawShape(def);
-      merge2(raw ? shape(raw, true) : ASSUMED);
+      merge2(raw ? shape2(raw, true) : ASSUMED);
       check2(def.catchall);
       break;
     }
@@ -40453,12 +40453,12 @@ function generatePropertiesChecks(doc, ctx, def, accessor) {
     throw new ZodCompileUnsupportedError(`check with a custom "when" condition`);
   }
   doc.write(`if (${accessor} == null) return INVALID;`);
-  const shape = def.shape;
-  for (const key of Reflect.ownKeys(shape)) {
+  const shape2 = def.shape;
+  for (const key of Reflect.ownKeys(shape2)) {
     const keyExpr = typeof key === "symbol" ? addConstant(ctx, key) : esc(key);
     const inputVar = newVar(ctx);
     doc.write(`const ${inputVar} = ${accessor}[${keyExpr}];`);
-    compileChild(doc, ctx, shape[key], inputVar, false);
+    compileChild(doc, ctx, shape2[key], inputVar, false);
   }
 }
 function generatePropertyCheck(doc, ctx, def, accessor) {
@@ -40814,13 +40814,13 @@ function generateDateCheck(doc, accessor) {
 function generateObjectCheck(doc, ctx, schema, accessor, buildsValue = true) {
   const def = schema._zod.def;
   doc.write(`if (typeof ${accessor} !== "object" || ${accessor} === null || Array.isArray(${accessor})) return INVALID;`);
-  const shape = def.shape;
-  const keys2 = Object.keys(shape);
-  const symbolKeys = Object.getOwnPropertySymbols(shape);
+  const shape2 = def.shape;
+  const keys2 = Object.keys(shape2);
+  const symbolKeys = Object.getOwnPropertySymbols(shape2);
   const allKeys = symbolKeys.length ? [...keys2, ...symbolKeys] : keys2;
   const keyExpr = (k) => typeof k === "symbol" ? addConstant(ctx, k) : esc(k);
   const propKey = (k) => typeof k === "symbol" ? `[${keyExpr(k)}]` : esc(k);
-  const propShape = shape;
+  const propShape = shape2;
   if (keys2.includes("__proto__")) {
     throw new ZodCompileUnsupportedError('object shape key "__proto__"');
   }
@@ -42380,10 +42380,10 @@ function _property(property, schema, params) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _properties(shape, params) {
+function _properties(shape2, params) {
   return new $ZodCheckProperties({
     check: "properties",
-    shape,
+    shape: shape2,
     ...normalizeParams(params)
   });
 }
@@ -43784,21 +43784,21 @@ var init_json_schema_processors = __esm({
     objectProcessor = (schema, ctx, _json, params) => {
       const json2 = _json;
       const def = schema._zod.def;
-      const shape = def.shape;
-      const symbolKeys = Object.getOwnPropertySymbols(shape);
+      const shape2 = def.shape;
+      const symbolKeys = Object.getOwnPropertySymbols(shape2);
       if (symbolKeys.length && handleUnrepresentable(schema, ctx, json2, params, "Symbol keys cannot be represented in JSON Schema")) {
         return;
       }
       json2.type = "object";
       json2.properties = {};
-      for (const key in shape) {
-        assignProp(json2.properties, key, processSchema(shape[key], ctx, {
+      for (const key in shape2) {
+        assignProp(json2.properties, key, processSchema(shape2[key], ctx, {
           ...params,
           path: [...params.path, "properties", key]
         }));
       }
       const requiredKeys = [];
-      for (const key of Object.keys(shape)) {
+      for (const key of Object.keys(shape2)) {
         const field = def.shape[key];
         if (ctx.io === "input" ? inputOptin(field) === void 0 : field._zod.optout === void 0) {
           requiredKeys.push(key);
@@ -44986,29 +44986,29 @@ function array(element, params) {
   return _array(ZodArray, element, params);
 }
 function keyof(schema) {
-  const shape = schema._zod.def.shape;
-  return _enum2(Object.keys(shape));
+  const shape2 = schema._zod.def.shape;
+  return _enum2(Object.keys(shape2));
 }
-function object(shape, params) {
+function object(shape2, params) {
   const def = {
     type: "object",
-    shape: shape ?? {},
+    shape: shape2 ?? {},
     ...util_exports.normalizeParams(params)
   };
   return new ZodObject(def);
 }
-function strictObject(shape, params) {
+function strictObject(shape2, params) {
   return new ZodObject({
     type: "object",
-    shape,
+    shape: shape2,
     catchall: never(),
     ...util_exports.normalizeParams(params)
   });
 }
-function looseObject(shape, params) {
+function looseObject(shape2, params) {
   return new ZodObject({
     type: "object",
-    shape,
+    shape: shape2,
     catchall: unknown(),
     ...util_exports.normalizeParams(params)
   });
@@ -46280,8 +46280,8 @@ var init_schemas2 = __esm({
     ZodInstanceOf = /* @__PURE__ */ $constructor("ZodInstanceOf", (inst, def) => {
       ZodCustom.init(inst, def);
     }, {
-      properties(shape, params) {
-        return this.check(_properties(shape, params));
+      properties(shape2, params) {
+        return this.check(_properties(shape2, params));
       }
     });
     stringbool = (...args) => _stringbool({
@@ -46743,13 +46743,13 @@ function convertBaseSchema(schema, ctx) {
       break;
     }
     case "object": {
-      const shape = {};
+      const shape2 = {};
       const properties = schema.properties || {};
       const requiredSet = new Set(schema.required || []);
       const additionalSchema = typeof schema.additionalProperties === "object" ? convertSchema(schema.additionalProperties, ctx) : void 0;
       for (const [key, propSchema] of Object.entries(properties)) {
         const propZodSchema = convertSchema(propSchema, ctx);
-        assignProp(shape, key, requiredSet.has(key) ? propZodSchema : propZodSchema.optional());
+        assignProp(shape2, key, requiredSet.has(key) ? propZodSchema : propZodSchema.optional());
       }
       if (schema.patternProperties) {
         const patternProps = schema.patternProperties;
@@ -46761,8 +46761,8 @@ function convertBaseSchema(schema, ctx) {
           looseRecords.push(z.looseRecord(keySchema, patternValue));
         }
         const schemasToIntersect = [];
-        if (Object.keys(shape).length > 0) {
-          schemasToIntersect.push(z.object(shape).passthrough());
+        if (Object.keys(shape2).length > 0) {
+          schemasToIntersect.push(z.object(shape2).passthrough());
         }
         schemasToIntersect.push(...looseRecords);
         if (schemasToIntersect.length === 0) {
@@ -46777,7 +46777,7 @@ function convertBaseSchema(schema, ctx) {
           zodSchema = result;
         }
         if (schema.additionalProperties === false) {
-          const propertyKeys = Object.keys(shape);
+          const propertyKeys = Object.keys(shape2);
           const patterns = patternKeys.map((p) => new RegExp(p));
           const basePatternSchema = zodSchema;
           zodSchema = zodSchema.check((payload) => {
@@ -46802,7 +46802,7 @@ function convertBaseSchema(schema, ctx) {
           });
         }
       } else {
-        const objectSchema = z.object(shape);
+        const objectSchema = z.object(shape2);
         if (schema.additionalProperties === false) {
           zodSchema = objectSchema.strict();
         } else if (additionalSchema) {
@@ -47943,7 +47943,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express13 = __toESM(require_express2(), 1);
+var import_express14 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -51879,16 +51879,236 @@ adminPhoneRouter.post(
   })
 );
 
-// apps/api/src/modules/booking/booking.routes.ts
+// apps/api/src/modules/dashboard/admin.offers.routes.ts
 var import_express10 = __toESM(require_express2(), 1);
+init_zod();
+init_prisma();
+init_http();
+var adminOffersRouter = (0, import_express10.Router)();
+adminOffersRouter.use(requireAuth, requireRole("ADMIN"));
+var money4 = external_exports.union([external_exports.string(), external_exports.number()]).transform((value) => String(value).trim());
+var offerInput = external_exports.object({
+  restaurantId: external_exports.string().trim().min(1),
+  title: external_exports.string().trim().min(3).max(120),
+  titleEn: external_exports.string().trim().max(120).optional().nullable(),
+  description: external_exports.string().trim().min(3).max(1e3),
+  descriptionEn: external_exports.string().trim().max(1e3).optional().nullable(),
+  price: money4.optional().nullable(),
+  originalPrice: money4.optional().nullable(),
+  discountType: external_exports.enum(["NONE", "PERCENTAGE", "FIXED_AMOUNT"]).default("NONE"),
+  discountValue: money4.optional().nullable(),
+  startsAt: external_exports.string().datetime().or(external_exports.string().min(10)),
+  endsAt: external_exports.string().datetime().or(external_exports.string().min(10)),
+  imageUrl: external_exports.string().trim().url().max(500).optional().nullable(),
+  quantityAvailable: external_exports.number().int().min(0).max(1e5).optional().nullable(),
+  pickupEnabled: external_exports.boolean().optional(),
+  deliveryEnabled: external_exports.boolean().optional(),
+  status: external_exports.enum(["DRAFT", "PENDING_APPROVAL", "APPROVED"]).default("APPROVED")
+});
+var offerPatch = offerInput.partial();
+function shape(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    titleEn: row.titleEn,
+    description: row.description,
+    price: row.price === null ? null : String(row.price),
+    discountType: row.discountType,
+    discountValue: row.discountValue === null ? null : String(row.discountValue),
+    startsAt: row.startsAt.toISOString(),
+    endsAt: row.endsAt.toISOString(),
+    status: row.status,
+    imageUrl: row.imageUrl,
+    restaurantId: row.restaurant?.id ?? null,
+    restaurantName: row.restaurant?.name ?? null
+  };
+}
+adminOffersRouter.get(
+  "/offers",
+  asyncHandler(async (_req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const [offers, restaurants] = await Promise.all([
+      prisma2.offer.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: {
+          id: true,
+          title: true,
+          titleEn: true,
+          description: true,
+          price: true,
+          discountType: true,
+          discountValue: true,
+          startsAt: true,
+          endsAt: true,
+          status: true,
+          imageUrl: true,
+          restaurant: { select: { id: true, name: true } }
+        }
+      }),
+      prisma2.restaurant.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })
+    ]);
+    sendData(res, { offers: offers.map(shape), restaurants });
+  })
+);
+adminOffersRouter.post(
+  "/offers",
+  asyncHandler(async (req, res) => {
+    const parsed2 = offerInput.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const input2 = parsed2.data;
+    const restaurant = await prisma2.restaurant.findUnique({ where: { id: input2.restaurantId } });
+    if (!restaurant) throw HttpError.notFound("That restaurant does not exist.");
+    if (input2.discountType !== "NONE" && !input2.discountValue) {
+      throw new HttpError(409, "CONFLICT", "A discount needs a value.");
+    }
+    if (new Date(input2.endsAt) <= new Date(input2.startsAt)) {
+      throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
+    }
+    const created = await prisma2.$transaction(async (tx) => {
+      const row = await tx.offer.create({
+        data: {
+          restaurantId: restaurant.id,
+          businessType: restaurant.businessType,
+          kind: "FOOD",
+          title: input2.title,
+          titleEn: input2.titleEn ?? null,
+          description: input2.description,
+          descriptionEn: input2.descriptionEn ?? null,
+          price: input2.price ? input2.price : null,
+          discountType: input2.discountType,
+          discountValue: input2.discountValue ? input2.discountValue : null,
+          startsAt: new Date(input2.startsAt),
+          endsAt: new Date(input2.endsAt),
+          imageUrl: input2.imageUrl ?? null,
+          quantityAvailable: input2.quantityAvailable ?? null,
+          pickupEnabled: input2.pickupEnabled ?? true,
+          deliveryEnabled: input2.deliveryEnabled ?? false,
+          status: input2.status,
+          submittedAt: input2.status === "DRAFT" ? null : /* @__PURE__ */ new Date(),
+          approvedById: input2.status === "APPROVED" ? req.auth.userId : null
+        },
+        select: {
+          id: true,
+          title: true,
+          titleEn: true,
+          description: true,
+          price: true,
+          discountType: true,
+          discountValue: true,
+          startsAt: true,
+          endsAt: true,
+          status: true,
+          imageUrl: true,
+          restaurant: { select: { id: true, name: true } }
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "OFFER_CREATED",
+          entityType: "Offer",
+          entityId: row.id,
+          after: { title: row.title, status: row.status, restaurantId: restaurant.id },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return row;
+    });
+    sendData(res, { offer: shape(created) }, 201);
+  })
+);
+adminOffersRouter.patch(
+  "/offers/:offerId",
+  asyncHandler(async (req, res) => {
+    const parsed2 = offerPatch.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const input2 = parsed2.data;
+    const existing = await prisma2.offer.findUnique({ where: { id: String(req.params.offerId) } });
+    if (!existing) throw HttpError.notFound("That offer does not exist.");
+    const startsAt = input2.startsAt ? new Date(input2.startsAt) : existing.startsAt;
+    const endsAt = input2.endsAt ? new Date(input2.endsAt) : existing.endsAt;
+    if (endsAt <= startsAt) throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
+    const updated = await prisma2.$transaction(async (tx) => {
+      const row = await tx.offer.update({
+        where: { id: existing.id },
+        data: {
+          title: input2.title ?? existing.title,
+          titleEn: input2.titleEn === void 0 ? existing.titleEn : input2.titleEn,
+          description: input2.description ?? existing.description,
+          descriptionEn: input2.descriptionEn === void 0 ? existing.descriptionEn : input2.descriptionEn,
+          price: input2.price === void 0 ? existing.price : input2.price || null,
+          discountType: input2.discountType ?? existing.discountType,
+          discountValue: input2.discountValue === void 0 ? existing.discountValue : input2.discountValue || null,
+          startsAt,
+          endsAt,
+          imageUrl: input2.imageUrl === void 0 ? existing.imageUrl : input2.imageUrl,
+          quantityAvailable: input2.quantityAvailable === void 0 ? existing.quantityAvailable : input2.quantityAvailable,
+          pickupEnabled: input2.pickupEnabled ?? existing.pickupEnabled,
+          deliveryEnabled: input2.deliveryEnabled ?? existing.deliveryEnabled,
+          status: input2.status ?? existing.status
+        },
+        select: {
+          id: true,
+          title: true,
+          titleEn: true,
+          description: true,
+          price: true,
+          discountType: true,
+          discountValue: true,
+          startsAt: true,
+          endsAt: true,
+          status: true,
+          imageUrl: true,
+          restaurant: { select: { id: true, name: true } }
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "OFFER_UPDATED",
+          entityType: "Offer",
+          entityId: row.id,
+          before: {
+            title: existing.title,
+            status: existing.status,
+            discountType: existing.discountType,
+            discountValue: existing.discountValue === null ? null : String(existing.discountValue),
+            price: existing.price === null ? null : String(existing.price)
+          },
+          after: {
+            title: row.title,
+            status: row.status,
+            discountType: row.discountType,
+            discountValue: row.discountValue === null ? null : String(row.discountValue),
+            price: row.price === null ? null : String(row.price)
+          },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return row;
+    });
+    sendData(res, { offer: shape(updated) });
+  })
+);
+
+// apps/api/src/modules/booking/booking.routes.ts
+var import_express11 = __toESM(require_express2(), 1);
 var import_node_crypto7 = require("crypto");
 init_zod();
 init_prisma();
 init_http();
-var bookingRouter = (0, import_express10.Router)();
+var bookingRouter = (0, import_express11.Router)();
 var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto7.randomBytes)(3).toString("hex").toUpperCase()}`;
 var cents = (value) => Math.round(Number(value ?? 0) * 100);
-var money4 = (value) => (value / 100).toFixed(2);
+var money5 = (value) => (value / 100).toFixed(2);
 var mobile = external_exports.string().trim().regex(/^(?:\+20|0)1[0125][0-9]{8}$/);
 var id = external_exports.string().trim().regex(/^[a-z0-9]{8,40}$/i);
 function parse3(schema, body) {
@@ -51935,7 +52155,7 @@ bookingRouter.post(
         reference: existing.reference
       });
     }
-    const total = money4(cents(trip.seatPrice) * input2.seats);
+    const total = money5(cents(trip.seatPrice) * input2.seats);
     const booking = await prisma2.$transaction(async (tx) => {
       const created = await tx.rideBooking.create({
         data: {
@@ -51980,7 +52200,7 @@ bookingRouter.post(
           reference: booking.reference,
           status: booking.status,
           seats: booking.seats,
-          totalAmount: money4(cents(booking.totalAmount))
+          totalAmount: money5(cents(booking.totalAmount))
         }
       },
       201
@@ -52124,18 +52344,18 @@ bookingRouter.post(
           studentId,
           fulfillmentType: input2.fulfillmentType,
           deliveryAddressId: addressId,
-          subtotal: money4(subtotal),
-          deliveryFee: money4(deliveryFee),
-          total: money4(total),
+          subtotal: money5(subtotal),
+          deliveryFee: money5(deliveryFee),
+          total: money5(total),
           note: input2.note ?? null,
           items: {
             create: [
               {
                 offerId: offer.id,
                 titleSnapshot: offer.title,
-                unitPrice: money4(unit),
+                unitPrice: money5(unit),
                 quantity: input2.quantity,
-                lineTotal: money4(subtotal)
+                lineTotal: money5(subtotal)
               }
             ]
           }
@@ -52148,7 +52368,7 @@ bookingRouter.post(
         data: {
           reference: reference("P"),
           purpose: "RESTAURANT",
-          amount: money4(total),
+          amount: money5(total),
           method: input2.fulfillmentType === "DELIVERY" ? "CASH_ON_DELIVERY" : "CASH_ON_PICKUP",
           status: "PENDING",
           orderId: created.id,
@@ -52179,9 +52399,9 @@ bookingRouter.post(
           id: order2.id,
           reference: order2.reference,
           status: order2.status,
-          subtotal: money4(subtotal),
-          deliveryFee: money4(deliveryFee),
-          total: money4(total)
+          subtotal: money5(subtotal),
+          deliveryFee: money5(deliveryFee),
+          total: money5(total)
         }
       },
       201
@@ -52223,7 +52443,7 @@ bookingRouter.get(
         reference: b.reference,
         status: b.status,
         seats: b.seats,
-        totalAmount: money4(cents(b.totalAmount)),
+        totalAmount: money5(cents(b.totalAmount)),
         createdAt: b.createdAt,
         origin: b.trip.originLabel,
         destination: b.trip.destinationLabel,
@@ -52240,7 +52460,7 @@ bookingRouter.get(
         propertyId: r.propertyId,
         title: r.property.title,
         area: r.property.area,
-        monthlyRent: money4(cents(r.property.monthlyRent)),
+        monthlyRent: money5(cents(r.property.monthlyRent)),
         image: r.property.images[0]?.url ?? null
       })),
       orders: orders.map((o) => ({
@@ -52248,11 +52468,11 @@ bookingRouter.get(
         reference: o.reference,
         status: o.status,
         fulfillmentType: o.fulfillmentType,
-        total: money4(cents(o.total)),
+        total: money5(cents(o.total)),
         createdAt: o.createdAt,
         restaurant: o.restaurant.name,
         payment: o.payments[0] ? { status: o.payments[0].status, method: o.payments[0].method } : null,
-        items: o.items.map((i) => ({ title: i.titleSnapshot, quantity: i.quantity, lineTotal: money4(cents(i.lineTotal)) }))
+        items: o.items.map((i) => ({ title: i.titleSnapshot, quantity: i.quantity, lineTotal: money5(cents(i.lineTotal)) }))
       }))
     });
   })
@@ -52582,11 +52802,11 @@ bookingRouter.post(
 );
 
 // apps/api/src/modules/ai/ai.routes.ts
-var import_express11 = __toESM(require_express2(), 1);
+var import_express12 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var aiRouter = (0, import_express11.Router)();
+var aiRouter = (0, import_express12.Router)();
 var askInput = external_exports.object({
   message: external_exports.string().trim().min(2).max(600),
   locale: external_exports.enum(["ar", "en"]).default("ar"),
@@ -52736,7 +52956,7 @@ function labelOf(service, ar) {
 }
 
 // apps/api/src/modules/complaints/complaint.routes.ts
-var import_express12 = __toESM(require_express2(), 1);
+var import_express13 = __toESM(require_express2(), 1);
 var import_node_crypto8 = require("crypto");
 var import_client4 = require("@prisma/client");
 init_zod();
@@ -52761,7 +52981,7 @@ var decideInput = external_exports.object({
   decision: external_exports.enum(DECISIONS),
   resolution: external_exports.string().trim().max(1e3).optional()
 });
-var complaintRouter = (0, import_express12.Router)();
+var complaintRouter = (0, import_express13.Router)();
 complaintRouter.use(requireAuth);
 complaintRouter.post(
   "/me/complaints",
@@ -52835,7 +53055,7 @@ complaintRouter.get(
     });
   })
 );
-var adminComplaintRouter = (0, import_express12.Router)();
+var adminComplaintRouter = (0, import_express13.Router)();
 adminComplaintRouter.use(requireAuth, requireRole("ADMIN"));
 adminComplaintRouter.get(
   "/complaints",
@@ -52973,7 +53193,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express13.default)();
+  const app2 = (0, import_express14.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -52983,8 +53203,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express13.default.json({ limit: "256kb" }));
-  app2.use(import_express13.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express14.default.json({ limit: "256kb" }));
+  app2.use(import_express14.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -53004,6 +53224,7 @@ function createApp() {
   app2.use("/api/v1/admin", adminVerificationRouter);
   app2.use("/api/v1/admin", adminOverviewRouter);
   app2.use("/api/v1/admin", adminPhoneRouter);
+  app2.use("/api/v1/admin", adminOffersRouter);
   app2.use("/api/v1/provider", providerRouter);
   app2.use("/api/v1/provider", providerDashboardRouter);
   app2.use("/api/v1", bookingRouter);

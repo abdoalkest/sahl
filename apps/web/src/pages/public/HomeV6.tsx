@@ -126,6 +126,7 @@ export function HomeV6() {
         <div className="s6__container s6__headerin">
           <Logo />
           <nav className="s6__nav" aria-label={L('أقسام الموقع', 'Sections')}>
+            <Link to="/">{L('الرئيسية', 'Home')}</Link>
             <Link to="/housing">{L('السكن', 'Housing')}</Link>
             <Link to="/transport">{L('الرحلات', 'Rides')}</Link>
             <Link to="/study-spots">{L('المذاكرة', 'Study spots')}</Link>

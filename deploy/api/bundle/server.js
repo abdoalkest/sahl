@@ -49720,8 +49720,8 @@ async function loadCatalog(prisma2, service, filters, id2) {
       price,
       restaurant: { isActive: true, verificationStatus: "VERIFIED", owner: { status: "ACTIVE", deletedAt: null } },
       AND: [{ OR: [{ kind: "STUDENT_DISCOUNT" }, { quantityAvailable: { gt: 0 } }] }, ...q ? [{ OR: [{ title: contains(q) }, { titleEn: contains(q) }, { restaurant: { name: contains(q) } }, { description: contains(q) }] }] : []]
-    }, include: { restaurant: { select: { name: true, _count: { select: { tables: true } } } }, category: { select: { nameAr: true, nameEn: true } } } });
-    items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn, description: r.description, descriptionEn: r.descriptionEn, area: r.area, price: optionalMoney(r.price), provider: r.restaurant?.name, kind: r.kind, images: r.imageUrl ? [r.imageUrl] : [], extras: { category: r.category?.[filters.locale === "ar" ? "nameAr" : "nameEn"] ?? null, endsAt: r.endsAt.toISOString(), code: r.code, terms: r.terms, discountType: r.discountType, discount: r.discountValue?.toFixed(2) ?? null, pickup: r.pickupEnabled, delivery: r.deliveryEnabled, deliveryFee: optionalMoney(r.deliveryFee) ?? null, minutes: r.preparationMinutes, quantity: r.quantityAvailable, restaurantId: r.restaurantId ?? null, bookable: (r.restaurant?._count?.tables ?? 0) > 0 } }));
+    }, include: { restaurant: { select: { name: true, logoUrl: true, _count: { select: { tables: true } } } }, category: { select: { nameAr: true, nameEn: true } } } });
+    items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn, description: r.description, descriptionEn: r.descriptionEn, area: r.area, price: optionalMoney(r.price), provider: r.restaurant?.name, kind: r.kind, images: r.imageUrl ? [r.imageUrl] : r.restaurant?.logoUrl ? [r.restaurant.logoUrl] : [], extras: { category: r.category?.[filters.locale === "ar" ? "nameAr" : "nameEn"] ?? null, endsAt: r.endsAt.toISOString(), code: r.code, terms: r.terms, discountType: r.discountType, discount: r.discountValue?.toFixed(2) ?? null, pickup: r.pickupEnabled, delivery: r.deliveryEnabled, deliveryFee: optionalMoney(r.deliveryFee) ?? null, minutes: r.preparationMinutes, quantity: r.quantityAvailable, restaurantId: r.restaurantId ?? null, bookable: (r.restaurant?._count?.tables ?? 0) > 0 } }));
   } else if (service === "study-spots") {
     const category = keys.study.safeParse(kind);
     if (kind && !category.success) return { items: [], hasMore: false, page };
@@ -52369,6 +52369,53 @@ providerOffersRouter.delete(
       await tx.offer.delete({ where: { id: existing.id } });
     });
     sendData(res, { deleted: true, id: existing.id });
+  })
+);
+providerOffersRouter.get(
+  "/restaurant",
+  asyncHandler(async (req, res) => {
+    const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
+    const row = await prisma2.restaurant.findUniqueOrThrow({
+      where: { id: restaurant.id },
+      select: { id: true, name: true, logoUrl: true, coverImageUrl: true, businessType: true }
+    });
+    sendData(res, { restaurant: row });
+  })
+);
+providerOffersRouter.patch(
+  "/restaurant",
+  asyncHandler(async (req, res) => {
+    const parsed2 = external_exports.object({
+      logoUrl: external_exports.string().trim().url().max(500).nullable().optional(),
+      coverImageUrl: external_exports.string().trim().url().max(500).nullable().optional()
+    }).safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
+    const before = await prisma2.restaurant.findUniqueOrThrow({ where: { id: restaurant.id }, select: { logoUrl: true, coverImageUrl: true } });
+    const row = await prisma2.$transaction(async (tx) => {
+      const updated = await tx.restaurant.update({
+        where: { id: restaurant.id },
+        data: {
+          logoUrl: parsed2.data.logoUrl === void 0 ? before.logoUrl : parsed2.data.logoUrl,
+          coverImageUrl: parsed2.data.coverImageUrl === void 0 ? before.coverImageUrl : parsed2.data.coverImageUrl
+        },
+        select: { id: true, name: true, logoUrl: true, coverImageUrl: true, businessType: true }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "RESTAURANT_PROFILE_UPDATED",
+          entityType: "Restaurant",
+          entityId: restaurant.id,
+          before,
+          after: { logoUrl: updated.logoUrl, coverImageUrl: updated.coverImageUrl },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+      return updated;
+    });
+    sendData(res, { restaurant: row });
   })
 );
 

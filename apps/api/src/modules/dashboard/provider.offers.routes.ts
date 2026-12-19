@@ -203,3 +203,56 @@ providerOffersRouter.delete(
     sendData(res, { deleted: true, id: existing.id });
   }),
 );
+
+/**
+ * The shop's own face: its logo. The offer card falls back to it when the offer
+ * itself has no photograph, so a shop with a mark is never a blank tile.
+ */
+providerOffersRouter.get(
+  '/restaurant',
+  asyncHandler(async (req, res) => {
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const row = await prisma.restaurant.findUniqueOrThrow({
+      where: { id: restaurant.id },
+      select: { id: true, name: true, logoUrl: true, coverImageUrl: true, businessType: true },
+    });
+    sendData(res, { restaurant: row });
+  }),
+);
+
+providerOffersRouter.patch(
+  '/restaurant',
+  asyncHandler(async (req, res) => {
+    const parsed = z.object({
+      logoUrl: z.string().trim().url().max(500).nullable().optional(),
+      coverImageUrl: z.string().trim().url().max(500).nullable().optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const before = await prisma.restaurant.findUniqueOrThrow({ where: { id: restaurant.id }, select: { logoUrl: true, coverImageUrl: true } });
+    const row = await prisma.$transaction(async (tx) => {
+      const updated = await tx.restaurant.update({
+        where: { id: restaurant.id },
+        data: {
+          logoUrl: parsed.data.logoUrl === undefined ? before.logoUrl : parsed.data.logoUrl,
+          coverImageUrl: parsed.data.coverImageUrl === undefined ? before.coverImageUrl : parsed.data.coverImageUrl,
+        },
+        select: { id: true, name: true, logoUrl: true, coverImageUrl: true, businessType: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth!.userId,
+          action: 'RESTAURANT_PROFILE_UPDATED',
+          entityType: 'Restaurant',
+          entityId: restaurant.id,
+          before,
+          after: { logoUrl: updated.logoUrl, coverImageUrl: updated.coverImageUrl },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null,
+        },
+      });
+      return updated;
+    });
+    sendData(res, { restaurant: row });
+  }),
+);

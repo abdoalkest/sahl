@@ -218,7 +218,8 @@
 }
 .s6__herotitle {
   font-size: clamp(2.1rem, 8.4vw, 3rem);
-  line-height: 1.04;
+  /* The line needs air: the comma was sitting on the line under it. */
+  line-height: 1.16;
   letter-spacing: -0.03em;
   max-width: 16ch;
   /* the app layer sets every h1 to deep green; on the hero photo that is unreadable */
@@ -457,7 +458,7 @@
     max-width: 46%;
     justify-items: start;
   }
-  .s6__herotitle { font-size: clamp(2.4rem, 3vw, 3rem); }
+  .s6__herotitle { font-size: clamp(2.4rem, 3vw, 3rem); line-height: 1.14; }
   .s6__section { padding-block: var(--s6-8); }
   .s6__sectionhead { grid-template-columns: 1.15fr 1fr; align-items: end; gap: var(--s6-6); }
   .s6__sectionhead > .s6__eyebrow { grid-column: 1 / -1; }

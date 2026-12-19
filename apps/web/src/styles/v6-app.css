@@ -1569,6 +1569,12 @@ textarea.sahl-input,
   white-space: nowrap;
 }
 
+.result-card__studentprice {
+  font-size: var(--a-13, 13px);
+  font-weight: 600;
+  color: var(--a-ink-1);
+}
+
 .result-card__was {
   font-size: var(--a-12);
   color: var(--a-ink-3);

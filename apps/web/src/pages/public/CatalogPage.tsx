@@ -8,6 +8,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { BookingPanel } from '../../components/booking/BookingPanel';
+import { STUDENT_DISCOUNT_PERCENT } from '../../lib/studentDiscount';
 
 type Copy = readonly [string,string];
 const KINDS:Record<string,Copy>={FOOD:['وجبات من المطاعم','Restaurant food'],STUDENT_DISCOUNT:['خصومات الطلاب','Student discounts']};
@@ -45,17 +46,26 @@ export function CatalogPage({service}:{service:ServiceKey}) {
   const item=result&&'title' in result?result:null;
   const def=SERVICE_BY_KEY[service]; const Icon=SERVICE_ICONS[def.icon];
   const money=(r:CatalogRecord)=>r.price?formatMoney(r.price,locale):null;
-  /** The demo discount as a customer reads it: the chip, and the price it came from. */
-  const deal=(r:CatalogRecord)=>{
+  /**
+   * The discount a customer reads on a card. An offer carries its own demo
+   * discount; a study spot carries the platform's student discount, so the
+   * student sees what they pay at the door rather than the shelf price.
+   */
+  const deal=(r:CatalogRecord):{chip:string;label:string;was:string|null;now:string|null}|null=>{
+    const price=r.price===undefined||r.price===null?null:Number(r.price);
     const type=String(r.extras.discountType??'NONE');
     const value=Number(r.extras.discount??0);
-    if(type==='NONE'||!Number.isFinite(value)||value<=0)return null;
-    const price=r.price===undefined||r.price===null?null:Number(r.price);
-    const label=type==='PERCENTAGE'
-      ?`${new Intl.NumberFormat(locale==='ar'?'ar-EG':'en-GB',{maximumFractionDigits:2}).format(value)}%`
-      :formatMoney(value.toFixed(2),locale);
-    const was=price===null?null:type==='PERCENTAGE'?price/(1-value/100):price+value;
-    return {label,was:was!==null&&Number.isFinite(was)&&was>price!?Math.round(was*100)/100:null};
+    if(type!=='NONE'&&Number.isFinite(value)&&value>0){
+      const label=type==='PERCENTAGE'?`${new Intl.NumberFormat(locale==='ar'?'ar-EG':'en-GB',{maximumFractionDigits:2}).format(value)}%`:formatMoney(value.toFixed(2),locale);
+      const was=price===null?null:type==='PERCENTAGE'?price/(1-value/100):price+value;
+      const rounded=was!==null&&Number.isFinite(was)&&was>price!?Math.round(was*100)/100:null;
+      return {chip:tx(['خصم تجريبي','Demo discount']),label,was:rounded===null?null:formatMoney(rounded.toFixed(2),locale),now:null};
+    }
+    if(service==='study-spots'&&price!==null&&price>0){
+      const student=Math.round(price*(1-STUDENT_DISCOUNT_PERCENT/100)*100)/100;
+      return {chip:tx(['خصم طلبة','Student discount']),label:`${STUDENT_DISCOUNT_PERCENT}%`,was:formatMoney(price.toFixed(2),locale),now:formatMoney(student.toFixed(2),locale)};
+    }
+    return null;
   };
   const title=(r:CatalogRecord)=>service==='transport'?`${placeLabel(r.title,locale)} ${locale==='ar'?'إلى':'to'} ${placeLabel(String(r.extras.destination ?? ''),locale)}`:locale==='en'&&r.titleEn?r.titleEn:r.title;
   const itemKind=(r:CatalogRecord)=>kindOptions(service).find(([k])=>k===r.kind)?.[1];
@@ -89,11 +99,11 @@ export function CatalogPage({service}:{service:ServiceKey}) {
       {id&&<Button variant="secondary" to={def.path}>{tx(['ارجع للقائمة','Back to results'])}</Button>}
       {loading&&<LoadingState label={t('state.loading')}/>}
       {!loading&&failure&&(failure.code==='NOT_FOUND'?<EmptyState title={tx(['النتيجة مش متاحة','This listing is not available'])} body={tx(['ممكن تكون اتشالت أو انتهت.','It may have been removed or expired.'])}/>:<ErrorState title={failure.code==='VALIDATION_ERROR'?tx(['راجع الفلاتر','Check your filters']):t('state.errorTitle')} body={failure.code==='DATABASE_NOT_CONFIGURED'?t('state.notConfiguredBody'):failure.code==='VALIDATION_ERROR'?tx(['راجع النطاق والقيم اللي كتبتها.','Check the range and values you entered.']):t('state.errorBody')} retryLabel={t('state.retry')} onRetry={()=>retry(v=>v+1)}/>)}
-      {!loading&&data&&(data.items.length?<div className="catalog__cards">{data.items.map((r,index)=><Link key={r.id} to={`${def.path}/${r.id}`} className={`catalog__tile result-card${r.images[0]?'':' result-card--notext'}`} data-reveal style={{['--d' as string]:`${index*45}ms`}}>{r.images[0]?<img src={r.images[0]} alt="" loading="lazy" className="result-card__media"/>:null}<div className="result-card__body">{itemKind(r)&&<span className="result-card__type">{tx(itemKind(r)!)}</span>}<h2 className="result-card__title">{title(r)}</h2>{r.area&&<p className="result-card__meta"><MapPinIcon size={15}/>{placeLabel(r.area,locale)}</p>}{r.provider&&<p className="result-card__meta">{r.provider}</p>}{money(r)&&<span className="result-card__pricerow"><span className="result-card__price">{money(r)}</span><span className="result-card__unit">{tx(UNITS[service])}</span></span>}{deal(r)&&<span className="result-card__deal"><span className="result-card__dealchip">{tx(['خصم تجريبي','Demo discount'])} {deal(r)!.label}</span>{deal(r)!.was!==null&&<s className="result-card__was">{formatMoney(deal(r)!.was!.toFixed(2),locale)}</s>}</span>}<span className="service-card__link">{tx(['التفاصيل','Details'])}<ArrowForwardIcon size={15}/></span></div></Link>)}</div>:<EmptyState icon={<Icon size={27}/>} title={tx(['مفيش نتائج مطابقة','No matching results'])} body={tx(['جرّب تقلّل الفلاتر أو تدور بكلمة تانية.','Try fewer filters or a different search term.'])}/>)}
+      {!loading&&data&&(data.items.length?<div className="catalog__cards">{data.items.map((r,index)=><Link key={r.id} to={`${def.path}/${r.id}`} className={`catalog__tile result-card${r.images[0]?'':' result-card--notext'}`} data-reveal style={{['--d' as string]:`${index*45}ms`}}>{r.images[0]?<img src={r.images[0]} alt="" loading="lazy" className="result-card__media"/>:null}<div className="result-card__body">{itemKind(r)&&<span className="result-card__type">{tx(itemKind(r)!)}</span>}<h2 className="result-card__title">{title(r)}</h2>{r.area&&<p className="result-card__meta"><MapPinIcon size={15}/>{placeLabel(r.area,locale)}</p>}{r.provider&&<p className="result-card__meta">{r.provider}</p>}{money(r)&&<span className="result-card__pricerow"><span className="result-card__price">{money(r)}</span><span className="result-card__unit">{tx(UNITS[service])}</span></span>}{deal(r)&&<span className="result-card__deal"><span className="result-card__dealchip">{deal(r)!.chip} {deal(r)!.label}</span>{deal(r)!.was!==null&&<s className="result-card__was">{deal(r)!.was}</s>}{deal(r)!.now!==null&&<span className="result-card__studentprice">{deal(r)!.now}</span>}</span>}<span className="service-card__link">{tx(['التفاصيل','Details'])}<ArrowForwardIcon size={15}/></span></div></Link>)}</div>:<EmptyState icon={<Icon size={27}/>} title={tx(['مفيش نتائج مطابقة','No matching results'])} body={tx(['جرّب تقلّل الفلاتر أو تدور بكلمة تانية.','Try fewer filters or a different search term.'])}/>)}
       {data&&(data.page>1||data.hasMore)&&<nav className="cluster" aria-label={tx(['صفحات النتائج','Result pages'])}>{data.page>1&&<Button variant="secondary" onClick={()=>flipPage(data.page-1)}>{tx(['السابق','Previous'])}</Button>}{data.hasMore&&<Button onClick={()=>flipPage(data.page+1)}>{tx(['التالي','Next'])}</Button>}</nav>}
       {item&&<article className="catalog__detail sahl-card">
         {item.images.length>0&&<div className="catalog__gallery">{item.images.map((u,i)=><img key={`${u}-${i}`} src={u} alt={title(item)} loading="lazy"/>)}</div>}
-        <div className="cluster">{money(item)&&<span className="result-card__price">{money(item)} {service==='housing'?t('units.perMonth'):service==='transport'?t('units.perSeat'):''}</span>}{deal(item)&&<span className="result-card__deal"><span className="result-card__dealchip">{tx(['خصم تجريبي','Demo discount'])} {deal(item)!.label}</span>{deal(item)!.was!==null&&<s className="result-card__was">{formatMoney(deal(item)!.was!.toFixed(2),locale)}</s>}</span>}{itemKind(item)&&<Badge>{tx(itemKind(item)!)}</Badge>}{item.provider&&<Badge>{item.provider}</Badge>}</div>
+        <div className="cluster">{money(item)&&<span className="result-card__price">{money(item)} {service==='housing'?t('units.perMonth'):service==='transport'?t('units.perSeat'):''}</span>}{deal(item)&&<span className="result-card__deal"><span className="result-card__dealchip">{deal(item)!.chip} {deal(item)!.label}</span>{deal(item)!.was!==null&&<s className="result-card__was">{deal(item)!.was}</s>}{deal(item)!.now!==null&&<span className="result-card__studentprice">{deal(item)!.now}</span>}</span>}{itemKind(item)&&<Badge>{tx(itemKind(item)!)}</Badge>}{item.provider&&<Badge>{item.provider}</Badge>}</div>
         <dl className="catalog__facts">{Object.entries(item.extras).filter(([k,v])=>v!==null&&!!LABELS[k]&&k!=='discount'&&(item.kind==='FOOD'||!['pickup','delivery','deliveryFee','minutes','quantity'].includes(k))).map(([k,v])=><div key={k}><dt>{tx(LABELS[k]!)}</dt><dd>{typeof v==='boolean'?tx(LABELS[v?'yes':'no']!):/^(departure|endsAt)$/.test(k)&&typeof v==='string'?dt.format(new Date(v)):k==='furnishing'&&typeof v==='string'?pick(FURNISHING_LABELS[v]??{ar:v,en:v}):(k==='city'||k==='area')&&typeof v==='string'?placeLabel(v,locale):k==='deliveryFee'&&typeof v==='string'?formatMoney(v,locale):v}</dd></div>)}
         {item.extras.discount&&<div><dt>{tx(LABELS.discount!)}</dt><dd>{item.extras.discountType==='PERCENTAGE'?`${item.extras.discount}%`:formatMoney(String(item.extras.discount),locale)}</dd></div>}</dl>
         {item.features?.length?<ul className="cluster">{item.features.map(x=><li key={x}><Badge tone="success">{x}</Badge></li>)}</ul>:null}

@@ -256,7 +256,21 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 :root[lang='ar'] .ops__rowwhen { letter-spacing: 0; text-transform: none; }
 .ops__rowtitle { font-size: var(--text-sm); font-weight: 600; line-height: 1.6; }
 .ops__rowmeta { font-size: var(--text-2xs); line-height: 1.7; color: var(--grey); margin-block-start: 0.15rem; }
-.ops__rowend { display: flex; align-items: baseline; gap: 1rem; justify-self: end; }
+.ops__rowend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  justify-self: end;
+  min-inline-size: 0;
+}
+/* On a phone the answer to a row gets its own line under it: two buttons in a
+   narrow end column push each other off the edge. */
+@media (max-width: 640px) {
+  .ops__row { grid-template-columns: minmax(0, 1fr); }
+  .ops__rowend { justify-self: stretch; }
+  .ops__rowend .ops__arow { margin-block-start: 0.5rem; }
+}
 .ops__rowend b { font-family: var(--font-display); font-size: var(--text-sm); font-weight: 600; }
 
 /* -------------------------------------------------------------- empty */
@@ -374,6 +388,12 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 .ops__muted { color: var(--grey); font-size: var(--text-2xs); }
 .ops__note { font-size: var(--text-2xs); color: var(--ink-700, #24483a); margin-block-end: 0.6rem; }
 .ops__row .ops__act { align-self: center; }
+/* The action that sits inside a light row cannot be white on white: the same
+   two variants, set for paper instead of the dark hero. */
+.ops__row .ops__act { color: var(--green); border-color: var(--line); background: #fff; }
+.ops__row .ops__act:hover { background: #f2f5f1; }
+.ops__row .ops__act--solid { background: var(--green); color: #fff; border-color: var(--green); }
+.ops__row .ops__act--solid:hover { background: var(--green-2); }
 
 /* A short inline form: labels above fields, one action at the end. */
 .ops__form {

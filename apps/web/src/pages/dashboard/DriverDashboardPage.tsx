@@ -487,7 +487,9 @@ export function DriverDashboardPage() {
                         <p className="ops__rowmeta">
                           {clock(booking.departAt, locale).time} {clock(booking.departAt, locale).meridiem} ·{' '}
                           {L(`${booking.seats} كرسي`, `${booking.seats} seat(s)`)} ·{' '}
-                          <a href={`tel:${booking.phone}`}>{booking.phone}</a>
+                          <a href={`tel:${booking.phone}`} dir="ltr" style={{ display: 'inline-block' }}>
+                            {booking.phone}
+                          </a>
                         </p>
                       </div>
                       <div className="ops__rowend">

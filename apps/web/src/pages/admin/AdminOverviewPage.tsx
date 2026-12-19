@@ -70,6 +70,20 @@ export function AdminOverviewPage() {
     }
   };
 
+  // Opening a row marks it as being read, and leaves the box open so the answer
+  // can be written straight away instead of asking for a second click.
+  const markInReview = async (row: AdminComplaintRow) => {
+    try {
+      await api.decideComplaint(row.id, { decision: 'IN_REVIEW' });
+      await loadComplaints();
+      setComplaintNote(L(`الشكوى ${row.reference} بقت تحت المراجعة باسمك.`, `${row.reference} is now in review under your name.`));
+    } catch (error) {
+      setComplaintNote(
+        error instanceof ApiRequestError ? error.message : L('مش قادر أسجل المراجعة دلوقتي.', 'Could not record that review.'),
+      );
+    }
+  };
+
   const decideComplaint = async (
     row: AdminComplaintRow,
     decision: 'IN_REVIEW' | 'RESOLVED' | 'REJECTED',
@@ -244,7 +258,7 @@ export function AdminOverviewPage() {
                       onClick={() => {
                         setComplaintOpen(row.id);
                         setResolution('');
-                        if (row.status === 'OPEN') void decideComplaint(row, 'IN_REVIEW');
+                        if (row.status === 'OPEN') void markInReview(row);
                       }}
                     >
                       {L('راجعها', 'Answer it')}

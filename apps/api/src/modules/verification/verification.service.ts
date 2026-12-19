@@ -86,6 +86,11 @@ export async function openRequest(userId: string, role: Role) {
       status: existing.status,
     });
   }
+  /* Already verified: there is nothing to open. A second, empty request would
+     become the newest one and quietly take the provider off the site. */
+  if (existing && existing.status === 'VERIFIED') {
+    return existing;
+  }
   return prisma().verificationRequest.create({
     data: { userId, role, status: 'NOT_SUBMITTED' },
     include: { documents: true },
@@ -210,7 +215,12 @@ export async function decide(
         data: { reviewNote: reason },
       });
     }
-    return updated;
+    /* Read the request again inside the transaction: the documents were just
+       changed, and the caller must not be handed the state from before. */
+    return tx.verificationRequest.findUniqueOrThrow({
+      where: { id: request.id },
+      include: { documents: true },
+    });
   });
 }
 
@@ -221,7 +231,17 @@ export async function decide(
 export async function assertMayPublish(userId: string, role: Role): Promise<void> {
   if (!VERIFIABLE_ROLES.includes(role)) return;
   const request = await currentRequest(userId, role);
-  if (!request || request.status !== 'VERIFIED') {
+  /* Publishing looks at the provider's standing, not at the newest row: a
+     request opened for a second car must not un-verify a driver who was
+     approved last month. A rejection or a suspension after that approval does
+     take the standing away. */
+  const verified = await prisma().verificationRequest.findFirst({
+    where: { userId, role, status: 'VERIFIED' },
+    orderBy: { decidedAt: 'desc' },
+    select: { decidedAt: true },
+  });
+  const standing = verified !== null && (!request || request.status !== 'REJECTED' || (request.decidedAt !== null && verified.decidedAt !== null && verified.decidedAt > request.decidedAt));
+  if (!standing) {
     throw new HttpError(403, 'VERIFICATION_REQUIRED', 'This account is not verified yet.', {
       status: request?.status ?? 'NOT_SUBMITTED',
     });

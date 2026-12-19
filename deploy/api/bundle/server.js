@@ -47840,6 +47840,9 @@ async function openRequest(userId, role) {
       status: existing.status
     });
   }
+  if (existing && existing.status === "VERIFIED") {
+    return existing;
+  }
   return prisma().verificationRequest.create({
     data: { userId, role, status: "NOT_SUBMITTED" },
     include: { documents: true }
@@ -47950,13 +47953,22 @@ async function decide(adminId, requestId2, decision, reason, notes) {
         data: { reviewNote: reason }
       });
     }
-    return updated;
+    return tx.verificationRequest.findUniqueOrThrow({
+      where: { id: request.id },
+      include: { documents: true }
+    });
   });
 }
 async function assertMayPublish(userId, role) {
   if (!VERIFIABLE_ROLES.includes(role)) return;
   const request = await currentRequest(userId, role);
-  if (!request || request.status !== "VERIFIED") {
+  const verified = await prisma().verificationRequest.findFirst({
+    where: { userId, role, status: "VERIFIED" },
+    orderBy: { decidedAt: "desc" },
+    select: { decidedAt: true }
+  });
+  const standing = verified !== null && (!request || request.status !== "REJECTED" || request.decidedAt !== null && verified.decidedAt !== null && verified.decidedAt > request.decidedAt);
+  if (!standing) {
     throw new HttpError(403, "VERIFICATION_REQUIRED", "This account is not verified yet.", {
       status: request?.status ?? "NOT_SUBMITTED"
     });

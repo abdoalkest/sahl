@@ -217,7 +217,7 @@ export function DriverDashboardPage() {
               >
                 {years.map((year) => (
                   <option key={year} value={year}>
-                    {formatNumber(year, locale)}
+                    {String(year)}
                   </option>
                 ))}
               </select>

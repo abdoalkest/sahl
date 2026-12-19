@@ -591,7 +591,9 @@ export function HomeV6() {
                 <span className="s6__quicktop">
                   <span className="s6__quickicon" aria-hidden="true"><TagIcon size={20} /></span>
                   {bestOffer?.discountLabel ? (
-                    <span className="s6__quickbadge">{bestOffer.discountLabel}</span>
+                    <span className="s6__quickbadge">
+                      {L(`خصم ${bestOffer.discountLabel}`, `${bestOffer.discountLabel} off`)}
+                    </span>
                   ) : null}
                 </span>
                 <span className="s6__quicktitle">{L('العروض', 'Offers')}</span>

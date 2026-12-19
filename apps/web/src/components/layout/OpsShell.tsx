@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
+import { Logo } from './Shell';
 
 /**
  * The frame the four provider screens share: a thin top line, a name set in the
@@ -29,9 +30,7 @@ export function OpsShell({
   return (
     <div className="ops">
       <header className="ops__top">
-        <Link className="ops__mark" to="/">
-          {locale === 'ar' ? 'سهل' : 'SAHL'}
-        </Link>
+        <Logo size="sm" />
         <span className="ops__role">{eyebrow}</span>
         <div className="ops__topside">
           <button type="button" className="ops__lang" onClick={toggleLocale}>

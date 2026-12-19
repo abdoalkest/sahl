@@ -1,9 +1,12 @@
 import { Router } from 'express';
+import type { PrismaClient, RideBookingStatus } from '@prisma/client';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { currentRequest } from '../verification/verification.service.js';
+import { assertTransition, requiresReason } from '../../lib/lifecycle.js';
+import { notifyUser } from '../../lib/notify.js';
 
 /**
  * The driver's own page: the requests waiting on them, the rides they are
@@ -107,9 +110,40 @@ providerDashboardRouter.get(
 );
 
 const decisionInput = z.object({
-  decision: z.enum(['ACCEPT', 'REJECT']),
+  decision: z.enum(['ACCEPT', 'REJECT', 'COMPLETE', 'NO_SHOW', 'CANCEL']),
   reason: z.string().trim().max(400).optional(),
 });
+
+const RIDE_DECISION: Record<string, string> = {
+  ACCEPT: 'ACCEPTED',
+  REJECT: 'REJECTED',
+  COMPLETE: 'COMPLETED',
+  NO_SHOW: 'NO_SHOW',
+  CANCEL: 'CANCELLED_BY_DRIVER',
+};
+
+const RIDE_WORDS: Record<string, { ar: [string, string]; en: [string, string] }> = {
+  ACCEPTED: {
+    ar: ['السواق قبل حجزك', 'حجزك على رحلة اتقبل. قابل السواق في الميعاد.'],
+    en: ['Your seat is confirmed', 'The driver accepted your booking. Meet them at the pickup time.'],
+  },
+  REJECTED: {
+    ar: ['السواق رفض الحجز', 'الحجز ما اتقبلش، وفلوسك ما اتحركتش.'],
+    en: ['The driver declined', 'The booking was not accepted, and nothing was charged.'],
+  },
+  COMPLETED: {
+    ar: ['الرحلة خلصت', 'وصلت؟ الحجز اتسجل مكتمل.'],
+    en: ['Ride completed', 'The booking is marked as completed.'],
+  },
+  NO_SHOW: {
+    ar: ['الحجز اتسجل غياب', 'السواق سجل إنك ما حضرتش. لو ده غلط، كلّم الدعم.'],
+    en: ['Marked as a no-show', 'The driver recorded that you did not show up. If that is wrong, contact support.'],
+  },
+  CANCELLED_BY_DRIVER: {
+    ar: ['السواق لغى الرحلة', 'الرحلة اتلغت من ناحية السواق، والكرسي رجع متاح.'],
+    en: ['The driver cancelled', 'The driver cancelled the ride and the seat is free again.'],
+  },
+};
 
 providerDashboardRouter.post(
   '/bookings/:bookingId/decision',
@@ -129,43 +163,52 @@ providerDashboardRouter.post(
       include: { trip: true },
     });
     if (!booking) throw HttpError.notFound('That request does not exist.');
-    if (booking.status !== 'REQUESTED') {
-      throw new HttpError(409, 'CONFLICT', 'This request has already been answered.', {
-        status: booking.status,
-      });
+
+    const toStatus = RIDE_DECISION[parsed.data.decision] as RideBookingStatus;
+    /* The state machine owns the answer: a finished booking cannot be decided
+       again, and a request that was never accepted cannot be completed. */
+    assertTransition('RIDE_BOOKING', booking.status, toStatus, 'This request has already been answered.');
+    const reason = parsed.data.reason?.trim() ?? '';
+    if (requiresReason(toStatus) && reason.length < 3) {
+      throw HttpError.validation([{ path: ['reason'], message: 'Say why, so the student knows.' }]);
     }
-    if (parsed.data.decision === 'ACCEPT' && booking.trip.seatsBooked + booking.seats > booking.trip.seatsTotal) {
+    if (toStatus === 'ACCEPTED' && booking.trip.seatsBooked + booking.seats > booking.trip.seatsTotal) {
       throw new HttpError(409, 'CONFLICT', 'There are no seats left on that ride.');
     }
 
-    const toStatus = parsed.data.decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED';
-    const [updated] = await prisma.$transaction([
-      prisma.rideBooking.update({
-        where: { id: booking.id },
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      /* Conditional on the status we read: two decisions arriving together
+         cannot both go through. */
+      const moved = await tx.rideBooking.updateMany({
+        where: { id: booking.id, status: booking.status },
         data: {
           status: toStatus,
-          decidedAt: new Date(),
-          cancelReason: parsed.data.decision === 'REJECT' ? parsed.data.reason ?? null : null,
+          decidedAt: now,
+          cancelReason: requiresReason(toStatus) ? reason : booking.cancelReason,
         },
-      }),
-      prisma.rideBookingStatusEvent.create({
-        data: {
-          bookingId: booking.id,
-          fromStatus: booking.status,
-          toStatus,
-          actorId: userId,
-          reason: parsed.data.reason ?? null,
-        },
-      }),
-      ...(parsed.data.decision === 'ACCEPT'
-        ? [
-            prisma.rideTrip.update({
-              where: { id: booking.tripId },
-              data: { seatsBooked: { increment: booking.seats } },
-            }),
-          ]
-        : []),
-    ]);
+      });
+      if (moved.count === 0) {
+        throw new HttpError(409, 'CONFLICT', 'This request was answered a moment ago.');
+      }
+      await tx.rideBookingStatusEvent.create({
+        data: { bookingId: booking.id, fromStatus: booking.status, toStatus, actorId: userId, reason: reason || null },
+      });
+      if (toStatus === 'ACCEPTED') {
+        await tx.rideTrip.update({ where: { id: booking.tripId }, data: { seatsBooked: { increment: booking.seats } } });
+      }
+      if (toStatus === 'CANCELLED_BY_DRIVER') {
+        await tx.rideTrip.update({ where: { id: booking.tripId }, data: { seatsBooked: { decrement: booking.seats } } });
+      }
+      const words = RIDE_WORDS[toStatus]!;
+      await notifyUser(tx as unknown as PrismaClient, booking.studentId, 'RIDE', words.ar, words.en, {
+        bookingId: booking.id,
+        reference: booking.reference,
+        status: toStatus,
+        ...(reason ? { reason } : {}),
+      });
+      return tx.rideBooking.findUniqueOrThrow({ where: { id: booking.id } });
+    });
 
     sendData(res, { booking: { id: updated.id, reference: updated.reference, status: updated.status } });
   }),
@@ -267,26 +310,37 @@ providerDashboardRouter.post(
       where: { id: String(req.params.requestId), property: { ownerProfileId: profile.id } },
     });
     if (!request) throw HttpError.notFound('That request does not exist.');
-    if (!['SUBMITTED', 'VIEWED'].includes(request.status)) {
-      throw new HttpError(409, 'CONFLICT', 'This request has already been answered.', { status: request.status });
+    const toStatus = parsed.data.decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
+    assertTransition('HOUSING_REQUEST', request.status, toStatus, 'This request has already been answered.');
+    const reason = parsed.data.reason?.trim() ?? '';
+    if (requiresReason(toStatus) && reason.length < 3) {
+      throw HttpError.validation([{ path: ['reason'], message: 'Say why, so the student knows.' }]);
     }
 
-    const toStatus = parsed.data.decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
-    const [updated] = await prisma.$transaction([
-      prisma.housingRequest.update({
-        where: { id: request.id },
-        data: { status: toStatus, decidedAt: new Date() },
-      }),
-      prisma.housingRequestStatusEvent.create({
-        data: {
-          requestId: request.id,
-          fromStatus: request.status,
-          toStatus,
-          actorId: userId,
-          reason: parsed.data.reason ?? null,
-        },
-      }),
-    ]);
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const moved = await tx.housingRequest.updateMany({
+        where: { id: request.id, status: request.status },
+        data: { status: toStatus, decidedAt: now },
+      });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'This request was answered a moment ago.');
+      await tx.housingRequestStatusEvent.create({
+        data: { requestId: request.id, fromStatus: request.status, toStatus, actorId: userId, reason: reason || null },
+      });
+      await notifyUser(
+        tx as unknown as PrismaClient,
+        request.studentId,
+        'HOUSING',
+        toStatus === 'ACCEPTED'
+          ? ['صاحب الشقة قبل طلبك', 'طلبك على الشقة اتقبل. كلّمه على الرقم اللي سيبته.']
+          : ['صاحب الشقة رفض الطلب', reason ? `سبب الرفض: ${reason}` : 'الطلب ما اتقبلش.'],
+        toStatus === 'ACCEPTED'
+          ? ['Your request was accepted', 'The owner accepted your request on the flat.']
+          : ['The owner declined', reason ? `Reason: ${reason}` : 'The request was not accepted.'],
+        { requestId: request.id, reference: request.reference, status: toStatus, ...(reason ? { reason } : {}) },
+      );
+      return tx.housingRequest.findUniqueOrThrow({ where: { id: request.id } });
+    });
 
     sendData(res, { request: { id: updated.id, reference: updated.reference, status: updated.status } });
   }),
@@ -402,6 +456,15 @@ const reservationDecision = z.object({
   reason: z.string().trim().max(300).optional(),
 });
 
+const ORDER_WORDS: Record<string, { ar: [string, string]; en: [string, string] } | undefined> = {
+  ACCEPTED: { ar: ['المطعم قبل طلبك', 'طلبك دخل المطبخ.'], en: ['Order accepted', 'The kitchen took your order.'] },
+  PREPARING: { ar: ['طلبك بيتحضر', 'المطبخ بدأ يحضر طلبك.'], en: ['Your order is being prepared', 'The kitchen started on it.'] },
+  READY: { ar: ['طلبك جاهز', 'طلبك جاهز للاستلام.'], en: ['Your order is ready', 'It is ready for pickup.'] },
+  OUT_FOR_DELIVERY: { ar: ['طلبك في الطريق', 'الطلب خرج للتوصيل.'], en: ['On the way', 'Your order left for delivery.'] },
+  COMPLETED: { ar: ['طلبك خلص', 'اتسلم واتسجل مكتمل.'], en: ['Order completed', 'Delivered and marked complete.'] },
+  CANCELLED: { ar: ['المطعم لغى الطلب', 'الطلب اتلغى والمبلغ ما اتحصلش.'], en: ['Order cancelled', 'The order was cancelled and nothing was charged.'] },
+};
+
 const orderStatusInput = z.object({
   status: z.enum(['PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED']),
   reason: z.string().trim().max(300).optional(),
@@ -426,29 +489,25 @@ providerDashboardRouter.post(
     if (!order) throw HttpError.notFound('That order does not exist.');
 
     const next = parsed.data.status;
-    const allowed: Record<string, string[]> = {
-      NEW: ['PREPARING', 'CANCELLED'],
-      ACCEPTED: ['PREPARING', 'CANCELLED'],
-      PREPARING: ['READY', 'CANCELLED'],
-      READY: ['OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED'],
-      OUT_FOR_DELIVERY: ['COMPLETED'],
-    };
-    if (!allowed[order.status]?.includes(next)) {
-      throw new HttpError(409, 'CONFLICT', 'That order cannot move there from its current state.', { status: order.status });
+    assertTransition('ORDER', order.status, next, 'That order cannot move there from its current state.');
+    const reason = parsed.data.reason?.trim() ?? '';
+    if (requiresReason(next) && reason.length < 3) {
+      throw HttpError.validation([{ path: ['reason'], message: 'Say why, so the student knows.' }]);
     }
 
     const now = new Date();
     const settle = next === 'COMPLETED';
     await prisma.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: order.id },
+      const moved = await tx.order.updateMany({
+        where: { id: order.id, status: order.status },
         data: {
           status: next,
           completedAt: settle ? now : order.completedAt,
           cancelledAt: next === 'CANCELLED' ? now : order.cancelledAt,
-          rejectionReason: next === 'CANCELLED' ? parsed.data.reason ?? null : order.rejectionReason,
+          rejectionReason: next === 'CANCELLED' ? reason || null : order.rejectionReason,
         },
       });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That order moved a moment ago.');
       await tx.orderStatusEvent.create({
         data: { orderId: order.id, fromStatus: order.status, toStatus: next, actorId: req.auth!.userId, reason: parsed.data.reason ?? null },
       });
@@ -471,6 +530,15 @@ providerDashboardRouter.post(
             });
           }
         }
+      }
+      const words = ORDER_WORDS[next];
+      if (words) {
+        await notifyUser(tx as unknown as PrismaClient, order.studentId, 'OFFER', words.ar, words.en, {
+          orderId: order.id,
+          reference: order.reference,
+          status: next,
+          ...(reason ? { reason } : {}),
+        });
       }
     });
     sendData(res, { order: { id: order.id, reference: order.reference, status: next } });
@@ -547,16 +615,21 @@ providerDashboardRouter.post(
       where: { id: String(req.params.orderId), restaurantId: restaurant.id },
     });
     if (!order) throw HttpError.notFound('That order does not exist.');
-    if (order.status !== 'NEW') {
-      throw new HttpError(409, 'CONFLICT', 'This order has already been answered.', { status: order.status });
-    }
+    assertTransition('ORDER', order.status, 'ACCEPTED', 'This order has already been answered.');
 
-    const [updated] = await prisma.$transaction([
-      prisma.order.update({ where: { id: order.id }, data: { status: 'ACCEPTED' } }),
-      prisma.orderStatusEvent.create({
+    const updated = await prisma.$transaction(async (tx) => {
+      const moved = await tx.order.updateMany({ where: { id: order.id, status: order.status }, data: { status: 'ACCEPTED' } });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That order moved a moment ago.');
+      await tx.orderStatusEvent.create({
         data: { orderId: order.id, fromStatus: order.status, toStatus: 'ACCEPTED', actorId: userId },
-      }),
-    ]);
+      });
+      await notifyUser(tx as unknown as PrismaClient, order.studentId, 'OFFER', ORDER_WORDS.ACCEPTED!.ar, ORDER_WORDS.ACCEPTED!.en, {
+        orderId: order.id,
+        reference: order.reference,
+        status: 'ACCEPTED',
+      });
+      return tx.order.findUniqueOrThrow({ where: { id: order.id } });
+    });
 
     sendData(res, { order: { id: updated.id, reference: updated.reference, status: updated.status } });
   }),

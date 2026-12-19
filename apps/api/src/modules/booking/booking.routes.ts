@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
+import type { PrismaClient } from '@prisma/client';
+import { notifyUser } from '../../lib/notify.js';
+import { assertTransition, requiresReason } from '../../lib/lifecycle.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole, requireVerified } from '../../middleware/auth.js';
 
@@ -25,18 +28,7 @@ function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   return parsed.data;
 }
 
-async function notify(
-  prisma: NonNullable<ReturnType<typeof getPrisma>>,
-  userId: string,
-  type: 'RIDE' | 'HOUSING' | 'OFFER',
-  ar: [string, string],
-  en: [string, string],
-  data: Record<string, string>,
-) {
-  await prisma.notification.create({
-    data: { userId, type, titleAr: ar[0], titleEn: en[0], bodyAr: ar[1], bodyEn: en[1], data },
-  });
-}
+const notify = notifyUser;
 
 /* --------------------------------------------------------------- rides */
 
@@ -446,15 +438,15 @@ bookingRouter.post(
     const studentId = req.auth!.userId;
     const booking = await prisma.rideBooking.findFirst({ where: { id: String(req.params.id), studentId } });
     if (!booking) throw HttpError.notFound('That booking does not exist.');
-    if (!['REQUESTED', 'ACCEPTED'].includes(booking.status)) {
-      throw new HttpError(409, 'CONFLICT', 'This booking can no longer be cancelled.', { status: booking.status });
-    }
+    assertTransition('RIDE_BOOKING', booking.status, 'CANCELLED_BY_STUDENT', 'This booking can no longer be cancelled.');
     const wasAccepted = booking.status === 'ACCEPTED';
+    const trip = await prisma.rideTrip.findUnique({ where: { id: booking.tripId }, include: { driverProfile: true } });
     await prisma.$transaction(async (tx) => {
-      await tx.rideBooking.update({
-        where: { id: booking.id },
+      const moved = await tx.rideBooking.updateMany({
+        where: { id: booking.id, status: booking.status },
         data: { status: 'CANCELLED_BY_STUDENT', decidedAt: new Date() },
       });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That booking was already cancelled.');
       await tx.rideBookingStatusEvent.create({
         data: { bookingId: booking.id, fromStatus: booking.status, toStatus: 'CANCELLED_BY_STUDENT', actorId: studentId },
       });
@@ -463,6 +455,16 @@ bookingRouter.post(
           where: { id: booking.tripId },
           data: { seatsBooked: { decrement: booking.seats } },
         });
+      }
+      if (trip) {
+        await notifyUser(
+          tx as unknown as PrismaClient,
+          trip.driverProfile.userId,
+          'RIDE',
+          ['الطالب لغى الحجز', `حجز ${booking.reference} اتلغى من ناحية الطالب.`],
+          ['The student cancelled', `Booking ${booking.reference} was cancelled by the student.`],
+          { bookingId: booking.id, reference: booking.reference, status: 'CANCELLED_BY_STUDENT' },
+        );
       }
     });
     sendData(res, { booking: { id: booking.id, status: 'CANCELLED_BY_STUDENT' } });
@@ -479,15 +481,28 @@ bookingRouter.post(
     const studentId = req.auth!.userId;
     const request = await prisma.housingRequest.findFirst({ where: { id: String(req.params.id), studentId } });
     if (!request) throw HttpError.notFound('That request does not exist.');
-    if (!['SUBMITTED', 'VIEWED'].includes(request.status)) {
-      throw new HttpError(409, 'CONFLICT', 'This request can no longer be withdrawn.', { status: request.status });
-    }
-    await prisma.$transaction([
-      prisma.housingRequest.update({ where: { id: request.id }, data: { status: 'WITHDRAWN', decidedAt: new Date() } }),
-      prisma.housingRequestStatusEvent.create({
+    assertTransition('HOUSING_REQUEST', request.status, 'WITHDRAWN', 'This request can no longer be withdrawn.');
+    const property = await prisma.property.findUnique({ where: { id: request.propertyId }, include: { ownerProfile: true } });
+    await prisma.$transaction(async (tx) => {
+      const moved = await tx.housingRequest.updateMany({
+        where: { id: request.id, status: request.status },
+        data: { status: 'WITHDRAWN', decidedAt: new Date() },
+      });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That request was already withdrawn.');
+      await tx.housingRequestStatusEvent.create({
         data: { requestId: request.id, fromStatus: request.status, toStatus: 'WITHDRAWN', actorId: studentId },
-      }),
-    ]);
+      });
+      if (property) {
+        await notifyUser(
+          tx as unknown as PrismaClient,
+          property.ownerProfile.userId,
+          'HOUSING',
+          ['الطالب سحب الطلب', `الطلب ${request.reference} اتسحب من ناحية الطالب.`],
+          ['The student withdrew', `Request ${request.reference} was withdrawn by the student.`],
+          { requestId: request.id, reference: request.reference, status: 'WITHDRAWN' },
+        );
+      }
+    });
     sendData(res, { request: { id: request.id, status: 'WITHDRAWN' } });
   }),
 );
@@ -502,9 +517,7 @@ bookingRouter.post(
     const studentId = req.auth!.userId;
     const order = await prisma.order.findFirst({ where: { id: String(req.params.id), studentId } });
     if (!order) throw HttpError.notFound('That order does not exist.');
-    if (order.status !== 'NEW') {
-      throw new HttpError(409, 'CONFLICT', 'The kitchen already answered this order.', { status: order.status });
-    }
+    assertTransition('ORDER', order.status, 'CANCELLED', 'The kitchen already answered this order.');
     await prisma.$transaction(async (tx) => {
       /* The conditional update is what keeps one order from giving the stock
          back twice when two cancels arrive together. */

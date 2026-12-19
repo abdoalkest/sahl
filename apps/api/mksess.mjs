@@ -1,0 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { randomBytes, createHash } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
+const env = readFileSync('/workspace/sahl/apps/api/.env','utf8');
+const url = /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim().replace(/^"|"$/g,'');
+const p = new PrismaClient({ datasources: { db: { url } } });
+const user = await p.user.findUniqueOrThrow({ where: { email: 'abdoalkest1@gmail.com' }, select: { id: true } });
+const token = randomBytes(32).toString('base64url');
+const row = await p.userSession.create({ data: { userId: user.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now()+3600_000), ipAddress: '127.0.0.1' }, select: { id: true } });
+console.log(JSON.stringify({ token, sessionId: row.id }));
+await p.$disconnect();

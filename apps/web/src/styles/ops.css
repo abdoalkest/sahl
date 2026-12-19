@@ -3,7 +3,7 @@
    hairline separates, and nothing is drawn that does not carry information. */
 
 .ops {
-  --pad: clamp(1.25rem, 5vw, 4rem);
+  --pad: clamp(1.25rem, 4vw, 3rem);
   --ink: #0e1a14;
   --grey: #6b7472;
   --line: #e5e8e6;
@@ -59,11 +59,11 @@
 
 /* ------------------------------------------------------------------ body */
 .ops__body {
-  max-inline-size: 76rem;
+  max-inline-size: 70rem;
   margin-inline: auto;
-  padding: clamp(2.25rem, 5vw, 4rem) var(--pad) clamp(3rem, 7vw, 5rem);
+  padding: clamp(1.9rem, 4vw, 3rem) var(--pad) clamp(2.6rem, 6vw, 4.25rem);
   display: grid;
-  gap: clamp(2rem, 4.5vw, 3.25rem);
+  gap: clamp(1.6rem, 3vw, 2.4rem);
   align-content: start;
 }
 
@@ -204,13 +204,16 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 .ops__fig--accent .ops__figvalue { color: var(--green); }
 
 /* --------------------------------------------------------------- sections */
-.ops__sec { display: grid; gap: 0.9rem; align-content: start; }
+.ops__sec { display: grid; gap: 0.75rem; align-content: start; }
+/* Each section opens with one rule under its name, so the desk reads as a
+   stack of clear blocks rather than a long column of text. */
 .ops__sechead {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
-  padding-block-end: 0.15rem;
+  padding-block-end: 0.6rem;
+  border-block-end: 1px solid var(--line);
 }
 .ops__sechead h2 {
   margin: 0;
@@ -226,11 +229,13 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 .ops__row {
   display: grid;
   grid-template-columns: 1fr auto;
-  align-items: start;
+  align-items: center;
   gap: 0.3rem 1.25rem;
-  padding: 1.05rem 0;
+  padding: 0.95rem 0.15rem;
   border-block-end: 1px solid var(--line);
+  transition: background 0.12s ease;
 }
+.ops__list .ops__row:hover { background: #fbfcfa; }
 .ops__rowwhen {
   grid-column: 1 / -1;
   font-size: var(--text-2xs);
@@ -247,9 +252,11 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 /* -------------------------------------------------------------- empty */
 .ops__empty {
   display: grid;
-  gap: 0.4rem;
-  padding: 1.5rem 0;
-  border-block-end: 1px solid var(--line);
+  gap: 0.35rem;
+  padding: 1.3rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fbfcfa;
 }
 .ops__empty b { font-size: var(--text-sm); font-weight: 600; }
 .ops__empty span { font-size: var(--text-2xs); line-height: 1.8; color: var(--grey); max-inline-size: 46ch; }

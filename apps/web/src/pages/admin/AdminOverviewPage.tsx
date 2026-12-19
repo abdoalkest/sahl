@@ -189,7 +189,7 @@ export function AdminOverviewPage() {
         note={
           complaints && complaints.length > 0
             ? L(`${complaints.length} شكوى مستنية رد`, `${complaints.length} waiting on an answer`)
-            : L('مفيش شكاوى مفتوحة', 'Nothing open')
+            : undefined
         }
       >
         {complaintNote && <p className="ops__note">{complaintNote}</p>}

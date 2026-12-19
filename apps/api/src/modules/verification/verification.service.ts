@@ -157,6 +157,51 @@ export async function decide(
         data: { status: 'ACCEPTED', reviewedAt: new Date() },
       });
     }
+    /* An approval that leaves the shop or the car behind is not an approval:
+       the public pages read the shop's own state, not the request's. */
+    if (decision === 'APPROVE' && request.role === 'RESTAURANT_OWNER') {
+      await tx.restaurant.updateMany({
+        where: { ownerId: request.userId },
+        data: { verificationStatus: 'VERIFIED', isActive: true, approvedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: adminId,
+          action: 'RESTAURANT_ACTIVATED',
+          entityType: 'Restaurant',
+          entityId: request.userId,
+          after: { verificationStatus: 'VERIFIED', isActive: true },
+        },
+      });
+    }
+    if (decision === 'APPROVE' && request.role === 'DRIVER') {
+      await tx.vehicle.updateMany({
+        where: { driverProfile: { userId: request.userId } },
+        data: { status: 'VERIFIED' },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: adminId,
+          action: 'VEHICLE_VERIFIED',
+          entityType: 'Vehicle',
+          entityId: request.userId,
+          after: { status: 'VERIFIED' },
+        },
+      });
+    }
+    /* A refusal or a suspension takes the shop off the site the same way. */
+    if (decision === 'REJECT' && request.role === 'RESTAURANT_OWNER') {
+      await tx.restaurant.updateMany({
+        where: { ownerId: request.userId },
+        data: { verificationStatus: 'REJECTED', isActive: false },
+      });
+    }
+    if (decision === 'REJECT' && request.role === 'DRIVER') {
+      await tx.vehicle.updateMany({
+        where: { driverProfile: { userId: request.userId } },
+        data: { status: 'REJECTED' },
+      });
+    }
     // Asking for another document does not throw away the ones already sent:
     // the applicant replaces what was asked for and the rest still counts.
     if (decision === 'REQUEST_DOCUMENTS') {

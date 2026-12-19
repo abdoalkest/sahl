@@ -47902,6 +47902,48 @@ async function decide(adminId, requestId2, decision, reason, notes) {
         data: { status: "ACCEPTED", reviewedAt: /* @__PURE__ */ new Date() }
       });
     }
+    if (decision === "APPROVE" && request.role === "RESTAURANT_OWNER") {
+      await tx.restaurant.updateMany({
+        where: { ownerId: request.userId },
+        data: { verificationStatus: "VERIFIED", isActive: true, approvedAt: /* @__PURE__ */ new Date() }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: adminId,
+          action: "RESTAURANT_ACTIVATED",
+          entityType: "Restaurant",
+          entityId: request.userId,
+          after: { verificationStatus: "VERIFIED", isActive: true }
+        }
+      });
+    }
+    if (decision === "APPROVE" && request.role === "DRIVER") {
+      await tx.vehicle.updateMany({
+        where: { driverProfile: { userId: request.userId } },
+        data: { status: "VERIFIED" }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: adminId,
+          action: "VEHICLE_VERIFIED",
+          entityType: "Vehicle",
+          entityId: request.userId,
+          after: { status: "VERIFIED" }
+        }
+      });
+    }
+    if (decision === "REJECT" && request.role === "RESTAURANT_OWNER") {
+      await tx.restaurant.updateMany({
+        where: { ownerId: request.userId },
+        data: { verificationStatus: "REJECTED", isActive: false }
+      });
+    }
+    if (decision === "REJECT" && request.role === "DRIVER") {
+      await tx.vehicle.updateMany({
+        where: { driverProfile: { userId: request.userId } },
+        data: { status: "REJECTED" }
+      });
+    }
     if (decision === "REQUEST_DOCUMENTS") {
       await tx.verificationDocument.updateMany({
         where: { verificationRequestId: request.id, status: "UPLOADED" },

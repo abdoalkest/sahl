@@ -426,7 +426,7 @@ export function AdminOverviewPage() {
           'Open the site as any student would, and come back to the desk from My account in the same bar.',
         )}
       >
-        <div className="ops__act">
+        <div className="ops__arow">
           <Button onClick={() => void startPreview()} loading={previewBusy}>{L('جرّب كواجهة الطالب', 'Try the customer view')}</Button>
           <Button variant="secondary" to="/offers">
             {L('شوف صفحة العروض', 'See the offers page')}

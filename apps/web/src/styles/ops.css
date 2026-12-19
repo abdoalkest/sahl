@@ -16,6 +16,8 @@
 
 /* --------------------------------------------------------------- top line */
 .ops__top {
+  flex-wrap: wrap;
+  row-gap: 0.35rem;
   position: sticky;
   inset-block-start: 0;
   z-index: 30;
@@ -63,12 +65,18 @@
   margin-inline: auto;
   padding: clamp(1.9rem, 4vw, 3rem) var(--pad) clamp(2.6rem, 6vw, 4.25rem);
   display: grid;
+  /* A grid column sizes to its content unless it is told otherwise, and one
+     long word or a row of pills is then wider than a phone. Every column here
+     is allowed to shrink, so nothing can push the page sideways. */
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(1.6rem, 3vw, 2.4rem);
+  inline-size: 100%;
   align-content: start;
 }
 
 /* ------------------------------------------------------------------ head */
-.ops__head { display: grid; gap: 0.6rem; }
+.ops__head { display: grid; gap: 0.6rem; min-inline-size: 0; }
+.ops__body > * { min-inline-size: 0; }
 .ops__eyebrow {
   font-size: var(--text-2xs);
   font-weight: 600;
@@ -80,7 +88,8 @@
 .ops__name {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.9rem, 1.2rem + 3.2vw, 3.4rem);
+  font-size: clamp(1.55rem, 1.1rem + 3.2vw, 3.4rem);
+  overflow-wrap: anywhere;
   line-height: 1.04;
   letter-spacing: -0.03em;
   font-weight: 700;
@@ -204,14 +213,15 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 .ops__fig--accent .ops__figvalue { color: var(--green); }
 
 /* --------------------------------------------------------------- sections */
-.ops__sec { display: grid; gap: 0.75rem; align-content: start; }
+.ops__sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; align-content: start; min-inline-size: 0; }
 /* Each section opens with one rule under its name, so the desk reads as a
    stack of clear blocks rather than a long column of text. */
 .ops__sechead {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.35rem 1rem;
   padding-block-end: 0.6rem;
   border-block-end: 1px solid var(--line);
 }
@@ -225,10 +235,10 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 :root[lang='ar'] .ops__sechead h2 { letter-spacing: 0; }
 .ops__secnote { font-size: var(--text-2xs); color: var(--grey); }
 
-.ops__list { display: grid; border-block-start: 1px solid var(--line); }
+.ops__list { display: grid; grid-template-columns: minmax(0, 1fr); border-block-start: 1px solid var(--line); }
 .ops__row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.3rem 1.25rem;
   padding: 0.95rem 0.15rem;
@@ -445,3 +455,17 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
   font-size: var(--text-sm);
   color: var(--text);
 }
+
+/* A form control carries its own idea of how wide it should be, and that idea
+   is wider than a phone. Inside the desk they follow the column instead. */
+.ops input,
+.ops select,
+.ops textarea {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.ops label { min-inline-size: 0; }
+.ops__form > * { min-inline-size: 0; }
+.ops table { inline-size: 100%; border-collapse: collapse; }
+/* A table that cannot fit scrolls inside itself rather than widening the page. */
+.ops__tablewrap { max-inline-size: 100%; overflow-x: auto; }

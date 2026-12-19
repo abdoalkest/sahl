@@ -46,7 +46,9 @@ export async function attachAuth(req: Request, _res: Response, next: NextFunctio
   req.auth = {
     userId: session.userId,
     sessionId: session.id,
-    role: session.user.role,
+    /* A preview session answers every route as the role it previews. The desks
+       the account really owns stay shut because no route is asked for them. */
+    role: session.previewRole ?? session.user.role,
     emailVerified: session.user.emailVerifiedAt !== null,
     phoneVerified: session.user.phoneVerifiedAt !== null,
   };

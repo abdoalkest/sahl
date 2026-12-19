@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
-import { api, ApiRequestError, type AdminComplaintRow, type AdminOverview } from '../../lib/api';
+import { api, ApiRequestError, catalogRequest, type AdminComplaintRow, type AdminOverview } from '../../lib/api';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { COMPLAINT, COMPLAINT_CATEGORY, DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
 import { AdminOffersPanel } from '../dashboard/AdminOffersPanel';
@@ -12,6 +12,18 @@ const STATE_ORDER = ['PENDING_REVIEW', 'VERIFIED', 'REJECTED', 'ADDITIONAL_DOCUM
 
 export function AdminOverviewPage() {
   const { locale } = useLocale();
+  const [previewBusy, setPreviewBusy] = useState(false);
+  /* A real session with the student role, not a link: the admin desk closes
+     behind it and the preview bar stays until it is ended. */
+  const startPreview = async () => {
+    setPreviewBusy(true);
+    try {
+      await catalogRequest('/admin/preview/start', { method: 'POST' });
+      window.location.href = '/';
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const [state, setState] = useState<{
     status: 'loading' | 'ready' | 'error';
@@ -415,7 +427,7 @@ export function AdminOverviewPage() {
         )}
       >
         <div className="ops__act">
-          <Button to="/">{L('جرّب كواجهة الطالب', 'Try the customer view')}</Button>
+          <Button onClick={() => void startPreview()} loading={previewBusy}>{L('جرّب كواجهة الطالب', 'Try the customer view')}</Button>
           <Button variant="secondary" to="/offers">
             {L('شوف صفحة العروض', 'See the offers page')}
           </Button>

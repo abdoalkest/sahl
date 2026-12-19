@@ -1,0 +1,113 @@
+import { randomBytes } from 'node:crypto';
+import { Router } from 'express';
+import { getPrisma } from '../../db/prisma.js';
+import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
+import { requireAuth, requireRole, SESSION_COOKIE, hashToken, readCookie } from '../../middleware/auth.js';
+
+/**
+ * The admin's look at the platform as a student.
+ *
+ * It is a real session, not a link: the same account gets a second session whose
+ * role is STUDENT, the browser is handed that session, and the admin's own
+ * session is parked in a cookie so it can be handed back on the way out. Every
+ * admin route answers 403 while the preview is on, because the request arrives
+ * as a student, so no administrative write can happen by accident.
+ *
+ * Both the start and the end are written to the audit log with the admin as the
+ * actor, so a preview is never invisible.
+ */
+
+const RETURN_COOKIE = 'sahl_preview_return';
+const PREVIEW_HOURS = 2;
+
+export const previewRouter = Router();
+
+function cookieOptions(expiresAt: Date) {
+  return {
+    httpOnly: true,
+    sameSite: (process.env.NODE_ENV === 'production' ? 'none' : 'lax') as 'none' | 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    expires: expiresAt,
+  };
+}
+
+previewRouter.post(
+  '/preview/start',
+  requireAuth,
+  requireRole('ADMIN'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const current = readCookie(req, SESSION_COOKIE);
+    if (!current) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
+
+    const expiresAt = new Date(Date.now() + PREVIEW_HOURS * 60 * 60 * 1000);
+    const token = randomBytes(32).toString('base64url');
+    const session = await prisma.userSession.create({
+      data: {
+        userId: req.auth!.userId,
+        tokenHash: hashToken(token),
+        previewRole: 'STUDENT',
+        ipAddress: req.ip ?? null,
+        userAgent: req.get('user-agent') ?? null,
+        expiresAt,
+      },
+      select: { id: true },
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.auth!.userId,
+        action: 'PREVIEW_STARTED',
+        entityType: 'UserSession',
+        entityId: session.id,
+        after: { previewRole: 'STUDENT' },
+        ipAddress: req.ip ?? null,
+        userAgent: req.get('user-agent') ?? null,
+      },
+    });
+
+    res.cookie(RETURN_COOKIE, current, cookieOptions(expiresAt));
+    res.cookie(SESSION_COOKIE, token, cookieOptions(expiresAt));
+    sendData(res, { preview: true, role: 'STUDENT' });
+  }),
+);
+
+previewRouter.post(
+  '/preview/end',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const parked = readCookie(req, RETURN_COOKIE);
+    if (!parked) throw new HttpError(409, 'CONFLICT', 'There is no preview to leave.');
+
+    const original = await prisma.userSession.findUnique({
+      where: { tokenHash: hashToken(parked) },
+      select: { id: true, userId: true, revokedAt: true, expiresAt: true, previewRole: true },
+    });
+    if (!original || original.revokedAt || original.expiresAt.getTime() <= Date.now() || original.userId !== req.auth!.userId) {
+      throw new HttpError(409, 'CONFLICT', 'The admin session behind this preview has ended. Sign in again.');
+    }
+
+    /* The preview session is the one being used right now: retire it. */
+    await prisma.userSession.updateMany({
+      where: { id: req.auth!.sessionId, previewRole: { not: null } },
+      data: { revokedAt: new Date() },
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.auth!.userId,
+        action: 'PREVIEW_ENDED',
+        entityType: 'UserSession',
+        entityId: req.auth!.sessionId,
+        ipAddress: req.ip ?? null,
+        userAgent: req.get('user-agent') ?? null,
+      },
+    });
+
+    res.cookie(SESSION_COOKIE, parked, cookieOptions(original.expiresAt));
+    res.clearCookie(RETURN_COOKIE, { path: '/' });
+    sendData(res, { preview: false, role: 'ADMIN' });
+  }),
+);

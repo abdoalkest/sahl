@@ -192,7 +192,19 @@ authRouter.get(
     }
     const prisma = prismaOr503();
     const auth = req.auth;
-    sendData(res, { signedIn: true, ...(await me(prisma, auth.userId, auth.sessionId)) });
+    const data = await me(prisma, auth.userId, auth.sessionId);
+    /* In a preview the client must read the role being previewed, and it must
+       know a way back to the desk exists. */
+    const session = await prisma.userSession.findUnique({
+      where: { id: auth.sessionId },
+      select: { previewRole: true },
+    });
+    sendData(res, {
+      signedIn: true,
+      ...data,
+      user: { ...data.user, role: auth.role },
+      preview: session?.previewRole ?? null,
+    });
   }),
 );
 

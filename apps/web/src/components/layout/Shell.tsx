@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ROLE_LABELS, SERVICE_CATALOGUE, type Role } from '@sahl/shared';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
+import { catalogRequest } from '../../lib/api';
 import { ROLE_HOME_PATH } from '@sahl/shared';
 import {
   AlertIcon,
@@ -91,6 +92,41 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Preview bar                                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Shown for the whole time an admin is looking at the platform as a student.
+ * It is deliberately the first thing on the page and it never scrolls away, so
+ * nobody can forget which session they are in.
+ */
+export function PreviewBar() {
+  const { state } = useAuth();
+  const { locale } = useLocale();
+  const [busy, setBusy] = useState(false);
+  if (state.status !== 'signedIn' || !state.me.preview) return null;
+  const back = async () => {
+    setBusy(true);
+    try {
+      await catalogRequest('/admin/preview/end', { method: 'POST' });
+      window.location.href = '/dashboard/admin';
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="previewbar" role="status">
+      <span>
+        {locale === 'ar' ? 'انت في وضع المعاينة كطالب — دي مش جلستك.' : 'You are previewing as a student, not in your own session.'}
+      </span>
+      <button type="button" onClick={() => void back()} disabled={busy}>
+        {busy ? '…' : locale === 'ar' ? 'ارجع للأدمن' : 'Back to the admin desk'}
+      </button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Public header                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -140,7 +176,9 @@ export function PublicHeader() {
   }, [open]);
 
   return (
-    <header className="sahl-header">
+    <>
+      <PreviewBar />
+      <header className="sahl-header">
       <div className="sahl-header__inner container container--wide">
         <Logo />
 
@@ -268,7 +306,8 @@ export function PublicHeader() {
           </div>
         </div>
       )}
-    </header>
+      </header>
+    </>
   );
 }
 
@@ -421,6 +460,7 @@ export function DashboardShell({
 
   return (
     <div className="sahl-dash">
+      <PreviewBar />
       <aside className={`sahl-dash__sidebar ${drawerOpen ? 'is-open' : ''}`}>
         <div className="sahl-dash__sidebar-head">
           <Logo size="sm" />

@@ -17,6 +17,7 @@ import { adminPhoneRouter } from './modules/dashboard/admin.phone.routes.js';
 import { adminOffersRouter } from './modules/dashboard/admin.offers.routes.js';
 import { providerOffersRouter } from './modules/dashboard/provider.offers.routes.js';
 import { cafeAdminRouter, cafeProviderRouter, cafeStudentRouter } from './modules/dashboard/cafe.routes.js';
+import { previewRouter } from './modules/dashboard/preview.routes.js';
 import { bookingRouter } from './modules/booking/booking.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { adminComplaintRouter, complaintRouter } from './modules/complaints/complaint.routes.js';
@@ -57,6 +58,9 @@ export function createApp(): Express {
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/public', publicRouter);
   app.use('/api/v1/verification', verificationRouter);
+  /* The preview router sits first: it owns the way out of a preview, and the
+     admin routers below it answer 403 while a preview session is on. */
+  app.use('/api/v1/admin', previewRouter);
   app.use('/api/v1/admin', adminVerificationRouter);
   app.use('/api/v1/admin', adminOverviewRouter);
   app.use('/api/v1/admin', adminPhoneRouter);

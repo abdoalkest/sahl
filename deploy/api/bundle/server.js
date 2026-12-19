@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router16;
+    module2.exports = Router17;
     module2.exports.Route = Route;
-    function Router16(options) {
-      if (!(this instanceof Router16)) {
-        return new Router16(options);
+    function Router17(options) {
+      if (!(this instanceof Router17)) {
+        return new Router17(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router16.prototype = function() {
+    Router17.prototype = function() {
     };
-    Router16.prototype.param = function param(name, fn) {
+    Router17.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router16.prototype.handle = function handle(req, res, callback) {
+    Router17.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router16.prototype.use = function use(handler) {
+    Router17.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router16.prototype.route = function route(path2) {
+    Router17.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router16.prototype.listRoutes = function listRoutes() {
+    Router17.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router16.prototype[method] = function(path2) {
+      Router17.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router16 = require_router();
+    var Router17 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router16({
+            router = new Router17({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router16 = require_router();
+    var Router17 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router16.Route;
-    exports2.Router = Router16;
+    exports2.Route = Router17.Route;
+    exports2.Router = Router17;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -47943,7 +47943,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express16 = __toESM(require_express2(), 1);
+var import_express17 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -49920,7 +49920,9 @@ async function attachAuth(req, _res, next) {
   req.auth = {
     userId: session.userId,
     sessionId: session.id,
-    role: session.user.role,
+    /* A preview session answers every route as the role it previews. The desks
+       the account really owns stay shut because no route is asked for them. */
+    role: session.previewRole ?? session.user.role,
     emailVerified: session.user.emailVerifiedAt !== null,
     phoneVerified: session.user.phoneVerifiedAt !== null
   };
@@ -50517,7 +50519,17 @@ authRouter.get(
     }
     const prisma2 = prismaOr503();
     const auth = req.auth;
-    sendData(res, { signedIn: true, ...await me(prisma2, auth.userId, auth.sessionId) });
+    const data = await me(prisma2, auth.userId, auth.sessionId);
+    const session = await prisma2.userSession.findUnique({
+      where: { id: auth.sessionId },
+      select: { previewRole: true }
+    });
+    sendData(res, {
+      signedIn: true,
+      ...data,
+      user: { ...data.user, role: auth.role },
+      preview: session?.previewRole ?? null
+    });
   })
 );
 authRouter.post(
@@ -52611,14 +52623,104 @@ cafeAdminRouter.patch(
   })
 );
 
-// apps/api/src/modules/booking/booking.routes.ts
-var import_express13 = __toESM(require_express2(), 1);
+// apps/api/src/modules/dashboard/preview.routes.ts
 var import_node_crypto8 = require("crypto");
+var import_express13 = __toESM(require_express2(), 1);
+init_prisma();
+init_http();
+var RETURN_COOKIE = "sahl_preview_return";
+var PREVIEW_HOURS = 2;
+var previewRouter = (0, import_express13.Router)();
+function cookieOptions(expiresAt) {
+  return {
+    httpOnly: true,
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: expiresAt
+  };
+}
+previewRouter.post(
+  "/preview/start",
+  requireAuth,
+  requireRole("ADMIN"),
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const current = readCookie(req, SESSION_COOKIE);
+    if (!current) throw new HttpError(401, "UNAUTHORIZED", "Sign in to continue.");
+    const expiresAt = new Date(Date.now() + PREVIEW_HOURS * 60 * 60 * 1e3);
+    const token = (0, import_node_crypto8.randomBytes)(32).toString("base64url");
+    const session = await prisma2.userSession.create({
+      data: {
+        userId: req.auth.userId,
+        tokenHash: hashToken(token),
+        previewRole: "STUDENT",
+        ipAddress: req.ip ?? null,
+        userAgent: req.get("user-agent") ?? null,
+        expiresAt
+      },
+      select: { id: true }
+    });
+    await prisma2.auditLog.create({
+      data: {
+        actorId: req.auth.userId,
+        action: "PREVIEW_STARTED",
+        entityType: "UserSession",
+        entityId: session.id,
+        after: { previewRole: "STUDENT" },
+        ipAddress: req.ip ?? null,
+        userAgent: req.get("user-agent") ?? null
+      }
+    });
+    res.cookie(RETURN_COOKIE, current, cookieOptions(expiresAt));
+    res.cookie(SESSION_COOKIE, token, cookieOptions(expiresAt));
+    sendData(res, { preview: true, role: "STUDENT" });
+  })
+);
+previewRouter.post(
+  "/preview/end",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const parked = readCookie(req, RETURN_COOKIE);
+    if (!parked) throw new HttpError(409, "CONFLICT", "There is no preview to leave.");
+    const original = await prisma2.userSession.findUnique({
+      where: { tokenHash: hashToken(parked) },
+      select: { id: true, userId: true, revokedAt: true, expiresAt: true, previewRole: true }
+    });
+    if (!original || original.revokedAt || original.expiresAt.getTime() <= Date.now() || original.userId !== req.auth.userId) {
+      throw new HttpError(409, "CONFLICT", "The admin session behind this preview has ended. Sign in again.");
+    }
+    await prisma2.userSession.updateMany({
+      where: { id: req.auth.sessionId, previewRole: { not: null } },
+      data: { revokedAt: /* @__PURE__ */ new Date() }
+    });
+    await prisma2.auditLog.create({
+      data: {
+        actorId: req.auth.userId,
+        action: "PREVIEW_ENDED",
+        entityType: "UserSession",
+        entityId: req.auth.sessionId,
+        ipAddress: req.ip ?? null,
+        userAgent: req.get("user-agent") ?? null
+      }
+    });
+    res.cookie(SESSION_COOKIE, parked, cookieOptions(original.expiresAt));
+    res.clearCookie(RETURN_COOKIE, { path: "/" });
+    sendData(res, { preview: false, role: "ADMIN" });
+  })
+);
+
+// apps/api/src/modules/booking/booking.routes.ts
+var import_express14 = __toESM(require_express2(), 1);
+var import_node_crypto9 = require("crypto");
 init_zod();
 init_prisma();
 init_http();
-var bookingRouter = (0, import_express13.Router)();
-var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto8.randomBytes)(3).toString("hex").toUpperCase()}`;
+var bookingRouter = (0, import_express14.Router)();
+var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto9.randomBytes)(3).toString("hex").toUpperCase()}`;
 var cents = (value) => Math.round(Number(value ?? 0) * 100);
 var money5 = (value) => (value / 100).toFixed(2);
 var mobile = external_exports.string().trim().regex(/^(?:\+20|0)1[0125][0-9]{8}$/);
@@ -53314,11 +53416,11 @@ bookingRouter.post(
 );
 
 // apps/api/src/modules/ai/ai.routes.ts
-var import_express14 = __toESM(require_express2(), 1);
+var import_express15 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var aiRouter = (0, import_express14.Router)();
+var aiRouter = (0, import_express15.Router)();
 var askInput = external_exports.object({
   message: external_exports.string().trim().min(2).max(600),
   locale: external_exports.enum(["ar", "en"]).default("ar"),
@@ -53468,8 +53570,8 @@ function labelOf(service, ar) {
 }
 
 // apps/api/src/modules/complaints/complaint.routes.ts
-var import_express15 = __toESM(require_express2(), 1);
-var import_node_crypto9 = require("crypto");
+var import_express16 = __toESM(require_express2(), 1);
+var import_node_crypto10 = require("crypto");
 var import_client4 = require("@prisma/client");
 init_zod();
 init_prisma();
@@ -53477,7 +53579,7 @@ init_http();
 var TARGETS = ["TRIP", "PROPERTY", "RESTAURANT", "OFFER", "USER", "OTHER"];
 var CATEGORIES = ["ORDER", "RIDE", "HOUSING", "RESERVATION", "ACCOUNT", "PAYMENT", "OTHER"];
 var DECISIONS = ["IN_REVIEW", "RESOLVED", "REJECTED", "CLOSED"];
-var reference2 = () => `SAHL-C-${(0, import_node_crypto9.randomBytes)(3).toString("hex").toUpperCase()}`;
+var reference2 = () => `SAHL-C-${(0, import_node_crypto10.randomBytes)(3).toString("hex").toUpperCase()}`;
 function parse4(schema, body) {
   const parsed2 = schema.safeParse(body);
   if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
@@ -53493,7 +53595,7 @@ var decideInput = external_exports.object({
   decision: external_exports.enum(DECISIONS),
   resolution: external_exports.string().trim().max(1e3).optional()
 });
-var complaintRouter = (0, import_express15.Router)();
+var complaintRouter = (0, import_express16.Router)();
 complaintRouter.use(requireAuth);
 complaintRouter.post(
   "/me/complaints",
@@ -53567,7 +53669,7 @@ complaintRouter.get(
     });
   })
 );
-var adminComplaintRouter = (0, import_express15.Router)();
+var adminComplaintRouter = (0, import_express16.Router)();
 adminComplaintRouter.use(requireAuth, requireRole("ADMIN"));
 adminComplaintRouter.get(
   "/complaints",
@@ -53705,7 +53807,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express16.default)();
+  const app2 = (0, import_express17.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -53715,8 +53817,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express16.default.json({ limit: "256kb" }));
-  app2.use(import_express16.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express17.default.json({ limit: "256kb" }));
+  app2.use(import_express17.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -53733,6 +53835,7 @@ function createApp() {
   app2.use("/api/v1/auth", authRouter);
   app2.use("/api/v1/public", publicRouter);
   app2.use("/api/v1/verification", verificationRouter);
+  app2.use("/api/v1/admin", previewRouter);
   app2.use("/api/v1/admin", adminVerificationRouter);
   app2.use("/api/v1/admin", adminOverviewRouter);
   app2.use("/api/v1/admin", adminPhoneRouter);

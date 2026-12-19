@@ -143,6 +143,8 @@ export type AuthSession = {
 
 export type AuthMe = {
   user: SessionUser;
+  /** Set when an admin is looking at the platform as another role. */
+  preview?: Role | null;
   profile: Record<string, string | null> | null;
   business: { id: string; name: string; verificationStatus: string } | null;
   verification: { role: Role; status: string; submittedAt: string | null; decisionReason: string | null } | null;

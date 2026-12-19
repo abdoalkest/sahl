@@ -1,0 +1,87 @@
+/**
+ * The admin's student preview, over HTTP: a real session that answers as a
+ * student, refuses the admin desks, and hands the admin session back.
+ */
+import { readFileSync } from 'node:fs';
+import { randomBytes, createHash } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
+
+const env = readFileSync(new URL('../.env', import.meta.url), 'utf8');
+const url = /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim().replace(/^"|"$/g, '');
+const prisma = new PrismaClient({ datasources: { db: { url } } });
+const BASE = process.env.API_BASE ?? 'http://localhost:4000/api/v1';
+const ORIGIN = 'http://localhost:5173';
+
+let passed = 0;
+const check = (name, ok, extra = '') => {
+  if (ok) { passed += 1; console.log(`  ok   ${name}`); }
+  else { console.log(`  FAIL ${name} ${extra}`); process.exitCode = 1; }
+};
+
+const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'abdoalkest1@gmail.com' }, select: { id: true } });
+const token = randomBytes(32).toString('base64url');
+const session = await prisma.userSession.create({
+  data: { userId: admin.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 3600_000), ipAddress: '127.0.0.1' },
+  select: { id: true },
+});
+
+const jar = new Map([['sahl_session', token]]);
+const cookie = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+async function call(path, init = {}) {
+  const response = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: { cookie: cookie(), origin: ORIGIN, 'content-type': 'application/json', ...(init.headers ?? {}) },
+  });
+  for (const raw of response.headers.getSetCookie?.() ?? []) {
+    const [pair] = raw.split(';');
+    const index = pair.indexOf('=');
+    const name = pair.slice(0, index).trim();
+    const value = pair.slice(index + 1).trim();
+    if (!value) jar.delete(name); else jar.set(name, value);
+  }
+  const body = await response.json().catch(() => null);
+  return { status: response.status, body };
+}
+
+try {
+  const before = await call('/auth/me');
+  check('the admin starts as an admin', before.body?.data?.user?.role === 'ADMIN' && !before.body?.data?.preview);
+
+  const start = await call('/admin/preview/start', { method: 'POST' });
+  check('the preview starts', start.status === 200 && jar.get('sahl_session') !== token);
+  check('the admin session is parked for the way back', Boolean(jar.get('sahl_preview_return')));
+
+  const during = await call('/auth/me');
+  check('the same account now answers as a student', during.body?.data?.user?.role === 'STUDENT');
+  check('the client is told it is in a preview', during.body?.data?.preview === 'STUDENT');
+
+  const desk = await call('/admin/cafe-fee');
+  check('the admin desk is shut during the preview', desk.status === 403 || desk.status === 401, String(desk.status));
+  const deskWrite = await call('/admin/cafe-fee', { method: 'PATCH', body: JSON.stringify({ fee: '9.99' }) });
+  check('no admin write gets through', deskWrite.status === 403 || deskWrite.status === 401, String(deskWrite.status));
+
+  const studentPage = await call('/student/cafe-codes');
+  check('the student routes answer normally', studentPage.status === 200);
+
+  const end = await call('/admin/preview/end', { method: 'POST' });
+  check('the preview ends', end.status === 200, JSON.stringify(end.body).slice(0,160));
+  check('the admin session is handed back', jar.get('sahl_session') === token);
+  check('the parked cookie is cleared', !jar.get('sahl_preview_return'));
+
+  const after = await call('/auth/me');
+  check('the account answers as an admin again', after.body?.data?.user?.role === 'ADMIN' && !after.body?.data?.preview);
+
+  const previewSession = await prisma.userSession.findUnique({ where: { id: session.id } });
+  check('the original admin session was never touched', previewSession?.revokedAt === null);
+
+  const retired = await prisma.userSession.findFirst({ where: { userId: admin.id, previewRole: 'STUDENT', revokedAt: { not: null } }, orderBy: { createdAt: 'desc' } });
+  check('the preview session was retired on the way out', Boolean(retired));
+
+  const audit = await prisma.auditLog.findMany({ where: { action: { in: ['PREVIEW_STARTED', 'PREVIEW_ENDED'] }, actorId: admin.id }, orderBy: { createdAt: 'desc' }, take: 2 });
+  check('both ends of the preview are in the audit log', audit.length === 2);
+} finally {
+  await prisma.auditLog.deleteMany({ where: { actorId: admin.id, action: { in: ['PREVIEW_STARTED', 'PREVIEW_ENDED'] } } });
+  await prisma.userSession.deleteMany({ where: { userId: admin.id, OR: [{ id: session.id }, { previewRole: 'STUDENT', createdAt: { gte: new Date(Date.now() - 600_000) } }] } });
+  console.log(`\n${passed} checks passed; the preview rows are removed.`);
+  await prisma.$disconnect();
+}

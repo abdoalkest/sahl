@@ -127,6 +127,10 @@ model UserSession {
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash String    @unique
+  /// An admin's preview session carries the role it previews. The account stays
+  /// the admin's, so the platform knows who was looking, but every route sees
+  /// the previewed role and the admin desks stay shut.
+  previewRole Role?
   ipAddress String?
   userAgent String?
   expiresAt DateTime  @db.Timestamptz(6)

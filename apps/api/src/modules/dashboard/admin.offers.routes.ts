@@ -16,16 +16,54 @@ adminOffersRouter.use(requireAuth, requireRole('ADMIN'));
 
 const money = z.union([z.string(), z.number()]).transform((value) => String(value).trim());
 
+/**
+ * A price is a positive decimal with at most two places, and nothing above a
+ * million pounds (audit 6.1). An empty price used to slip through and become
+ * zero at the till.
+ */
+const PRICE = /^\d{1,7}(\.\d{1,2})?$/;
+const price = z
+  .union([z.string(), z.number()])
+  .transform((value) => String(value).trim())
+  .refine((value) => PRICE.test(value), { message: 'A price is a number like 25 or 25.50.' })
+  .refine((value) => Number(value) > 0, { message: 'A price has to be more than zero.' });
+
+/** A fee may be zero, a discount may be zero, but neither may be negative. */
+const amount = z
+  .union([z.string(), z.number()])
+  .transform((value) => String(value).trim())
+  .refine((value) => PRICE.test(value), { message: 'An amount is a number like 5 or 5.50.' });
+
 
 /** A published food offer must say how many there are, how long it takes, and how it is handed over. */
-export function checkOperating(status: string, input: { quantityAvailable?: number | null; preparationMinutes?: number | null; pickupEnabled?: boolean; deliveryEnabled?: boolean }) {
+export function checkOperating(status: string, input: { price?: unknown; quantityAvailable?: number | null; preparationMinutes?: number | null; pickupEnabled?: boolean; deliveryEnabled?: boolean }) {
   if (status === 'DRAFT' || status === 'REJECTED') return;
   const missing: string[] = [];
+  if (input.price === null || input.price === undefined || Number(input.price) <= 0) missing.push('price');
   if (input.quantityAvailable === null || input.quantityAvailable === undefined) missing.push('quantityAvailable');
   if (input.preparationMinutes === null || input.preparationMinutes === undefined) missing.push('preparationMinutes');
   if (!input.pickupEnabled && !input.deliveryEnabled) missing.push('pickupEnabled|deliveryEnabled');
   if (missing.length > 0) {
     throw new HttpError(409, 'CONFLICT', `This offer needs ${missing.join(', ')} before it can be published.`);
+  }
+}
+
+/**
+ * A discount has to be payable: a percentage stops at 100, and a fixed amount
+ * stops at the price it comes off (audit 6.1).
+ */
+export function assertDiscount(type: string, value: string | null, price: string | null | undefined): void {
+  if (type === 'NONE') return;
+  if (value === null) throw new HttpError(409, 'CONFLICT', 'A discount needs a value.');
+  const discount = Number(value);
+  if (!Number.isFinite(discount) || discount <= 0) {
+    throw new HttpError(409, 'CONFLICT', 'A discount has to be more than zero.');
+  }
+  if (type === 'PERCENTAGE' && discount > 100) {
+    throw new HttpError(409, 'CONFLICT', 'A percentage discount cannot be more than 100.');
+  }
+  if (type === 'FIXED_AMOUNT' && price != null && discount > Number(price)) {
+    throw new HttpError(409, 'CONFLICT', 'A discount cannot be more than the price.');
   }
 }
 
@@ -35,16 +73,18 @@ export const offerInput = z.object({
   titleEn: z.string().trim().max(120).optional().nullable(),
   description: z.string().trim().min(3).max(1000),
   descriptionEn: z.string().trim().max(1000).optional().nullable(),
-  price: money.optional().nullable(),
-  originalPrice: money.optional().nullable(),
+  price,
+  /* originalPrice was accepted here and never stored: the offer already says
+     what the student pays and what the discount is, so the field is gone
+     rather than silently dropped (audit 6.2). */
   discountType: z.enum(['NONE', 'PERCENTAGE', 'FIXED_AMOUNT']).default('NONE'),
-  discountValue: money.optional().nullable(),
+  discountValue: amount.optional().nullable(),
   startsAt: z.string().datetime().or(z.string().min(10)),
   endsAt: z.string().datetime().or(z.string().min(10)),
   imageUrl: z.string().trim().url().max(500).optional().nullable(),
   quantityAvailable: z.number().int().min(0).max(100000).optional().nullable(),
   preparationMinutes: z.number().int().min(1).max(600).optional().nullable(),
-  deliveryFee: money.optional().nullable(),
+  deliveryFee: amount.optional().nullable(),
   pickupEnabled: z.boolean().optional(),
   deliveryEnabled: z.boolean().optional(),
   status: z.enum(['DRAFT', 'PENDING_APPROVAL', 'APPROVED']).default('APPROVED'),
@@ -120,6 +160,7 @@ adminOffersRouter.post(
     if (input.discountType !== 'NONE' && !input.discountValue) {
       throw new HttpError(409, 'CONFLICT', 'A discount needs a value.');
     }
+    assertDiscount(input.discountType, input.discountValue ?? null, input.price);
     if (new Date(input.endsAt) <= new Date(input.startsAt)) {
       throw new HttpError(409, 'CONFLICT', 'An offer has to end after it starts.');
     }
@@ -136,7 +177,7 @@ adminOffersRouter.post(
           titleEn: input.titleEn ?? null,
           description: input.description,
           descriptionEn: input.descriptionEn ?? null,
-          price: input.price ? input.price : null,
+          price: input.price,
           discountType: input.discountType,
           discountValue: input.discountValue ? input.discountValue : null,
           startsAt: new Date(input.startsAt),
@@ -186,6 +227,11 @@ adminOffersRouter.patch(
 
     const existing = await prisma.offer.findUnique({ where: { id: String(req.params.offerId) } });
     if (!existing) throw HttpError.notFound('That offer does not exist.');
+    assertDiscount(
+      input.discountType ?? existing.discountType,
+      (input.discountValue === undefined ? (existing.discountValue === null ? null : String(existing.discountValue)) : input.discountValue) ?? null,
+      input.price ?? (existing.price === null ? null : String(existing.price)),
+    );
 
     const startsAt = input.startsAt ? new Date(input.startsAt) : existing.startsAt;
     const endsAt = input.endsAt ? new Date(input.endsAt) : existing.endsAt;
@@ -206,7 +252,7 @@ adminOffersRouter.patch(
           titleEn: input.titleEn === undefined ? existing.titleEn : input.titleEn,
           description: input.description ?? existing.description,
           descriptionEn: input.descriptionEn === undefined ? existing.descriptionEn : input.descriptionEn,
-          price: input.price === undefined ? existing.price : input.price || null,
+          price: input.price === undefined ? existing.price : input.price,
           discountType: input.discountType ?? existing.discountType,
           discountValue: input.discountValue === undefined ? existing.discountValue : input.discountValue || null,
           startsAt,

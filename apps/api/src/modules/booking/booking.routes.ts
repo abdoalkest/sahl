@@ -254,6 +254,11 @@ bookingRouter.post(
       throw new HttpError(409, 'CONFLICT', 'That kitchen is delivery only.');
     }
 
+    /* An offer with no price cannot be ordered: the till used to read the
+       missing price as zero (audit 6.1). */
+    if (offer.price === null || Number(offer.price) <= 0) {
+      throw new HttpError(409, 'CONFLICT', 'That offer has no price yet, so it cannot be ordered.');
+    }
     const unit = cents(offer.price);
     const subtotal = unit * input.quantity;
     const deliveryFee = input.fulfillmentType === 'DELIVERY' ? cents(offer.deliveryFee) : 0;

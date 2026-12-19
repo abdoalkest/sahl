@@ -89,10 +89,28 @@ cafeStudentRouter.post(
 
     const offer = await prisma.offer.findFirst({
       where: { id: parsed.data.offerId, status: 'APPROVED' },
-      select: { id: true, endsAt: true, restaurantId: true },
+      select: {
+        id: true, startsAt: true, endsAt: true, restaurantId: true, businessType: true,
+        quantityAvailable: true, restaurant: { select: { businessType: true, isActive: true } },
+      },
     });
     if (!offer) throw HttpError.notFound('That offer is not open.');
-    if (offer.endsAt.getTime() <= Date.now()) throw new HttpError(409, 'CONFLICT', 'That offer has ended.');
+    /* A code is only worth taking for a cafe offer that is running now, at a
+       cafe that is open, with something left (audit 6.3). */
+    /* The venue has to be a cafe: the offer's own type follows the venue's,
+       and older offers were saved before that was set. */
+    if (offer.restaurant?.businessType !== 'CAFE') {
+      throw new HttpError(409, 'CONFLICT', 'Codes are for cafe offers.');
+    }
+    if (offer.restaurant && !offer.restaurant.isActive) {
+      throw new HttpError(409, 'CONFLICT', 'That cafe is not open right now.');
+    }
+    const now = Date.now();
+    if (offer.startsAt.getTime() > now) throw new HttpError(409, 'CONFLICT', 'That offer has not started yet.');
+    if (offer.endsAt.getTime() <= now) throw new HttpError(409, 'CONFLICT', 'That offer has ended.');
+    if (offer.quantityAvailable !== null && offer.quantityAvailable <= 0) {
+      throw new HttpError(409, 'CONFLICT', 'That offer has nothing left.');
+    }
 
     const open = await prisma.cafeCode.findFirst({
       where: { studentId: req.auth!.userId, offerId: offer.id, status: 'ISSUED', expiresAt: { gt: new Date() } },
@@ -103,8 +121,17 @@ cafeStudentRouter.post(
       return;
     }
 
-    const expiresAt = new Date(Date.now() + CODE_DAYS * 24 * 60 * 60 * 1000);
+    /* A code never outlives its offer, and never runs past seven days. */
+    const expiresAt = new Date(Math.min(now + CODE_DAYS * 24 * 60 * 60 * 1000, offer.endsAt.getTime()));
     const created = await prisma.$transaction(async (tx) => {
+      /* One lock per student and offer: two taps at the same moment cannot
+         leave two live codes behind. */
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cafe-code:${req.auth!.userId}:${offer.id}`}))`;
+      const again = await tx.cafeCode.findFirst({
+        where: { studentId: req.auth!.userId, offerId: offer.id, status: 'ISSUED', expiresAt: { gt: new Date() } },
+        select: SELECT,
+      });
+      if (again) return again;
       const row = await tx.cafeCode.create({
         data: { code: newCode(), offerId: offer.id, studentId: req.auth!.userId, expiresAt },
         select: SELECT,
@@ -140,11 +167,14 @@ cafeStudentRouter.post(
       throw new HttpError(409, 'CONFLICT', 'Only a code that has not been used can be cancelled.');
     }
     const row = await prisma.$transaction(async (tx) => {
-      const updated = await tx.cafeCode.update({
-        where: { id: existing.id },
+      /* Conditional on the status we read: a code that is redeemed while this
+         request is in flight cannot also be cancelled (audit 6.3). */
+      const moved = await tx.cafeCode.updateMany({
+        where: { id: existing.id, status: 'ISSUED' },
         data: { status: 'CANCELLED', cancelledAt: new Date() },
-        select: SELECT,
       });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That code has already moved on.');
+      const updated = await tx.cafeCode.findUniqueOrThrow({ where: { id: existing.id }, select: SELECT });
       await tx.auditLog.create({
         data: {
           actorId: req.auth!.userId,
@@ -174,18 +204,42 @@ cafeProviderRouter.post(
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
 
-    const restaurant = await prisma.restaurant.findFirst({
+    /* An owner may run more than one venue: the code is theirs if it belongs
+       to any of their shops, not only the first one. */
+    const owned = await prisma.restaurant.findMany({
       where: { ownerId: req.auth!.userId },
       select: { id: true },
     });
-    if (!restaurant) throw HttpError.notFound('That account has no restaurant.');
+    if (owned.length === 0) throw HttpError.notFound('That account has no restaurant.');
+    const ownedIds = owned.map((row) => row.id);
 
     const code = parsed.data.code.toUpperCase();
     const row = await prisma.cafeCode.findFirst({
-      where: { code, offer: { restaurantId: restaurant.id } },
-      select: { ...SELECT, status: true },
+      where: { code, offer: { restaurantId: { in: ownedIds } } },
+      select: {
+        ...SELECT,
+        status: true,
+        offer: {
+          select: {
+            id: true, title: true, status: true, startsAt: true, endsAt: true,
+            restaurant: { select: { name: true, isActive: true } },
+          },
+        },
+      },
     });
     if (!row) throw HttpError.notFound('That code does not belong to this cafe.');
+    /* The offer is checked again here, not only when the code was issued: a
+       code cannot be spent after the offer stopped or the cafe closed (6.4). */
+    if (row.offer.status !== 'APPROVED') {
+      throw new HttpError(409, 'CONFLICT', 'That offer is no longer running.');
+    }
+    if (row.offer.restaurant && !row.offer.restaurant.isActive) {
+      throw new HttpError(409, 'CONFLICT', 'That cafe is not open right now.');
+    }
+    const nowMs = Date.now();
+    if (row.offer.startsAt.getTime() > nowMs || row.offer.endsAt.getTime() <= nowMs) {
+      throw new HttpError(409, 'CONFLICT', 'That offer is not running now.');
+    }
     if (row.status === 'REDEEMED') throw new HttpError(409, 'CONFLICT', 'That code has already been used.');
     if (row.status === 'CANCELLED') throw new HttpError(409, 'CONFLICT', 'That code was cancelled.');
     if (row.expiresAt.getTime() <= Date.now()) {
@@ -208,7 +262,7 @@ cafeProviderRouter.post(
           action: 'CAFE_CODE_REDEEMED',
           entityType: 'CafeCode',
           entityId: row.id,
-          after: { fee, restaurantId: restaurant.id },
+          after: { fee, restaurantId: row.offer.id },
           ipAddress: req.ip ?? null,
           userAgent: req.get('user-agent') ?? null,
         },
@@ -224,13 +278,13 @@ cafeProviderRouter.get(
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma.restaurant.findFirst({
+    const owned = await prisma.restaurant.findMany({
       where: { ownerId: req.auth!.userId },
       select: { id: true },
     });
-    if (!restaurant) throw HttpError.notFound('That account has no restaurant.');
+    if (owned.length === 0) throw HttpError.notFound('That account has no restaurant.');
     const rows = await prisma.cafeCode.findMany({
-      where: { status: 'REDEEMED', offer: { restaurantId: restaurant.id } },
+      where: { status: 'REDEEMED', offer: { restaurantId: { in: owned.map((row) => row.id) } } },
       orderBy: { redeemedAt: 'desc' },
       take: 50,
       select: SELECT,

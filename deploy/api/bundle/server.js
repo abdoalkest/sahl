@@ -49755,7 +49755,7 @@ async function loadCatalog(prisma2, service, filters, id2) {
   const { q, area, min, max, page, kind, category } = filters;
   const skip = id2 ? 0 : (page - 1) * limit;
   const take = id2 ? 1 : limit + 1;
-  const price = min || max ? { gte: min, lte: max } : void 0;
+  const price2 = min || max ? { gte: min, lte: max } : void 0;
   const now = /* @__PURE__ */ new Date();
   const img = { select: { url: true }, orderBy: { position: "asc" }, take: id2 ? 10 : 1 };
   const areaMatch = area ? contains(area) : void 0;
@@ -49772,7 +49772,7 @@ async function loadCatalog(prisma2, service, filters, id2) {
       endsAt: { gt: now },
       kind: parsedKind.data,
       area: areaMatch,
-      price,
+      price: price2,
       category: category ? { slug: category } : void 0,
       restaurant: { isActive: true, verificationStatus: "VERIFIED", owner: { status: "ACTIVE", deletedAt: null } },
       AND: [{ OR: [{ kind: "STUDENT_DISCOUNT" }, { quantityAvailable: { gt: 0 } }] }, ...q ? [{ OR: [{ title: contains(q) }, { titleEn: contains(q) }, { restaurant: { name: contains(q) } }, { description: contains(q) }] }] : []]
@@ -49781,12 +49781,12 @@ async function loadCatalog(prisma2, service, filters, id2) {
   } else if (service === "study-spots") {
     const category2 = keys.study.safeParse(kind);
     if (kind && !category2.success) return { items: [], hasMore: false, page };
-    const rows = await prisma2.studySpot.findMany({ skip, take, orderBy: [{ createdAt: "desc" }, { id: "asc" }], where: { id: id2, status: "PUBLISHED", category: category2.data, area: areaMatch, priceFrom: price, nearUniversity: filters.campus ? true : void 0, wifi: filters.wifi ? true : void 0, powerOutlets: filters.power ? true : void 0, quiet: filters.quiet ? true : void 0, OR: q ? [{ name: contains(q) }, { area: contains(q) }, { description: contains(q) }, { addressLine: contains(q) }] : void 0 }, include: { images: img, openingHours: true } });
+    const rows = await prisma2.studySpot.findMany({ skip, take, orderBy: [{ createdAt: "desc" }, { id: "asc" }], where: { id: id2, status: "PUBLISHED", category: category2.data, area: areaMatch, priceFrom: price2, nearUniversity: filters.campus ? true : void 0, wifi: filters.wifi ? true : void 0, powerOutlets: filters.power ? true : void 0, quiet: filters.quiet ? true : void 0, OR: q ? [{ name: contains(q) }, { area: contains(q) }, { description: contains(q) }, { addressLine: contains(q) }] : void 0 }, include: { images: img, openingHours: true } });
     items = rows.map((r) => ({ id: r.id, title: r.name, titleEn: r.nameEn ?? null, description: r.description, area: r.area, kind: r.category, price: optionalMoney(r.priceFrom), images: r.images.map((x) => x.url), coordinates: coordinates(r.latitude, r.longitude), features: r.amenities, hours: r.openingHours.map(({ day, opensMinute, closesMinute, isClosed }) => ({ day, opensMinute, closesMinute, isClosed })), extras: { address: r.addressLine, wifi: r.wifi, power: r.powerOutlets, quiet: r.quiet, near: r.nearUniversity, priceNote: r.priceNote } }));
   } else if (service === "housing") {
     const category2 = keys.property.safeParse(kind);
     if (kind && !category2.success) return { items: [], hasMore: false, page };
-    const rows = await prisma2.property.findMany({ skip, take, orderBy: [{ publishedAt: "desc" }, { id: "asc" }], where: { id: id2, status: "AVAILABLE", publishedAt: { lte: now }, propertyType: category2.data, area: areaMatch, monthlyRent: price, nearUniversity: filters.campus ? true : void 0, rooms: filters.rooms ? { gte: filters.rooms } : void 0, furnishing: filters.furnishing, ownerProfile: { user: ownerApproved("PROPERTY_OWNER") }, OR: q ? [{ title: contains(q) }, { area: contains(q) }, { description: contains(q) }] : void 0 }, include: { images: img } });
+    const rows = await prisma2.property.findMany({ skip, take, orderBy: [{ publishedAt: "desc" }, { id: "asc" }], where: { id: id2, status: "AVAILABLE", publishedAt: { lte: now }, propertyType: category2.data, area: areaMatch, monthlyRent: price2, nearUniversity: filters.campus ? true : void 0, rooms: filters.rooms ? { gte: filters.rooms } : void 0, furnishing: filters.furnishing, ownerProfile: { user: ownerApproved("PROPERTY_OWNER") }, OR: q ? [{ title: contains(q) }, { area: contains(q) }, { description: contains(q) }] : void 0 }, include: { images: img } });
     items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn ?? null, description: r.description, descriptionEn: r.descriptionEn ?? null, area: r.area, kind: r.propertyType, price: r.monthlyRent.toFixed(2), images: r.images.map((x) => x.url), features: r.amenities, extras: { city: r.city, near: r.nearUniversity, rooms: r.rooms, bathrooms: r.bathrooms, areaSqm: r.areaSqm?.toString() ?? null, furnishing: r.furnishing, verified: true } }));
   } else {
     const rows = await prisma2.rideTrip.findMany({
@@ -49799,7 +49799,7 @@ async function loadCatalog(prisma2, service, filters, id2) {
         publishedAt: { lte: now },
         departAt: { ...filters.date ? dayBounds(filters.date) : {}, gt: now },
         seatsBooked: { lt: prisma2.rideTrip.fields.seatsTotal },
-        seatPrice: price,
+        seatPrice: price2,
         originLabel: filters.start ? contains(filters.start) : void 0,
         destinationLabel: filters.end ? contains(filters.end) : void 0,
         vehicle: { status: "VERIFIED" },
@@ -52163,14 +52163,32 @@ init_http();
 var adminOffersRouter = (0, import_express10.Router)();
 adminOffersRouter.use(requireAuth, requireRole("ADMIN"));
 var money4 = external_exports.union([external_exports.string(), external_exports.number()]).transform((value) => String(value).trim());
+var PRICE = /^\d{1,7}(\.\d{1,2})?$/;
+var price = external_exports.union([external_exports.string(), external_exports.number()]).transform((value) => String(value).trim()).refine((value) => PRICE.test(value), { message: "A price is a number like 25 or 25.50." }).refine((value) => Number(value) > 0, { message: "A price has to be more than zero." });
+var amount = external_exports.union([external_exports.string(), external_exports.number()]).transform((value) => String(value).trim()).refine((value) => PRICE.test(value), { message: "An amount is a number like 5 or 5.50." });
 function checkOperating(status, input2) {
   if (status === "DRAFT" || status === "REJECTED") return;
   const missing = [];
+  if (input2.price === null || input2.price === void 0 || Number(input2.price) <= 0) missing.push("price");
   if (input2.quantityAvailable === null || input2.quantityAvailable === void 0) missing.push("quantityAvailable");
   if (input2.preparationMinutes === null || input2.preparationMinutes === void 0) missing.push("preparationMinutes");
   if (!input2.pickupEnabled && !input2.deliveryEnabled) missing.push("pickupEnabled|deliveryEnabled");
   if (missing.length > 0) {
     throw new HttpError(409, "CONFLICT", `This offer needs ${missing.join(", ")} before it can be published.`);
+  }
+}
+function assertDiscount(type, value, price2) {
+  if (type === "NONE") return;
+  if (value === null) throw new HttpError(409, "CONFLICT", "A discount needs a value.");
+  const discount = Number(value);
+  if (!Number.isFinite(discount) || discount <= 0) {
+    throw new HttpError(409, "CONFLICT", "A discount has to be more than zero.");
+  }
+  if (type === "PERCENTAGE" && discount > 100) {
+    throw new HttpError(409, "CONFLICT", "A percentage discount cannot be more than 100.");
+  }
+  if (type === "FIXED_AMOUNT" && price2 != null && discount > Number(price2)) {
+    throw new HttpError(409, "CONFLICT", "A discount cannot be more than the price.");
   }
 }
 var offerInput = external_exports.object({
@@ -52179,16 +52197,18 @@ var offerInput = external_exports.object({
   titleEn: external_exports.string().trim().max(120).optional().nullable(),
   description: external_exports.string().trim().min(3).max(1e3),
   descriptionEn: external_exports.string().trim().max(1e3).optional().nullable(),
-  price: money4.optional().nullable(),
-  originalPrice: money4.optional().nullable(),
+  price,
+  /* originalPrice was accepted here and never stored: the offer already says
+     what the student pays and what the discount is, so the field is gone
+     rather than silently dropped (audit 6.2). */
   discountType: external_exports.enum(["NONE", "PERCENTAGE", "FIXED_AMOUNT"]).default("NONE"),
-  discountValue: money4.optional().nullable(),
+  discountValue: amount.optional().nullable(),
   startsAt: external_exports.string().datetime().or(external_exports.string().min(10)),
   endsAt: external_exports.string().datetime().or(external_exports.string().min(10)),
   imageUrl: external_exports.string().trim().url().max(500).optional().nullable(),
   quantityAvailable: external_exports.number().int().min(0).max(1e5).optional().nullable(),
   preparationMinutes: external_exports.number().int().min(1).max(600).optional().nullable(),
-  deliveryFee: money4.optional().nullable(),
+  deliveryFee: amount.optional().nullable(),
   pickupEnabled: external_exports.boolean().optional(),
   deliveryEnabled: external_exports.boolean().optional(),
   status: external_exports.enum(["DRAFT", "PENDING_APPROVAL", "APPROVED"]).default("APPROVED")
@@ -52253,6 +52273,7 @@ adminOffersRouter.post(
     if (input2.discountType !== "NONE" && !input2.discountValue) {
       throw new HttpError(409, "CONFLICT", "A discount needs a value.");
     }
+    assertDiscount(input2.discountType, input2.discountValue ?? null, input2.price);
     if (new Date(input2.endsAt) <= new Date(input2.startsAt)) {
       throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
     }
@@ -52267,7 +52288,7 @@ adminOffersRouter.post(
           titleEn: input2.titleEn ?? null,
           description: input2.description,
           descriptionEn: input2.descriptionEn ?? null,
-          price: input2.price ? input2.price : null,
+          price: input2.price,
           discountType: input2.discountType,
           discountValue: input2.discountValue ? input2.discountValue : null,
           startsAt: new Date(input2.startsAt),
@@ -52323,6 +52344,11 @@ adminOffersRouter.patch(
     const input2 = parsed2.data;
     const existing = await prisma2.offer.findUnique({ where: { id: String(req.params.offerId) } });
     if (!existing) throw HttpError.notFound("That offer does not exist.");
+    assertDiscount(
+      input2.discountType ?? existing.discountType,
+      (input2.discountValue === void 0 ? existing.discountValue === null ? null : String(existing.discountValue) : input2.discountValue) ?? null,
+      input2.price ?? (existing.price === null ? null : String(existing.price))
+    );
     const startsAt = input2.startsAt ? new Date(input2.startsAt) : existing.startsAt;
     const endsAt = input2.endsAt ? new Date(input2.endsAt) : existing.endsAt;
     if (endsAt <= startsAt) throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
@@ -52340,7 +52366,7 @@ adminOffersRouter.patch(
           titleEn: input2.titleEn === void 0 ? existing.titleEn : input2.titleEn,
           description: input2.description ?? existing.description,
           descriptionEn: input2.descriptionEn === void 0 ? existing.descriptionEn : input2.descriptionEn,
-          price: input2.price === void 0 ? existing.price : input2.price || null,
+          price: input2.price === void 0 ? existing.price : input2.price,
           discountType: input2.discountType ?? existing.discountType,
           discountValue: input2.discountValue === void 0 ? existing.discountValue : input2.discountValue || null,
           startsAt,
@@ -52753,10 +52779,29 @@ cafeStudentRouter.post(
     if (!prisma2) throw HttpError.databaseNotConfigured();
     const offer = await prisma2.offer.findFirst({
       where: { id: parsed2.data.offerId, status: "APPROVED" },
-      select: { id: true, endsAt: true, restaurantId: true }
+      select: {
+        id: true,
+        startsAt: true,
+        endsAt: true,
+        restaurantId: true,
+        businessType: true,
+        quantityAvailable: true,
+        restaurant: { select: { businessType: true, isActive: true } }
+      }
     });
     if (!offer) throw HttpError.notFound("That offer is not open.");
-    if (offer.endsAt.getTime() <= Date.now()) throw new HttpError(409, "CONFLICT", "That offer has ended.");
+    if (offer.restaurant?.businessType !== "CAFE") {
+      throw new HttpError(409, "CONFLICT", "Codes are for cafe offers.");
+    }
+    if (offer.restaurant && !offer.restaurant.isActive) {
+      throw new HttpError(409, "CONFLICT", "That cafe is not open right now.");
+    }
+    const now = Date.now();
+    if (offer.startsAt.getTime() > now) throw new HttpError(409, "CONFLICT", "That offer has not started yet.");
+    if (offer.endsAt.getTime() <= now) throw new HttpError(409, "CONFLICT", "That offer has ended.");
+    if (offer.quantityAvailable !== null && offer.quantityAvailable <= 0) {
+      throw new HttpError(409, "CONFLICT", "That offer has nothing left.");
+    }
     const open2 = await prisma2.cafeCode.findFirst({
       where: { studentId: req.auth.userId, offerId: offer.id, status: "ISSUED", expiresAt: { gt: /* @__PURE__ */ new Date() } },
       select: SELECT
@@ -52765,8 +52810,14 @@ cafeStudentRouter.post(
       sendData(res, { code: shape2(open2), reused: true });
       return;
     }
-    const expiresAt = new Date(Date.now() + CODE_DAYS * 24 * 60 * 60 * 1e3);
+    const expiresAt = new Date(Math.min(now + CODE_DAYS * 24 * 60 * 60 * 1e3, offer.endsAt.getTime()));
     const created = await prisma2.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cafe-code:${req.auth.userId}:${offer.id}`}))`;
+      const again = await tx.cafeCode.findFirst({
+        where: { studentId: req.auth.userId, offerId: offer.id, status: "ISSUED", expiresAt: { gt: /* @__PURE__ */ new Date() } },
+        select: SELECT
+      });
+      if (again) return again;
       const row = await tx.cafeCode.create({
         data: { code: newCode(), offerId: offer.id, studentId: req.auth.userId, expiresAt },
         select: SELECT
@@ -52801,11 +52852,12 @@ cafeStudentRouter.post(
       throw new HttpError(409, "CONFLICT", "Only a code that has not been used can be cancelled.");
     }
     const row = await prisma2.$transaction(async (tx) => {
-      const updated = await tx.cafeCode.update({
-        where: { id: existing.id },
-        data: { status: "CANCELLED", cancelledAt: /* @__PURE__ */ new Date() },
-        select: SELECT
+      const moved = await tx.cafeCode.updateMany({
+        where: { id: existing.id, status: "ISSUED" },
+        data: { status: "CANCELLED", cancelledAt: /* @__PURE__ */ new Date() }
       });
+      if (moved.count === 0) throw new HttpError(409, "CONFLICT", "That code has already moved on.");
+      const updated = await tx.cafeCode.findUniqueOrThrow({ where: { id: existing.id }, select: SELECT });
       await tx.auditLog.create({
         data: {
           actorId: req.auth.userId,
@@ -52830,17 +52882,41 @@ cafeProviderRouter.post(
     if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
     const prisma2 = getPrisma();
     if (!prisma2) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma2.restaurant.findFirst({
+    const owned = await prisma2.restaurant.findMany({
       where: { ownerId: req.auth.userId },
       select: { id: true }
     });
-    if (!restaurant) throw HttpError.notFound("That account has no restaurant.");
+    if (owned.length === 0) throw HttpError.notFound("That account has no restaurant.");
+    const ownedIds = owned.map((row2) => row2.id);
     const code = parsed2.data.code.toUpperCase();
     const row = await prisma2.cafeCode.findFirst({
-      where: { code, offer: { restaurantId: restaurant.id } },
-      select: { ...SELECT, status: true }
+      where: { code, offer: { restaurantId: { in: ownedIds } } },
+      select: {
+        ...SELECT,
+        status: true,
+        offer: {
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            startsAt: true,
+            endsAt: true,
+            restaurant: { select: { name: true, isActive: true } }
+          }
+        }
+      }
     });
     if (!row) throw HttpError.notFound("That code does not belong to this cafe.");
+    if (row.offer.status !== "APPROVED") {
+      throw new HttpError(409, "CONFLICT", "That offer is no longer running.");
+    }
+    if (row.offer.restaurant && !row.offer.restaurant.isActive) {
+      throw new HttpError(409, "CONFLICT", "That cafe is not open right now.");
+    }
+    const nowMs = Date.now();
+    if (row.offer.startsAt.getTime() > nowMs || row.offer.endsAt.getTime() <= nowMs) {
+      throw new HttpError(409, "CONFLICT", "That offer is not running now.");
+    }
     if (row.status === "REDEEMED") throw new HttpError(409, "CONFLICT", "That code has already been used.");
     if (row.status === "CANCELLED") throw new HttpError(409, "CONFLICT", "That code was cancelled.");
     if (row.expiresAt.getTime() <= Date.now()) {
@@ -52861,7 +52937,7 @@ cafeProviderRouter.post(
           action: "CAFE_CODE_REDEEMED",
           entityType: "CafeCode",
           entityId: row.id,
-          after: { fee, restaurantId: restaurant.id },
+          after: { fee, restaurantId: row.offer.id },
           ipAddress: req.ip ?? null,
           userAgent: req.get("user-agent") ?? null
         }
@@ -52876,13 +52952,13 @@ cafeProviderRouter.get(
   asyncHandler(async (req, res) => {
     const prisma2 = getPrisma();
     if (!prisma2) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma2.restaurant.findFirst({
+    const owned = await prisma2.restaurant.findMany({
       where: { ownerId: req.auth.userId },
       select: { id: true }
     });
-    if (!restaurant) throw HttpError.notFound("That account has no restaurant.");
+    if (owned.length === 0) throw HttpError.notFound("That account has no restaurant.");
     const rows = await prisma2.cafeCode.findMany({
-      where: { status: "REDEEMED", offer: { restaurantId: restaurant.id } },
+      where: { status: "REDEEMED", offer: { restaurantId: { in: owned.map((row) => row.id) } } },
       orderBy: { redeemedAt: "desc" },
       take: 50,
       select: SELECT
@@ -53238,6 +53314,9 @@ bookingRouter.post(
     }
     if (input2.fulfillmentType === "PICKUP" && !offer.pickupEnabled) {
       throw new HttpError(409, "CONFLICT", "That kitchen is delivery only.");
+    }
+    if (offer.price === null || Number(offer.price) <= 0) {
+      throw new HttpError(409, "CONFLICT", "That offer has no price yet, so it cannot be ordered.");
     }
     const unit = cents(offer.price);
     const subtotal = unit * input2.quantity;

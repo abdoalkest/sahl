@@ -45,7 +45,16 @@ const tokens = [];
 try {
   const owner = await prisma.user.findUniqueOrThrow({ where: { email: 'ahmed.fathy@sahl.eg' }, select: { id: true } });
   const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'abdoalkest1@gmail.com' }, select: { id: true } });
-  const offer = await prisma.offer.findFirstOrThrow({ where: { status: 'APPROVED' }, select: { id: true, restaurantId: true } });
+  /* A code belongs to a live offer at this owner's own cafe. */
+  const ownShop = await prisma.restaurant.findFirstOrThrow({
+    where: { ownerId: owner.id, businessType: 'CAFE' },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+  const offer = await prisma.offer.findFirstOrThrow({
+    where: { status: 'APPROVED', restaurantId: ownShop.id, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+    select: { id: true, restaurantId: true },
+  });
   const other = await prisma.restaurant.findFirst({ where: { id: { not: offer.restaurantId } }, select: { id: true } });
 
   const student = await prisma.user.create({
@@ -67,7 +76,7 @@ try {
   check('asking twice gives the same open code', again.body?.data?.reused === true && again.body.data.code.code === code);
 
   const used = await call(ownerToken, '/provider/cafe-codes/redeem', { method: 'POST', body: JSON.stringify({ code }) });
-  check('the cafe records one use', used.status === 200 && used.body?.data?.code?.status === 'REDEEMED');
+  check('the cafe records one use', used.status === 200 && used.body?.data?.code?.status === 'REDEEMED', `${used.status} ${JSON.stringify(used.body?.error?.message ?? '')}`);
   check('the fee is written on the redemption', Number(used.body?.data?.code?.feeAmount) >= 0);
 
   const twice = await call(ownerToken, '/provider/cafe-codes/redeem', { method: 'POST', body: JSON.stringify({ code }) });

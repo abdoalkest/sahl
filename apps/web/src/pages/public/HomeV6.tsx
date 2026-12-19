@@ -363,7 +363,7 @@ export function HomeV6() {
                 <Link className="s6__card" to={`/housing/${property.id}`} key={property.id} data-reveal style={{ ['--d' as string]: `${index * 50}ms` }}>
                   <span className="s6__cardbody">
                     <span className="s6__cardtype">{L('سكن', 'Housing')}</span>
-                    <span className="s6__cardtitle">{property.title}</span>
+                    <span className="s6__cardtitle">{locale === 'en' && property.titleEn ? property.titleEn : property.title}</span>
                     <span className="s6__cardprovider">{property.area ? placeLabel(property.area, locale) : L('طنطا', 'Tanta')}</span>
                     <span className="s6__cardmeta">
                       <span className="s6__cardprice">{formatMoney(property.monthlyRent, locale)}</span>

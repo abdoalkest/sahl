@@ -245,8 +245,10 @@ adminOffersRouter.patch(
     });
 
     const updated = await prisma.$transaction(async (tx) => {
-      const row = await tx.offer.update({
-        where: { id: existing.id },
+      /* Conditional on the status we read: an offer cannot be edited by two
+         admins at once and end up half of each. */
+      const moved = await tx.offer.updateMany({
+        where: { id: existing.id, status: existing.status },
         data: {
           title: input.title ?? existing.title,
           titleEn: input.titleEn === undefined ? existing.titleEn : input.titleEn,
@@ -265,6 +267,10 @@ adminOffersRouter.patch(
           deliveryEnabled: input.deliveryEnabled ?? existing.deliveryEnabled,
           status: input.status ?? existing.status,
         },
+      });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That offer moved a moment ago.');
+      const row = await tx.offer.findUniqueOrThrow({
+        where: { id: existing.id },
         select: {
           id: true, title: true, titleEn: true, description: true, price: true,
           discountType: true, discountValue: true, startsAt: true, endsAt: true,

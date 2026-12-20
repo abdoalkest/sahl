@@ -46,7 +46,12 @@ export function priceBefore(
   if (type === 'PERCENTAGE' && off >= 100) return null;
   const before = type === 'PERCENTAGE' ? now / (1 - off / 100) : now + off;
   if (!Number.isFinite(before) || before <= now) return null;
-  return before.toFixed(2);
+  /* A "was" price is a price someone set, not the answer to a division: it is
+     shown in whole pounds, and it snaps to a round five when that is closer. */
+  const nearestFive = Math.round(before / 5) * 5;
+  const rounded = Math.abs(before - nearestFive) <= 1 ? nearestFive : Math.round(before);
+  if (rounded <= now) return null;
+  return rounded.toFixed(2);
 }
 
 export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> {

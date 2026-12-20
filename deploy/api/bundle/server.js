@@ -49615,7 +49615,10 @@ function priceBefore(price2, type, value) {
   if (type === "PERCENTAGE" && off >= 100) return null;
   const before = type === "PERCENTAGE" ? now / (1 - off / 100) : now + off;
   if (!Number.isFinite(before) || before <= now) return null;
-  return before.toFixed(2);
+  const nearestFive = Math.round(before / 5) * 5;
+  const rounded = Math.abs(before - nearestFive) <= 1 ? nearestFive : Math.round(before);
+  if (rounded <= now) return null;
+  return rounded.toFixed(2);
 }
 async function loadPublicHome(prisma2) {
   const now = /* @__PURE__ */ new Date();
@@ -51877,7 +51880,7 @@ providerDashboardRouter.post(
       if (settle2) {
         for (const payment of order2.payments) {
           if (payment.status === "PENDING") {
-            await tx.payment.update({ where: { id: payment.id }, data: { status: "PAID", paidAt: now } });
+            await tx.payment.updateMany({ where: { id: payment.id, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
             await tx.paymentStatusEvent.create({
               data: { paymentId: payment.id, fromStatus: "PENDING", toStatus: "PAID", actorId: req.auth.userId, reason: "Cash handed over" }
             });
@@ -51887,7 +51890,7 @@ providerDashboardRouter.post(
       if (next === "CANCELLED") {
         for (const payment of order2.payments) {
           if (payment.status === "PENDING") {
-            await tx.payment.update({ where: { id: payment.id }, data: { status: "CANCELLED" } });
+            await tx.payment.updateMany({ where: { id: payment.id, status: "PENDING" }, data: { status: "CANCELLED" } });
             await tx.paymentStatusEvent.create({
               data: { paymentId: payment.id, fromStatus: "PENDING", toStatus: "CANCELLED", actorId: req.auth.userId, reason: parsed2.data.reason ?? null }
             });
@@ -51938,25 +51941,31 @@ providerDashboardRouter.post(
       throw new HttpError(409, "CONFLICT", "That booking has already moved on.", { status: row.status });
     }
     const toStatus = next[parsed2.data.decision];
-    const [updated] = await prisma2.$transaction([
-      prisma2.reservation.update({
-        where: { id: row.id },
+    const reason = parsed2.data.reason?.trim() ?? "";
+    if (requiresReason(toStatus) && reason.length < 3) {
+      throw HttpError.validation([{ path: ["reason"], message: "Say why, so the student knows." }]);
+    }
+    const updated = await prisma2.$transaction(async (tx) => {
+      const moved = await tx.reservation.updateMany({
+        where: { id: row.id, status: row.status },
         data: {
           status: toStatus,
           decidedAt: /* @__PURE__ */ new Date(),
-          cancelReason: parsed2.data.decision === "DECLINE" ? parsed2.data.reason ?? null : null
+          cancelReason: toStatus === "DECLINED" ? reason : null
         }
-      }),
-      prisma2.reservationStatusEvent.create({
+      });
+      if (moved.count === 0) throw new HttpError(409, "CONFLICT", "That booking moved a moment ago.");
+      await tx.reservationStatusEvent.create({
         data: {
           reservationId: row.id,
           fromStatus: row.status,
           toStatus,
           actorId: req.auth.userId,
-          reason: parsed2.data.reason ?? null
+          reason: reason || null
         }
-      })
-    ]);
+      });
+      return tx.reservation.findUniqueOrThrow({ where: { id: row.id } });
+    });
     sendData(res, { reservation: { id: updated.id, reference: updated.reference, status: updated.status } });
   })
 );
@@ -52369,8 +52378,8 @@ adminOffersRouter.patch(
       deliveryEnabled: input2.deliveryEnabled ?? existing.deliveryEnabled
     });
     const updated = await prisma2.$transaction(async (tx) => {
-      const row = await tx.offer.update({
-        where: { id: existing.id },
+      const moved = await tx.offer.updateMany({
+        where: { id: existing.id, status: existing.status },
         data: {
           title: input2.title ?? existing.title,
           titleEn: input2.titleEn === void 0 ? existing.titleEn : input2.titleEn,
@@ -52388,7 +52397,11 @@ adminOffersRouter.patch(
           pickupEnabled: input2.pickupEnabled ?? existing.pickupEnabled,
           deliveryEnabled: input2.deliveryEnabled ?? existing.deliveryEnabled,
           status: input2.status ?? existing.status
-        },
+        }
+      });
+      if (moved.count === 0) throw new HttpError(409, "CONFLICT", "That offer moved a moment ago.");
+      const row = await tx.offer.findUniqueOrThrow({
+        where: { id: existing.id },
         select: {
           id: true,
           title: true,
@@ -54175,14 +54188,18 @@ adminComplaintRouter.post(
     const now = /* @__PURE__ */ new Date();
     const closed = input2.decision !== "IN_REVIEW";
     const updated = await prisma2.$transaction(async (tx) => {
-      const row = await tx.complaint.update({
-        where: { id: existing.id },
+      const moved = await tx.complaint.updateMany({
+        where: { id: existing.id, status: existing.status },
         data: {
           status: input2.decision,
           resolution: input2.resolution ?? existing.resolution ?? null,
           handledById: req.auth.userId,
           resolvedAt: closed ? now : null
-        },
+        }
+      });
+      if (moved.count === 0) throw new HttpError(409, "CONFLICT", "That complaint moved a moment ago.");
+      const row = await tx.complaint.findUniqueOrThrow({
+        where: { id: existing.id },
         select: { id: true, reference: true, status: true, resolution: true, resolvedAt: true }
       });
       await tx.auditLog.create({

@@ -193,14 +193,18 @@ adminComplaintRouter.post(
     const now = new Date();
     const closed = input.decision !== 'IN_REVIEW';
     const updated = await prisma.$transaction(async (tx) => {
-      const row = await tx.complaint.update({
-        where: { id: existing.id },
+      const moved = await tx.complaint.updateMany({
+        where: { id: existing.id, status: existing.status },
         data: {
           status: input.decision,
           resolution: input.resolution ?? existing.resolution ?? null,
           handledById: req.auth!.userId,
           resolvedAt: closed ? now : null,
         },
+      });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That complaint moved a moment ago.');
+      const row = await tx.complaint.findUniqueOrThrow({
+        where: { id: existing.id },
         select: { id: true, reference: true, status: true, resolution: true, resolvedAt: true },
       });
       await tx.auditLog.create({

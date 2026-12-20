@@ -531,7 +531,7 @@ providerDashboardRouter.post(
       if (settle) {
         for (const payment of order.payments) {
           if (payment.status === 'PENDING') {
-            await tx.payment.update({ where: { id: payment.id }, data: { status: 'PAID', paidAt: now } });
+            await tx.payment.updateMany({ where: { id: payment.id, status: 'PENDING' }, data: { status: 'PAID', paidAt: now } });
             await tx.paymentStatusEvent.create({
               data: { paymentId: payment.id, fromStatus: 'PENDING', toStatus: 'PAID', actorId: req.auth!.userId, reason: 'Cash handed over' },
             });
@@ -541,7 +541,7 @@ providerDashboardRouter.post(
       if (next === 'CANCELLED') {
         for (const payment of order.payments) {
           if (payment.status === 'PENDING') {
-            await tx.payment.update({ where: { id: payment.id }, data: { status: 'CANCELLED' } });
+            await tx.payment.updateMany({ where: { id: payment.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
             await tx.paymentStatusEvent.create({
               data: { paymentId: payment.id, fromStatus: 'PENDING', toStatus: 'CANCELLED', actorId: req.auth!.userId, reason: parsed.data.reason ?? null },
             });
@@ -593,26 +593,33 @@ providerDashboardRouter.post(
     if (!allowed[row.status]?.includes(parsed.data.decision)) {
       throw new HttpError(409, 'CONFLICT', 'That booking has already moved on.', { status: row.status });
     }
-    const toStatus = next[parsed.data.decision];
-    const [updated] = await prisma.$transaction([
-      prisma.reservation.update({
-        where: { id: row.id },
+    const toStatus = next[parsed.data.decision] as string;
+    const reason = parsed.data.reason?.trim() ?? '';
+    if (requiresReason(toStatus) && reason.length < 3) {
+      throw HttpError.validation([{ path: ['reason'], message: 'Say why, so the student knows.' }]);
+    }
+    const updated = await prisma.$transaction(async (tx) => {
+      /* Conditional on the status we read: two taps cannot both move it. */
+      const moved = await tx.reservation.updateMany({
+        where: { id: row.id, status: row.status },
         data: {
           status: toStatus as never,
           decidedAt: new Date(),
-          cancelReason: parsed.data.decision === 'DECLINE' ? parsed.data.reason ?? null : null,
+          cancelReason: toStatus === 'DECLINED' ? reason : null,
         },
-      }),
-      prisma.reservationStatusEvent.create({
+      });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That booking moved a moment ago.');
+      await tx.reservationStatusEvent.create({
         data: {
           reservationId: row.id,
           fromStatus: row.status,
           toStatus: toStatus as never,
           actorId: req.auth!.userId,
-          reason: parsed.data.reason ?? null,
+          reason: reason || null,
         },
-      }),
-    ]);
+      });
+      return tx.reservation.findUniqueOrThrow({ where: { id: row.id } });
+    });
     sendData(res, { reservation: { id: updated.id, reference: updated.reference, status: updated.status } });
   }),
 );

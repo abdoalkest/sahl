@@ -54,7 +54,7 @@ async function makeDriver(label) {
   const user = await prisma.user.create({
     data: {
       email: `vehicles-${label}-${randomUUID()}@example.invalid`,
-      phone: `+2016${Math.floor(Math.random() * 100000000)}`,
+      phone: `+2016${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`,
       passwordHash: 'x',
       fullName: `سواق ${label}`,
       role: 'DRIVER',

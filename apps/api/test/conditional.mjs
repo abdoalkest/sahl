@@ -48,12 +48,12 @@ const tag = randomUUID().slice(0, 8);
 
 try {
   const ownerId = (await prisma.user.create({
-    data: { email: `owner-${tag}@example.invalid`, phone: `+2012${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب مكان اختبار', role: 'RESTAURANT_OWNER' },
+    data: { email: `owner-${tag}@example.invalid`, phone: `+2012${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب مكان اختبار', role: 'RESTAURANT_OWNER' },
     select: { id: true },
   })).id;
   made.users.push(ownerId);
   const studentId = (await prisma.user.create({
-    data: { email: `student-${tag}@example.invalid`, phone: `+2010${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب اختبار', role: 'STUDENT' },
+    data: { email: `student-${tag}@example.invalid`, phone: `+2010${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب اختبار', role: 'STUDENT' },
     select: { id: true },
   })).id;
   made.users.push(studentId);

@@ -49,7 +49,7 @@ async function person(role, name) {
   const user = await prisma.user.create({
     data: {
       email: `${role.toLowerCase()}-${suffix}-${made.users.length}@example.invalid`,
-      phone: `+2012${Math.floor(Math.random() * 100000000)}`,
+      phone: `+2012${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`,
       passwordHash: 'x',
       fullName: name,
       role,

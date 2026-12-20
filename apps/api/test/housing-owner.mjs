@@ -53,9 +53,9 @@ const made = { users: [], properties: [] };
 
 try {
   const verified = await prisma.user.findFirstOrThrow({ where: { email: ADMIN_EMAIL }, select: { id: true } });
-  const ownerA = (await prisma.user.create({ data: { email: `hown-a-${tag}@example.invalid`, phone: `+2012${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب سكن أ', role: 'PROPERTY_OWNER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() }, select: { id: true } })).id;
-  const ownerB = (await prisma.user.create({ data: { email: `hown-b-${tag}@example.invalid`, phone: `+2010${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب سكن ب', role: 'PROPERTY_OWNER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() }, select: { id: true } })).id;
-  const student = (await prisma.user.create({ data: { email: `hown-s-${tag}@example.invalid`, phone: `+2011${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT', status: 'ACTIVE' }, select: { id: true } })).id;
+  const ownerA = (await prisma.user.create({ data: { email: `hown-a-${tag}@example.invalid`, phone: `+2012${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب سكن أ', role: 'PROPERTY_OWNER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() }, select: { id: true } })).id;
+  const ownerB = (await prisma.user.create({ data: { email: `hown-b-${tag}@example.invalid`, phone: `+2010${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب سكن ب', role: 'PROPERTY_OWNER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() }, select: { id: true } })).id;
+  const student = (await prisma.user.create({ data: { email: `hown-s-${tag}@example.invalid`, phone: `+2011${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT', status: 'ACTIVE' }, select: { id: true } })).id;
   made.users.push(ownerA, ownerB, student);
   for (const id of [ownerA, ownerB]) {
     await prisma.verificationRequest.create({ data: { userId: id, role: 'PROPERTY_OWNER', status: 'VERIFIED', reviewedById: verified.id, decidedAt: new Date() } });

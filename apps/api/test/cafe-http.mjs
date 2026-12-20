@@ -67,7 +67,7 @@ try {
   const other = await prisma.restaurant.findFirst({ where: { id: { not: offer.restaurantId } }, select: { id: true } });
 
   const student = await prisma.user.create({
-    data: { email, phone: `+2010${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'Cafe Test', role: 'STUDENT' },
+    data: { email, phone: `+2010${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'Cafe Test', role: 'STUDENT' },
     select: { id: true },
   });
   studentId = student.id;

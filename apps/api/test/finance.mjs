@@ -49,7 +49,7 @@ let studentId = null;
 
 try {
   const student = await prisma.user.create({
-    data: { email: `finance-${Date.now()}@example.invalid`, phone: `+2016${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب تقرير', role: 'STUDENT' },
+    data: { email: `finance-${Date.now()}@example.invalid`, phone: `+2016${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب تقرير', role: 'STUDENT' },
     select: { id: true },
   });
   studentId = student.id;

@@ -67,7 +67,7 @@ try {
   for (let i = 0; i < 2; i += 1) {
     const user = await prisma.user.create({
       data: {
-        email: `stock-${randomUUID()}@example.invalid`, phone: `+2015${Math.floor(Math.random() * 100000000)}`,
+        email: `stock-${randomUUID()}@example.invalid`, phone: `+2015${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`,
         passwordHash: 'x', fullName: `طالب مخزون ${i}`, role: 'STUDENT',
         emailVerifiedAt: new Date(), phoneVerifiedAt: new Date(),
       },

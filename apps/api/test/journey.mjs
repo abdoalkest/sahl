@@ -48,7 +48,7 @@ async function call(path, init = {}) {
 }
 
 const email = `journey-${randomUUID()}@example.invalid`;
-const phone = `+2011${Math.floor(Math.random() * 100000000)}`;
+const phone = `+2011${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
 const password = 'SahlTest!2026';
 let userId = null;
 

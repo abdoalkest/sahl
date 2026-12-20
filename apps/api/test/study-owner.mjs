@@ -46,7 +46,7 @@ const call = (token, path, init = {}) =>
 const owners = [];
 async function owner(label) {
   const user = await prisma.user.create({
-    data: { email: `study-${label}-${randomUUID()}@example.invalid`, phone: `+2016${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: `صاحب ${label}`, role: 'PROPERTY_OWNER' },
+    data: { email: `study-${label}-${randomUUID()}@example.invalid`, phone: `+2016${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: `صاحب ${label}`, role: 'PROPERTY_OWNER' },
     select: { id: true },
   });
   owners.push(user.id);
@@ -95,7 +95,7 @@ try {
   check('the features are stored as codes', JSON.stringify(edited.body?.data?.spot?.amenities) === JSON.stringify(['wifi', 'quiet', 'printing']), JSON.stringify(edited.body?.data?.spot?.amenities));
 
   const student = await prisma.user.create({
-    data: { email: `study-student-${randomUUID()}@example.invalid`, phone: `+2016${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT' },
+    data: { email: `study-student-${randomUUID()}@example.invalid`, phone: `+2016${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT' },
     select: { id: true },
   });
   owners.push(student.id);

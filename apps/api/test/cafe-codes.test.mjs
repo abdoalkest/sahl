@@ -42,7 +42,7 @@ async function main() {
       const student = await tx.user.create({
         data: {
           email: `cafe-test-${randomUUID()}@example.invalid`,
-          phone: `+2010${Math.floor(Math.random() * 100000000)}`,
+          phone: `+2010${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`,
           passwordHash: 'x',
           fullName: 'Cafe Test Student',
           role: 'STUDENT',

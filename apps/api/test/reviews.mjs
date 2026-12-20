@@ -47,8 +47,8 @@ const made = { users: [], orders: [], restaurants: [], offers: [] };
 const tag = randomUUID().slice(0, 8);
 
 try {
-  const student = (await prisma.user.create({ data: { email: `rev-${tag}@example.invalid`, phone: `+2015${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب مراجعة', role: 'STUDENT' }, select: { id: true } })).id;
-  const owner = (await prisma.user.create({ data: { email: `rev-owner-${tag}@example.invalid`, phone: `+2016${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب مطعم', role: 'RESTAURANT_OWNER' }, select: { id: true } })).id;
+  const student = (await prisma.user.create({ data: { email: `rev-${tag}@example.invalid`, phone: `+2015${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب مراجعة', role: 'STUDENT' }, select: { id: true } })).id;
+  const owner = (await prisma.user.create({ data: { email: `rev-owner-${tag}@example.invalid`, phone: `+2016${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب مطعم', role: 'RESTAURANT_OWNER' }, select: { id: true } })).id;
   made.users.push(student, owner);
   const restaurant = await prisma.restaurant.create({
     data: { ownerId: owner, slug: `rev-${tag}`, name: `مطعم ${tag}`, businessType: 'RESTAURANT', isActive: true, city: 'Tanta', area: 'البحر', addressLine: 'شارع 3', phone: '+20403333337', description: 'مطعم' },

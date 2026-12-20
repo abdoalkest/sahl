@@ -136,6 +136,9 @@ model UserSession {
   ipAddress String?
   userAgent String?
   expiresAt DateTime  @db.Timestamptz(6)
+  /// The value the browser must echo in X-CSRF-Token on every write. It is
+  /// bound to this session, so a token from another session never matches.
+  csrfToken String?
   revokedAt DateTime? @db.Timestamptz(6)
   createdAt DateTime  @default(now()) @db.Timestamptz(6)
 

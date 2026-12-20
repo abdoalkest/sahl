@@ -48,7 +48,7 @@ const tag = randomUUID().slice(0, 8);
 
 async function person(role, name) {
   const user = await prisma.user.create({
-    data: { email: `${role.toLowerCase()}-${tag}-${made.users.length}@example.invalid`, phone: `+2013${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: name, role },
+    data: { email: `${role.toLowerCase()}-${tag}-${made.users.length}@example.invalid`, phone: `+2013${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: name, role },
     select: { id: true },
   });
   made.users.push(user.id);

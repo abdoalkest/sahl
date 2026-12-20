@@ -53,7 +53,7 @@ try {
   /* --- a restaurant owner waiting for review --- */
   const ownerEmail = `verif-shop-${randomUUID()}@example.invalid`;
   const owner = await prisma.user.create({
-    data: { email: ownerEmail, phone: `+2012${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب محل فحص', role: 'RESTAURANT_OWNER' },
+    data: { email: ownerEmail, phone: `+2012${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب محل فحص', role: 'RESTAURANT_OWNER' },
     select: { id: true },
   });
   created.users.push(owner.id);
@@ -85,7 +85,7 @@ try {
   /* --- a driver waiting for review --- */
   const driverEmail = `verif-driver-${randomUUID()}@example.invalid`;
   const driver = await prisma.user.create({
-    data: { email: driverEmail, phone: `+2013${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'سواق فحص', role: 'DRIVER' },
+    data: { email: driverEmail, phone: `+2013${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'سواق فحص', role: 'DRIVER' },
     select: { id: true },
   });
   created.users.push(driver.id);

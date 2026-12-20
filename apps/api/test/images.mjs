@@ -62,9 +62,9 @@ const tag = randomUUID().slice(0, 8);
 const made = { users: [], images: [], properties: [] };
 
 try {
-  const owner = (await prisma.user.create({ data: { email: `img-owner-${tag}@example.invalid`, phone: `+2010${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب صور', role: 'PROPERTY_OWNER', status: 'ACTIVE' }, select: { id: true } })).id;
-  const other = (await prisma.user.create({ data: { email: `img-other-${tag}@example.invalid`, phone: `+2011${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب تاني', role: 'PROPERTY_OWNER', status: 'ACTIVE' }, select: { id: true } })).id;
-  const student = (await prisma.user.create({ data: { email: `img-student-${tag}@example.invalid`, phone: `+2012${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT', status: 'ACTIVE' }, select: { id: true } })).id;
+  const owner = (await prisma.user.create({ data: { email: `img-owner-${tag}@example.invalid`, phone: `+2010${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب صور', role: 'PROPERTY_OWNER', status: 'ACTIVE' }, select: { id: true } })).id;
+  const other = (await prisma.user.create({ data: { email: `img-other-${tag}@example.invalid`, phone: `+2011${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب تاني', role: 'PROPERTY_OWNER', status: 'ACTIVE' }, select: { id: true } })).id;
+  const student = (await prisma.user.create({ data: { email: `img-student-${tag}@example.invalid`, phone: `+2012${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT', status: 'ACTIVE' }, select: { id: true } })).id;
   made.users.push(owner, other, student);
   const profile = await prisma.propertyOwnerProfile.create({ data: { userId: owner }, select: { id: true } });
   const unit = (await prisma.property.create({

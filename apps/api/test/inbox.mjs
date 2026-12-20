@@ -54,7 +54,7 @@ try {
   made.messages.push(message.id);
 
   const admin = await prisma.user.findFirstOrThrow({ where: { email: ADMIN_EMAIL }, select: { id: true } });
-  const student = (await prisma.user.create({ data: { email: `inbox-${tag}@example.invalid`, phone: `+2013${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT' }, select: { id: true } })).id;
+  const student = (await prisma.user.create({ data: { email: `inbox-${tag}@example.invalid`, phone: `+2013${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT' }, select: { id: true } })).id;
   made.users.push(student);
   const adminToken = await sessionFor(admin.id);
   const studentToken = await sessionFor(student);
@@ -84,8 +84,8 @@ try {
 
   /* A message about a place belongs to that place's owner; a general message
      belongs to the admin alone. */
-  const ownerA = (await prisma.user.create({ data: { email: `ownera-${tag}@example.invalid`, phone: `+2013${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب أ', role: 'RESTAURANT_OWNER' }, select: { id: true } })).id;
-  const ownerB = (await prisma.user.create({ data: { email: `ownerb-${tag}@example.invalid`, phone: `+2013${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب ب', role: 'RESTAURANT_OWNER' }, select: { id: true } })).id;
+  const ownerA = (await prisma.user.create({ data: { email: `ownera-${tag}@example.invalid`, phone: `+2013${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب أ', role: 'RESTAURANT_OWNER' }, select: { id: true } })).id;
+  const ownerB = (await prisma.user.create({ data: { email: `ownerb-${tag}@example.invalid`, phone: `+2013${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'صاحب ب', role: 'RESTAURANT_OWNER' }, select: { id: true } })).id;
   made.users.push(ownerA, ownerB);
   const placeA = (await prisma.restaurant.create({ data: { ownerId: ownerA, name: `مكان أ ${tag}`, slug: `place-a-${tag}`, businessType: 'CAFE', addressLine: 'شارع الجيش', area: 'CENTER', phone: '+20400000000' }, select: { id: true } })).id;
   const placeB = (await prisma.restaurant.create({ data: { ownerId: ownerB, name: `مكان ب ${tag}`, slug: `place-b-${tag}`, businessType: 'RESTAURANT', addressLine: 'شارع البحر', area: 'CENTER', phone: '+20400000001' }, select: { id: true } })).id;

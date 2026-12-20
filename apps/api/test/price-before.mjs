@@ -34,7 +34,7 @@ try {
     select: { id: true },
   });
   const viewer = await prisma.user.create({
-    data: { email: `viewer-${tag}@example.invalid`, phone: `+2011${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'قارئ الأسعار', role: 'STUDENT' },
+    data: { email: `viewer-${tag}@example.invalid`, phone: `+2011${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'قارئ الأسعار', role: 'STUDENT' },
     select: { id: true },
   });
   made.viewer = viewer.id;

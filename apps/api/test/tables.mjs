@@ -45,7 +45,7 @@ async function call(token, path, method = 'GET', body) {
 
 const tag = randomUUID().slice(0, 8);
 const made = { users: [], restaurants: [] };
-const phone = () => `+2015${Math.floor(Math.random() * 100000000)}`;
+const phone = () => `+2015${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
 
 try {
   const owner = (await prisma.user.create({ data: { email: `tbl-owner-${tag}@example.invalid`, phone: phone(), passwordHash: 'x', fullName: 'صاحب مطعم', role: 'RESTAURANT_OWNER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() }, select: { id: true } })).id;

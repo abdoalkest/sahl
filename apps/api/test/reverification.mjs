@@ -50,7 +50,7 @@ const requests = [];
 
 try {
   const driver = await prisma.user.create({
-    data: { email: `reverif-${randomUUID()}@example.invalid`, phone: `+2016${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'سواق إعادة توثيق', role: 'DRIVER' },
+    data: { email: `reverif-${randomUUID()}@example.invalid`, phone: `+2016${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'سواق إعادة توثيق', role: 'DRIVER' },
     select: { id: true },
   });
   driverId = driver.id;

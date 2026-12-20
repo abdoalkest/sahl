@@ -46,8 +46,8 @@ const made = { users: [] };
 const tag = randomUUID().slice(0, 8);
 
 try {
-  const studentA = (await prisma.user.create({ data: { email: `fav-a-${tag}@example.invalid`, phone: `+2011${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب أ', role: 'STUDENT' }, select: { id: true } })).id;
-  const studentB = (await prisma.user.create({ data: { email: `fav-b-${tag}@example.invalid`, phone: `+2012${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب ب', role: 'STUDENT' }, select: { id: true } })).id;
+  const studentA = (await prisma.user.create({ data: { email: `fav-a-${tag}@example.invalid`, phone: `+2011${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب أ', role: 'STUDENT' }, select: { id: true } })).id;
+  const studentB = (await prisma.user.create({ data: { email: `fav-b-${tag}@example.invalid`, phone: `+2012${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`, passwordHash: 'x', fullName: 'طالب ب', role: 'STUDENT' }, select: { id: true } })).id;
   made.users.push(studentA, studentB);
   const offer = await prisma.offer.findFirstOrThrow({ where: { status: 'APPROVED' }, select: { id: true, title: true } });
 

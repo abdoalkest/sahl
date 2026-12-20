@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
-import { ApiRequestError, catalogRequest } from '../../lib/api';
+import { ApiRequestError, api, catalogRequest } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 import { placeLabel } from '../../lib/places';
 import { CAFE_FORMS, countLabel } from '../../lib/plural';
@@ -40,6 +40,7 @@ export function CafesPage() {
   const [cafes, setCafes] = useState<Cafe[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [code, setCode] = useState<{ cafeId: string; code: string; expiresAt: string } | null>(null);
 
   useEffect(() => {
@@ -134,9 +135,27 @@ export function CafesPage() {
                         {code.code}
                       </p>
                     ) : (
-                      <Button loading={busy === cafe.id} onClick={() => void takeCode(cafe)}>
-                        {state.status === 'signedIn' ? L('خد كود', 'Take a code') : L('سجّل دخول وخد كود', 'Sign in and take a code')}
-                      </Button>
+                      <div className="cafe-card__acts">
+                        <Button loading={busy === cafe.id} onClick={() => void takeCode(cafe)}>
+                          {state.status === 'signedIn' ? L('خد كود', 'Take a code') : L('سجّل دخول وخد كود', 'Sign in and take a code')}
+                        </Button>
+                        {state.status === 'signedIn' && cafe.offer && (
+                          <button
+                            type="button"
+                            className="dsh__link"
+                            onClick={async () => {
+                              setSavedId(cafe.offer!.id);
+                              try {
+                                await api.saveFavorite('OFFER', cafe.offer!.id);
+                              } catch {
+                                setError(L('مقدرناش نحفظ العرض.', 'Could not save that offer.'));
+                              }
+                            }}
+                          >
+                            {savedId === cafe.offer.id ? L('محفوظ ✓', 'Saved ✓') : L('احفظ العرض', 'Save this offer')}
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </article>

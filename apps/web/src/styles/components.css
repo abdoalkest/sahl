@@ -808,3 +808,6 @@
 .offer-card__was { color: var(--grey); font-size: var(--text-2xs); }
 .offer-card__now { font-weight: 600; }
 .result-card__was { color: var(--grey); font-size: var(--text-2xs); margin-inline-end: 0.35rem; }
+
+/* The two things a cafe card offers: a code, and saving the offer for later. */
+.cafe-card__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }

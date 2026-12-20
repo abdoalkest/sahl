@@ -338,6 +338,27 @@ export const api = {
     catalogRequest<{ reservations: { id: string; reference: string; status: string; startsAt: string; partySize: number; table: string | null; restaurant: string; area: string }[] }>('/me/reservations'),
   cancelReservation: (id: string) => postJson<{ reservation: { id: string; status: string } }>(`/me/reservations/${id}/cancel`),
   activity: () => catalogRequest<Activity>('/me/activity'),
+  favorites: () =>
+    catalogRequest<{
+      favorites: Array<{
+        id: string;
+        targetType: 'PROPERTY' | 'TRIP' | 'STUDY_SPOT' | 'OFFER' | 'RESTAURANT';
+        targetId: string;
+        title: string | null;
+        subtitle: string | null;
+        price: string | null;
+        imageUrl: string | null;
+        available: boolean;
+      }>;
+    }>('/me/favorites'),
+  saveFavorite: (targetType: string, targetId: string) =>
+    catalogRequest<{ saved: boolean }>('/me/favorites', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ targetType, targetId }),
+    }),
+  removeFavorite: (targetType: string, targetId: string) =>
+    catalogRequest<{ removed: number }>(`/me/favorites/${targetType}/${targetId}`, { method: 'DELETE' }),
   notifications: () => catalogRequest<{ unread: number; notifications: NotificationRow[] }>('/me/notifications'),
   markRead: (body: { id?: string; all?: boolean }) => postJson<{ marked: number }>('/me/notifications/read', body),
   profile: () => catalogRequest<{ profile: MyProfile }>('/me/profile'),

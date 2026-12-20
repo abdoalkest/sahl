@@ -69,6 +69,26 @@ export function StudentDayPage() {
     data?: StudentDashboard;
     message?: string;
   }>({ status: 'loading' });
+  const [saved, setSaved] = useState<Array<{
+    id: string;
+    targetType: string;
+    targetId: string;
+    title: string | null;
+    subtitle: string | null;
+    price: string | null;
+    available: boolean;
+  }> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .favorites()
+      .then((result) => !cancelled && setSaved(result.favorites))
+      .catch(() => !cancelled && setSaved([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -285,6 +305,44 @@ export function StudentDayPage() {
                 </ul>
               </section>
             )}
+
+            <section className="day__section">
+              <h2>{L('المحفوظات', 'Saved')}</h2>
+              {saved !== null && saved.length === 0 && (
+                <p className="day__muted">
+                  {L(
+                    'مفيش حاجة محفوظة. احفظ أي عرض من صفحة الكافيهات وهتلاقيه هنا.',
+                    'Nothing saved yet. Save an offer from the cafes page and it lands here.',
+                  )}
+                </p>
+              )}
+              {saved !== null && saved.length > 0 && (
+                <ul className="day__list">
+                  {saved.map((item) => (
+                    <li key={item.id} className="day__row">
+                      <div>
+                        <p className="day__rowtitle">{item.title ?? L('اتشال', 'Gone')}</p>
+                        <p className="day__muted">
+                          {item.subtitle ?? ''}
+                          {item.price ? ` · ${formatMoney(item.price, locale)}` : ''}
+                          {item.available ? '' : ` · ${L('مش متاح دلوقتي', 'not available now')}`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="dsh__link"
+                        onClick={async () => {
+                          await api.removeFavorite(item.targetType, item.targetId);
+                          setSaved((current) => (current ?? []).filter((row) => row.id !== item.id));
+                        }}
+                      >
+                        {L('شيل', 'Remove')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
             <StudentPicks />
 

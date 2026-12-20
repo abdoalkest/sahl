@@ -85,11 +85,32 @@ function leadFor(data: StudentDashboard, locale: 'ar' | 'en'): Lead {
 export function StudentDashboardPage() {
   const { locale } = useLocale();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
+  const [saved, setSaved] = useState<Array<{
+    id: string;
+    targetType: string;
+    targetId: string;
+    title: string | null;
+    subtitle: string | null;
+    price: string | null;
+    available: boolean;
+  }> | null>(null);
+
   const [state, setState] = useState<{
     status: 'loading' | 'ready' | 'error';
     data?: StudentDashboard;
     message?: string;
   }>({ status: 'loading' });
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .favorites()
+      .then((result) => !cancelled && setSaved(result.favorites))
+      .catch(() => !cancelled && setSaved([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -330,6 +351,51 @@ export function StudentDashboardPage() {
               )}
             </section>
             <StudentPicks />
+            <section className="dsh__ledger">
+              <header className="dsh__ledgerhead">
+                <h2>{L('المحفوظات', 'Saved')}</h2>
+                <span className="dsh__ledgercount">
+                  {saved === null ? '…' : saved.length === 0 ? L('مفيش', 'None') : formatNumber(saved.length, locale)}
+                </span>
+              </header>
+              {saved !== null && saved.length === 0 && (
+                <p className="dsh__empty">
+                  {L(
+                    'مفيش حاجة محفوظة. أي عرض أو رحلة أو شقة تحب ترجع لها، احفظها وهتلاقيها هنا.',
+                    'Nothing saved yet. Any offer, ride or flat you want to come back to can be saved here.',
+                  )}
+                </p>
+              )}
+              {saved !== null && saved.length > 0 && (
+                <ul className="dsh__rows">
+                  {saved.map((item) => (
+                    <li key={item.id} className="dsh__row">
+                      <div className="dsh__rowmain">
+                        <p className="dsh__rowtitle">{item.title ?? L('اتشال', 'Gone')}</p>
+                        <p className="dsh__rowmeta">
+                          {item.subtitle ?? ''}
+                          {item.price ? ` · ${egp(item.price, locale)}` : ''}
+                          {item.available ? '' : ` · ${L('مش متاح دلوقتي', 'not available now')}`}
+                        </p>
+                      </div>
+                      <div className="dsh__rowside">
+                        <button
+                          type="button"
+                          className="dsh__link"
+                          onClick={async () => {
+                            await api.removeFavorite(item.targetType, item.targetId);
+                            setSaved((current) => (current ?? []).filter((row) => row.id !== item.id));
+                          }}
+                        >
+                          {L('شيل من المحفوظات', 'Remove')}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
             <CafeCodesPanel scope="student" />
           </>
         )}

@@ -257,3 +257,16 @@
   color: var(--grey);
   max-inline-size: 22ch;
 }
+
+/* A quiet action inside a saved row: a word, not a button that shouts. */
+.dsh__link {
+  font: inherit;
+  font-size: var(--text-2xs);
+  color: var(--green);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

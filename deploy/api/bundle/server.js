@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router17;
+    module2.exports = Router18;
     module2.exports.Route = Route;
-    function Router17(options) {
-      if (!(this instanceof Router17)) {
-        return new Router17(options);
+    function Router18(options) {
+      if (!(this instanceof Router18)) {
+        return new Router18(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router17.prototype = function() {
+    Router18.prototype = function() {
     };
-    Router17.prototype.param = function param(name, fn) {
+    Router18.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router17.prototype.handle = function handle(req, res, callback) {
+    Router18.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router17.prototype.use = function use(handler) {
+    Router18.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router17.prototype.route = function route(path2) {
+    Router18.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router17.prototype.listRoutes = function listRoutes() {
+    Router18.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router17.prototype[method] = function(path2) {
+      Router18.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router17 = require_router();
+    var Router18 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router17({
+            router = new Router18({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router17 = require_router();
+    var Router18 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router17.Route;
-    exports2.Router = Router17;
+    exports2.Route = Router18.Route;
+    exports2.Router = Router18;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -47997,7 +47997,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express17 = __toESM(require_express2(), 1);
+var import_express18 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -53994,12 +53994,171 @@ bookingRouter.post(
   })
 );
 
-// apps/api/src/modules/ai/ai.routes.ts
+// apps/api/src/modules/booking/favorites.routes.ts
 var import_express15 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var aiRouter = (0, import_express15.Router)();
+var favoritesRouter = (0, import_express15.Router)();
+favoritesRouter.use(requireAuth, requireRole("STUDENT"));
+var targetInput = external_exports.object({
+  targetType: external_exports.enum(["PROPERTY", "TRIP", "STUDY_SPOT", "OFFER", "RESTAURANT"]),
+  targetId: external_exports.string().trim().min(1).max(40)
+});
+async function describe3(prisma2, rows) {
+  const ids = (type) => rows.filter((row) => row.targetType === type).map((row) => row.targetId);
+  const [properties, trips, spots, offers, restaurants] = await Promise.all([
+    prisma2.property.findMany({
+      where: { id: { in: ids("PROPERTY") } },
+      select: { id: true, title: true, area: true, monthlyRent: true, status: true, images: { orderBy: { position: "asc" }, take: 1, select: { url: true } } }
+    }),
+    prisma2.rideTrip.findMany({
+      where: { id: { in: ids("TRIP") } },
+      select: { id: true, originLabel: true, destinationLabel: true, departAt: true, seatPrice: true, status: true }
+    }),
+    prisma2.studySpot.findMany({
+      where: { id: { in: ids("STUDY_SPOT") } },
+      select: { id: true, name: true, area: true, priceFrom: true, status: true }
+    }),
+    prisma2.offer.findMany({
+      where: { id: { in: ids("OFFER") } },
+      select: { id: true, title: true, price: true, status: true, endsAt: true, restaurant: { select: { name: true, area: true } } }
+    }),
+    prisma2.restaurant.findMany({
+      where: { id: { in: ids("RESTAURANT") } },
+      select: { id: true, name: true, area: true, businessType: true, isActive: true }
+    })
+  ]);
+  const now = Date.now();
+  const find = (list, id2) => list.find((row) => row.id === id2) ?? null;
+  return rows.map((row) => {
+    const money6 = (value) => value === null ? null : value.toString();
+    if (row.targetType === "PROPERTY") {
+      const item2 = find(properties, row.targetId);
+      return {
+        id: row.id,
+        targetType: row.targetType,
+        targetId: row.targetId,
+        title: item2?.title ?? null,
+        subtitle: item2?.area ?? null,
+        price: money6(item2?.monthlyRent ?? null),
+        imageUrl: item2?.images[0]?.url ?? null,
+        available: Boolean(item2 && item2.status === "AVAILABLE")
+      };
+    }
+    if (row.targetType === "TRIP") {
+      const item2 = find(trips, row.targetId);
+      return {
+        id: row.id,
+        targetType: row.targetType,
+        targetId: row.targetId,
+        title: item2 ? `${item2.originLabel} \u2190 ${item2.destinationLabel}` : null,
+        subtitle: item2 ? item2.departAt.toISOString() : null,
+        price: money6(item2?.seatPrice ?? null),
+        imageUrl: null,
+        available: Boolean(item2 && ["PUBLISHED", "FULL"].includes(item2.status) && item2.departAt.getTime() > now)
+      };
+    }
+    if (row.targetType === "STUDY_SPOT") {
+      const item2 = find(spots, row.targetId);
+      return {
+        id: row.id,
+        targetType: row.targetType,
+        targetId: row.targetId,
+        title: item2?.name ?? null,
+        subtitle: item2?.area ?? null,
+        price: money6(item2?.priceFrom ?? null),
+        imageUrl: null,
+        available: Boolean(item2 && item2.status === "PUBLISHED")
+      };
+    }
+    if (row.targetType === "OFFER") {
+      const item2 = find(offers, row.targetId);
+      return {
+        id: row.id,
+        targetType: row.targetType,
+        targetId: row.targetId,
+        title: item2?.title ?? null,
+        subtitle: item2?.restaurant?.name ?? null,
+        price: money6(item2?.price ?? null),
+        imageUrl: null,
+        available: Boolean(item2 && item2.status === "APPROVED" && item2.endsAt.getTime() > now)
+      };
+    }
+    const item = find(restaurants, row.targetId);
+    return {
+      id: row.id,
+      targetType: row.targetType,
+      targetId: row.targetId,
+      title: item?.name ?? null,
+      subtitle: item?.area ?? null,
+      price: null,
+      imageUrl: null,
+      available: Boolean(item && item.isActive)
+    };
+  });
+}
+favoritesRouter.get(
+  "/me/favorites",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const rows = await prisma2.favorite.findMany({
+      where: { userId: req.auth.userId },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+      select: { id: true, targetType: true, targetId: true, createdAt: true }
+    });
+    sendData(res, { favorites: await describe3(prisma2, rows) });
+  })
+);
+favoritesRouter.post(
+  "/me/favorites",
+  asyncHandler(async (req, res) => {
+    const parsed2 = targetInput.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const { targetType, targetId } = parsed2.data;
+    const exists = await (async () => {
+      if (targetType === "PROPERTY") return Boolean(await prisma2.property.findUnique({ where: { id: targetId }, select: { id: true } }));
+      if (targetType === "TRIP") return Boolean(await prisma2.rideTrip.findUnique({ where: { id: targetId }, select: { id: true } }));
+      if (targetType === "STUDY_SPOT") return Boolean(await prisma2.studySpot.findUnique({ where: { id: targetId }, select: { id: true } }));
+      if (targetType === "OFFER") return Boolean(await prisma2.offer.findUnique({ where: { id: targetId }, select: { id: true } }));
+      return Boolean(await prisma2.restaurant.findUnique({ where: { id: targetId }, select: { id: true } }));
+    })();
+    if (!exists) throw HttpError.notFound("That is not something you can save.");
+    const row = await prisma2.favorite.upsert({
+      where: { userId_targetType_targetId: { userId: req.auth.userId, targetType, targetId } },
+      create: { userId: req.auth.userId, targetType, targetId },
+      update: {},
+      select: { id: true, targetType: true, targetId: true, createdAt: true }
+    });
+    sendData(res, { favorite: { id: row.id, targetType: row.targetType, targetId: row.targetId }, saved: true });
+  })
+);
+favoritesRouter.delete(
+  "/me/favorites/:targetType/:targetId",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const targetType = String(req.params.targetType).toUpperCase();
+    if (!["PROPERTY", "TRIP", "STUDY_SPOT", "OFFER", "RESTAURANT"].includes(targetType)) {
+      throw HttpError.validation([{ path: ["targetType"], message: "Unknown kind of thing." }]);
+    }
+    const removed = await prisma2.favorite.deleteMany({
+      where: { userId: req.auth.userId, targetType, targetId: String(req.params.targetId) }
+    });
+    sendData(res, { removed: removed.count });
+  })
+);
+
+// apps/api/src/modules/ai/ai.routes.ts
+var import_express16 = __toESM(require_express2(), 1);
+init_zod();
+init_prisma();
+init_http();
+var aiRouter = (0, import_express16.Router)();
 var askInput = external_exports.object({
   message: external_exports.string().trim().min(2).max(600),
   locale: external_exports.enum(["ar", "en"]).default("ar"),
@@ -54149,7 +54308,7 @@ function labelOf(service, ar) {
 }
 
 // apps/api/src/modules/complaints/complaint.routes.ts
-var import_express16 = __toESM(require_express2(), 1);
+var import_express17 = __toESM(require_express2(), 1);
 var import_node_crypto10 = require("crypto");
 var import_client4 = require("@prisma/client");
 init_zod();
@@ -54174,7 +54333,7 @@ var decideInput = external_exports.object({
   decision: external_exports.enum(DECISIONS),
   resolution: external_exports.string().trim().max(1e3).optional()
 });
-var complaintRouter = (0, import_express16.Router)();
+var complaintRouter = (0, import_express17.Router)();
 complaintRouter.use(requireAuth);
 complaintRouter.post(
   "/me/complaints",
@@ -54248,7 +54407,7 @@ complaintRouter.get(
     });
   })
 );
-var adminComplaintRouter = (0, import_express16.Router)();
+var adminComplaintRouter = (0, import_express17.Router)();
 adminComplaintRouter.use(requireAuth, requireRole("ADMIN"));
 adminComplaintRouter.get(
   "/complaints",
@@ -54390,7 +54549,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express17.default)();
+  const app2 = (0, import_express18.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -54400,8 +54559,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express17.default.json({ limit: "256kb" }));
-  app2.use(import_express17.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express18.default.json({ limit: "256kb" }));
+  app2.use(import_express18.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -54429,6 +54588,7 @@ function createApp() {
   app2.use("/api/v1/provider", cafeProviderRouter);
   app2.use("/api/v1/admin", cafeAdminRouter);
   app2.use("/api/v1/student", cafeStudentRouter);
+  app2.use("/api/v1", favoritesRouter);
   app2.use("/api/v1", bookingRouter);
   app2.use("/api/v1", aiRouter);
   app2.use("/api/v1", complaintRouter);

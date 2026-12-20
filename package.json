@@ -22,7 +22,9 @@
     "db:migrate": "npm run db:migrate --workspace @sahl/api",
     "db:status": "npm run db:status --workspace @sahl/api",
     "screens": "node tools/screenshots.mjs",
-    "test": "node scripts/test-all.mjs"
+    "test": "node scripts/test-all.mjs",
+    "db:push": "node scripts/db-drift.mjs && npm run db:push --workspace @sahl/api",
+    "db:drift": "node scripts/db-drift.mjs"
   },
   "devDependencies": {
     "concurrently": "10.1.0",

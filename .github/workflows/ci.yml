@@ -36,6 +36,9 @@ jobs:
       - run: npm ci
       - name: Schema onto the test database
         run: npm run -w apps/api db:push
+
+      - name: The schema and the database must agree
+        run: node scripts/db-drift.mjs
       - name: Seed the admin the tests sign in as
         run: node scripts/ci-seed.mjs
       - run: npm run typecheck

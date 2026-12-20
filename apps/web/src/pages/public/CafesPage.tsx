@@ -45,7 +45,13 @@ export function CafesPage() {
   const [code, setCode] = useState<{ cafeId: string; code: string; expiresAt: string } | null>(null);
 
   useEffect(() => {
-    catalogRequest<{ cafes: Cafe[] }>('/public/cafes')
+    // boot.js starts this request with the HTML; use its answer if it is there.
+    const booted = (window as { __sahlBoot?: { cafes?: Promise<{ cafes: Cafe[] }> } }).__sahlBoot?.cafes;
+    if (booted) delete (window as { __sahlBoot?: { cafes?: unknown } }).__sahlBoot!.cafes;
+    const request = booted
+      ? booted.catch(() => catalogRequest<{ cafes: Cafe[] }>('/public/cafes'))
+      : catalogRequest<{ cafes: Cafe[] }>('/public/cafes');
+    request
       .then((result) => setCafes(result.cafes))
       .catch((caught: unknown) =>
         setError(caught instanceof ApiRequestError ? caught.message : L('مش قادرين نجيب الكافيهات.', 'Could not load the cafes.')),

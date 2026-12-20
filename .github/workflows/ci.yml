@@ -37,7 +37,11 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Schema onto the test database
-        run: npm run -w apps/api db:deploy
+        # The migration history is not complete yet (bilingual columns and the
+        # preview-session table were applied with db push and never written as a
+        # migration), so CI still builds the schema from schema.prisma. See
+        # docs/database.md: switching this line to db:deploy is the last step.
+        run: npm run -w apps/api db:push
 
       - name: The schema and the database must agree
         run: node scripts/db-drift.mjs

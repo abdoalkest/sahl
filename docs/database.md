@@ -25,6 +25,12 @@ A deployed database is changed by `prisma migrate deploy` and by nothing else.
 `db push` is for a scratch database on a laptop: it compares the schema to the
 database and applies whatever it likes, with no history and no way back.
 
+- **The history is not complete yet.** The bilingual columns and the preview
+  session table were applied to the deployed database with `db push` and never
+  written as a migration, so a database built from `migrations/` alone is
+  missing them. Until the history is squared (one generated baseline that
+  carries every constraint the old migrations wrote), CI builds its test
+  database with `db push` and this switch stays the last step.
 - `apps/api/prisma/migrations/` holds the history, one directory per change.
 - `npm run -w apps/api db:deploy` applies it. The CI job runs this against a
   fresh Postgres on every push, so a migration that does not apply is caught

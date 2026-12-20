@@ -1,27 +1,174 @@
 /**
- * The tests sign in as one admin account. On a fresh database that account has
- * to exist, so CI makes it here rather than every test file guessing.
+ * The rows a test run needs to exist before any test starts.
+ *
+ * A fresh database has nothing in it, and several tests look for a shop, an
+ * offer, a ride or a flat to work with. They used to find those rows on a
+ * developer's machine and nowhere else, so CI was red on every push.
+ *
+ * Everything here is an upsert on a stable key, so running it twice changes
+ * nothing. It is demo content for a test environment, not real data: the
+ * addresses are @sahl.eg and the passwords are placeholders that cannot log in.
  */
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
-/* CI seeds its own admin; a real address never belongs in the repository. */
-const email = process.env.ADMIN_EMAIL ?? 'admin@example.invalid';
 
-await prisma.user.upsert({
+const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@example.invalid';
+const now = new Date();
+const hour = 60 * 60 * 1000;
+
+const user = (email, role, fullName) => prisma.user.upsert({
   where: { email },
-  update: { role: 'ADMIN', status: 'ACTIVE', deletedAt: null },
+  update: { role, status: 'ACTIVE', deletedAt: null, emailVerifiedAt: now, phoneVerifiedAt: now },
   create: {
     email,
-    phone: process.env.ADMIN_PHONE ?? '+201000000000',
+    phone: `+2010${String(Math.abs(hash(email)) % 100000000).padStart(8, '0')}`,
     passwordHash: 'ci-placeholder-not-a-login',
-    fullName: 'CI Admin',
-    role: 'ADMIN',
+    fullName,
+    role,
     status: 'ACTIVE',
-    emailVerifiedAt: new Date(),
-    phoneVerifiedAt: new Date(),
+    emailVerifiedAt: now,
+    phoneVerifiedAt: now,
   },
 });
 
-console.log(`seeded ${email}`);
+/** A stable pseudo-random number from a string, so a rerun keeps the same phone. */
+function hash(text) {
+  let value = 0;
+  for (const char of text) value = (value * 31 + char.charCodeAt(0)) % 100000000;
+  return value;
+}
+
+const admin = await user(adminEmail, 'ADMIN', 'CI Admin');
+const cafeOwner = await user('ahmed.fathy@sahl.eg', 'RESTAURANT_OWNER', 'أحمد فتحي');
+const kitchenOwner = await user('hala.mansour@sahl.eg', 'RESTAURANT_OWNER', 'هالة منصور');
+const driver = await user('mahmoud.elsayed@sahl.eg', 'DRIVER', 'محمود السيد');
+const landlord = await user('owner@sahl.eg', 'PROPERTY_OWNER', 'صاحب سكن');
+
+const shop = (ownerId, slug, name, businessType) => prisma.restaurant.upsert({
+  where: { slug },
+  update: { ownerId, businessType, verificationStatus: 'VERIFIED', approvedAt: now, isActive: true },
+  create: {
+    ownerId,
+    slug,
+    name,
+    businessType,
+    addressLine: 'شارع الجيش',
+    area: 'طنطا',
+    phone: `+2010${String(Math.abs(hash(slug)) % 100000000).padStart(8, '0')}`,
+    verificationStatus: 'VERIFIED',
+    approvedAt: now,
+    isActive: true,
+  },
+});
+
+const cafe = await shop(cafeOwner.id, 'قهوة-بون', 'قهوة بون', 'CAFE');
+const koshary = await shop(kitchenOwner.id, 'kishari-el-nil', 'كشري النيل', 'RESTAURANT');
+
+/** An offer that is live right now, on the shop it belongs to. */
+const offer = (restaurantId, title, price, kind, businessType, extra = {}) => prisma.offer.upsert({
+  where: { id: `seed-${businessType}-${title.replace(/\s+/g, '-')}` },
+  update: {
+    status: 'APPROVED',
+    approvedAt: now,
+    approvedById: admin.id,
+    startsAt: new Date(now.getTime() - hour),
+    endsAt: new Date(now.getTime() + 30 * 24 * hour),
+    price,
+    quantityAvailable: 50,
+  },
+  create: {
+    id: `seed-${businessType}-${title.replace(/\s+/g, '-')}`,
+    restaurantId,
+    title,
+    description: `${title} — عرض تجريبي لبيئة الاختبار.`,
+    kind,
+    businessType,
+    area: 'طنطا',
+    price,
+    quantityAvailable: 50,
+    preparationMinutes: 20,
+    pickupEnabled: true,
+    deliveryEnabled: true,
+    deliveryFee: '15.00',
+    status: 'APPROVED',
+    approvedAt: now,
+    approvedById: admin.id,
+    startsAt: new Date(now.getTime() - hour),
+    endsAt: new Date(now.getTime() + 30 * 24 * hour),
+    ...extra,
+  },
+});
+
+await offer(cafe.id, 'قهوة مختصة + حاجة حلوة', '75.00', 'FOOD', 'CAFE');
+await offer(koshary.id, 'طبق كشري وسط', '45.00', 'FOOD', 'RESTAURANT');
+
+/* A driver who may publish: verified by the desk, with a confirmed mobile, an
+   approved car, and a ride on the board for the next few days. */
+await prisma.verificationRequest.upsert({
+  where: { id: `seed-driver-${driver.id}` },
+  update: { status: 'VERIFIED', decidedAt: now },
+  create: { id: `seed-driver-${driver.id}`, userId: driver.id, role: 'DRIVER', status: 'VERIFIED', decidedAt: now },
+});
+const driverProfile = await prisma.driverProfile.upsert({
+  where: { userId: driver.id },
+  update: {},
+  create: { userId: driver.id, city: 'طنطا' },
+});
+const car = await prisma.vehicle.upsert({
+  where: { plateNumber: 'SEED-1234' },
+  update: { status: 'VERIFIED' },
+  create: { driverProfileId: driverProfile.id, make: 'تويوتا', model: 'كورولا', year: 2019, plateNumber: 'SEED-1234', color: 'WHITE', seats: 4, status: 'VERIFIED' },
+});
+await prisma.rideTrip.upsert({
+  where: { id: 'seed-trip-tanta-alex' },
+  update: { status: 'PUBLISHED', publishedAt: now, departAt: new Date(now.getTime() + 48 * hour), seatsBooked: 0 },
+  create: {
+    id: 'seed-trip-tanta-alex',
+    driverProfileId: driverProfile.id,
+    vehicleId: car.id,
+    originLabel: 'طنطا',
+    destinationLabel: 'الإسكندرية',
+    departAt: new Date(now.getTime() + 48 * hour),
+    seatsTotal: 4,
+    seatPrice: '60.00',
+    description: 'رحلة تجريبية لبيئة الاختبار.',
+    status: 'PUBLISHED',
+    publishedAt: now,
+  },
+});
+
+/* A flat on the board, from an owner the desk has approved. */
+await prisma.verificationRequest.upsert({
+  where: { id: `seed-owner-${landlord.id}` },
+  update: { status: 'VERIFIED', decidedAt: now },
+  create: { id: `seed-owner-${landlord.id}`, userId: landlord.id, role: 'PROPERTY_OWNER', status: 'VERIFIED', decidedAt: now },
+});
+const landlordProfile = await prisma.propertyOwnerProfile.upsert({
+  where: { userId: landlord.id },
+  update: {},
+  create: { userId: landlord.id },
+});
+await prisma.property.upsert({
+  where: { id: 'seed-flat-tanta' },
+  update: { status: 'AVAILABLE', publishedAt: now },
+  create: {
+    id: 'seed-flat-tanta',
+    ownerProfileId: landlordProfile.id,
+    title: 'شقة قريبة من الجامعة',
+    description: 'شقة تجريبية لبيئة الاختبار، غرفتين ومطبخ.',
+    propertyType: 'FULL_APARTMENT',
+    addressLine: 'شارع سعيد',
+    area: 'طنطا',
+    monthlyRent: '2500.00',
+    rooms: 2,
+    bathrooms: 1,
+    furnishing: 'FURNISHED',
+    amenities: ['WIFI'],
+    status: 'AVAILABLE',
+    publishedAt: now,
+  },
+});
+
+console.log('seeded: admin, two shops with live offers, a driver with a published ride, and a flat');
 await prisma.$disconnect();

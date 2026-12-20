@@ -77,28 +77,31 @@ export function requireRole(...roles: Role[]) {
   };
 }
 
-/** Actions that commit something to another person need a verified account. */
+/**
+ * Actions that commit something to another person need a verified account.
+ *
+ * The email is the account's proof: a student who confirmed their address can
+ * book, order and ask for a flat without waiting for anyone. The mobile is the
+ * line a provider is reached on, so it stays required for the people who take
+ * bookings (drivers, kitchen and property owners) and is confirmed by hand at
+ * the admin desk, because there is no free SMS route in Egypt.
+ */
 export function requireVerified(req: Request, _res: Response, next: NextFunction): void {
   if (!req.auth) {
     next(new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.'));
     return;
   }
-  if (!req.auth.emailVerified || !req.auth.phoneVerified) {
-    if (req.auth.emailVerified && !req.auth.phoneVerified) {
-      next(
-        new HttpError(
-          403,
-          'PHONE_PENDING',
-          'Your mobile number is under review. We will activate it soon.',
-        ),
-      );
-      return;
-    }
+  if (!req.auth.emailVerified) {
+    next(new HttpError(403, 'FORBIDDEN', 'Confirm your email before doing this.'));
+    return;
+  }
+  const takesBookings = req.auth.role !== 'STUDENT';
+  if (takesBookings && !req.auth.phoneVerified) {
     next(
       new HttpError(
         403,
-        'FORBIDDEN',
-        'Confirm your email and mobile number before doing this.',
+        'PHONE_PENDING',
+        'Your mobile number has to be confirmed before you can publish. Ask the admin desk.',
       ),
     );
     return;

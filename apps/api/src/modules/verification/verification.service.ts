@@ -230,6 +230,14 @@ export async function decide(
  */
 export async function assertMayPublish(userId: string, role: Role): Promise<void> {
   if (!VERIFIABLE_ROLES.includes(role)) return;
+  /* A provider is reached on the mobile they gave: no confirmed number, no
+     publishing. The student side does not need it. */
+  const account = await prisma().user.findUnique({ where: { id: userId }, select: { phoneVerifiedAt: true } });
+  if (!account || account.phoneVerifiedAt === null) {
+    throw new HttpError(403, 'PHONE_PENDING', 'Confirm your mobile number before publishing.', {
+      status: 'PHONE_PENDING',
+    });
+  }
   const request = await currentRequest(userId, role);
   /* Publishing looks at the provider's standing, not at the newest row: a
      request opened for a second car must not un-verify a driver who was

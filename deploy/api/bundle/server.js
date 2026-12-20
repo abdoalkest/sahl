@@ -47970,6 +47970,12 @@ async function decide(adminId, requestId2, decision, reason, notes) {
 }
 async function assertMayPublish(userId, role) {
   if (!VERIFIABLE_ROLES.includes(role)) return;
+  const account = await prisma().user.findUnique({ where: { id: userId }, select: { phoneVerifiedAt: true } });
+  if (!account || account.phoneVerifiedAt === null) {
+    throw new HttpError(403, "PHONE_PENDING", "Confirm your mobile number before publishing.", {
+      status: "PHONE_PENDING"
+    });
+  }
   const request = await currentRequest(userId, role);
   const verified = await prisma().verificationRequest.findFirst({
     where: { userId, role, status: "VERIFIED" },
@@ -50250,22 +50256,17 @@ function requireVerified(req, _res, next) {
     next(new HttpError(401, "UNAUTHORIZED", "Sign in to continue."));
     return;
   }
-  if (!req.auth.emailVerified || !req.auth.phoneVerified) {
-    if (req.auth.emailVerified && !req.auth.phoneVerified) {
-      next(
-        new HttpError(
-          403,
-          "PHONE_PENDING",
-          "Your mobile number is under review. We will activate it soon."
-        )
-      );
-      return;
-    }
+  if (!req.auth.emailVerified) {
+    next(new HttpError(403, "FORBIDDEN", "Confirm your email before doing this."));
+    return;
+  }
+  const takesBookings = req.auth.role !== "STUDENT";
+  if (takesBookings && !req.auth.phoneVerified) {
     next(
       new HttpError(
         403,
-        "FORBIDDEN",
-        "Confirm your email and mobile number before doing this."
+        "PHONE_PENDING",
+        "Your mobile number has to be confirmed before you can publish. Ask the admin desk."
       )
     );
     return;

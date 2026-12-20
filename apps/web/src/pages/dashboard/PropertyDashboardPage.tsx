@@ -330,7 +330,7 @@ function UnitEditor({
         bathrooms: Number(form.get('bathrooms') ?? 1),
         furnishing: String(form.get('furnishing') ?? 'FURNISHED'),
         amenities: String(form.get('amenities') ?? '')
-          .split(',')
+          .split(/[,،]/)
           .map((item) => item.trim())
           .filter(Boolean),
         nearUniversity: form.get('nearUniversity') === 'on',

@@ -108,30 +108,42 @@ try {
   check('the twentieth request is refused', last.status === 429, String(last.status));
 
   /* ------------------------------- a fresh process is production by default */
-  const defaults = execFileSync(
-    process.execPath,
-    [
-      '--experimental-strip-types',
-      '--no-warnings',
-      '-e',
-      "import('./src/env.ts').then(m => console.log(JSON.stringify({ nodeEnv: m.env.nodeEnv, echo: m.env.allowCodeEcho })))",
-    ],
-    {
-      cwd: new URL('..', import.meta.url),
-      env: {
-        PATH: process.env.PATH,
-        DATABASE_URL: process.env.DATABASE_URL ?? /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim(),
-        /* Point dotenv at nothing: the point is the default of a bare process,
-           not what this machine's .env says. */
-        DOTENV_CONFIG_PATH: '/nonexistent/.env',
-        DOTENV_CONFIG_QUIET: 'true',
+  const freshEnv = (extra = {}) =>
+    execFileSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--no-warnings',
+        '-e',
+        "import('./src/env.ts').then(m => console.log(JSON.stringify({ nodeEnv: m.env.nodeEnv, echo: m.env.allowCodeEcho }))).catch(e => console.log(JSON.stringify({ error: String(e.message) })))",
+      ],
+      {
+        cwd: new URL('..', import.meta.url),
+        env: {
+          PATH: process.env.PATH,
+          DATABASE_URL: process.env.DATABASE_URL ?? /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim(),
+          /* Point dotenv at nothing: the point is the default of a bare process,
+             not what this machine's .env says. */
+          DOTENV_CONFIG_PATH: '/nonexistent/.env',
+          DOTENV_CONFIG_QUIET: 'true',
+          ...extra,
+        },
+        encoding: 'utf8',
       },
-      encoding: 'utf8',
-    },
-  ).trim().split('\n').pop();
-  const parsed = JSON.parse(defaults ?? '{}');
-  check('an unset NODE_ENV reads as production', parsed.nodeEnv === 'production', String(parsed.nodeEnv));
-  check('codes do not come back unless asked for', parsed.echo === false, String(parsed.echo));
+    )
+      .trim()
+      .split('\n')
+      .pop();
+
+  /* A bare process is production, and production without a pepper refuses to
+     start: a six-digit code hashed with nothing but SHA-256 is a code anyone
+     holding the database can read. */
+  const withoutPepper = JSON.parse(freshEnv() ?? '{}');
+  check('production refuses to start without CODE_PEPPER', /CODE_PEPPER is required/.test(String(withoutPepper.error)), String(withoutPepper.error ?? 'it started'));
+
+  const withPepper = JSON.parse(freshEnv({ CODE_PEPPER: 'limits-test-pepper-000000000000' }) ?? '{}');
+  check('an unset NODE_ENV reads as production', withPepper.nodeEnv === 'production', String(withPepper.nodeEnv));
+  check('codes do not come back unless asked for', withPepper.echo === false, String(withPepper.echo));
 } finally {
   console.log(`\n${passed} checks passed.`);
 }

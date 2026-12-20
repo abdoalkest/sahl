@@ -28,7 +28,9 @@ export function VerifyPage() {
   if (state.status === 'signedOut') return <Navigate to="/login" replace />;
 
   const { user } = state.me;
-  const both = user.emailVerified && user.phoneVerified;
+  /* A student is done once the email is confirmed; the mobile is the
+     provider's line, confirmed at the admin desk. */
+  const both = user.emailVerified && (user.role === 'STUDENT' || user.phoneVerified);
 
   async function submit(purpose: Purpose, form: HTMLFormElement) {
     const code = String(new FormData(form).get('code') ?? '').trim();

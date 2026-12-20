@@ -235,7 +235,7 @@ export function DashboardPage({ role }: { role: Role }) {
   const { state } = useAuth();
   const account = state.status === 'signedIn' ? state.me.user : null;
   const verification = state.status === 'signedIn' ? state.me.verification : null;
-  const studentReady = account ? account.emailVerified && account.phoneVerified : false;
+  const studentReady = account ? account.emailVerified : false;
   const verificationLabel = account?.role === 'STUDENT'
     ? studentReady
       ? locale === 'ar' ? 'الحساب مؤكد' : 'Account confirmed'
@@ -269,7 +269,7 @@ export function DashboardPage({ role }: { role: Role }) {
             {account?.role === 'STUDENT' ? '' : `${t('dash.verificationState')}: `}
             {verificationLabel}
           </Badge>
-          {(!account?.emailVerified || !account?.phoneVerified) && (
+          {(!account?.emailVerified || (account?.role !== 'STUDENT' && !account?.phoneVerified)) && (
             <Badge tone="warning" dot>
               {locale === 'ar' ? 'فيه بيانات مش مؤكدة' : 'Some details are not confirmed'}
             </Badge>

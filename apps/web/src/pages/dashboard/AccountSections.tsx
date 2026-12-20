@@ -116,7 +116,7 @@ export function AccountPanel() {
         </div>
       </dl>
 
-      {(!user.emailVerified || !user.phoneVerified) && (
+      {(!user.emailVerified || (user.role !== 'STUDENT' && !user.phoneVerified)) && (
         <p className="sahl-inline-note">
           <Badge tone="warning" dot>
             {tx(['فيه بيانات مش مؤكدة', 'Something is not confirmed yet'])}

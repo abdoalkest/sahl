@@ -32,14 +32,9 @@ export class PgRateLimitStore implements Store {
 
   init(options: Options): void {
     this.windowMs = options.windowMs;
-    this.ready = this.ensure();
-  }
-
-  private async ensure(): Promise<void> {
-    for (const statement of ENSURE_SQL.split(';')) {
-      const sql = statement.trim();
-      if (sql.length > 0) await this.prisma.$executeRawUnsafe(sql);
-    }
+    /* The table is made once for the whole process, not once per limiter: nine
+       limiters used to send nine CREATE TABLE IF NOT EXISTS at boot. */
+    this.ready = ensureTable(this.prisma);
   }
 
   /** Anything at or before this instant is outside the window. */
@@ -125,6 +120,20 @@ export class PgRateLimitStore implements Store {
    single shared instance answered every limiter with the first window it saw:
    the login limit said 20 requests but counted a 60-second window. */
 const stores = new Map<string, PgRateLimitStore>();
+
+/** The table and its index, made once per process. */
+let tableReady: Promise<void> | null = null;
+function ensureTable(prisma: Prisma): Promise<void> {
+  if (!tableReady) {
+    tableReady = (async () => {
+      for (const statement of ENSURE_SQL.split(';')) {
+        const sql = statement.trim();
+        if (sql.length > 0) await prisma.$executeRawUnsafe(sql);
+      }
+    })();
+  }
+  return tableReady;
+}
 
 /**
  * A limiter for a route that must not be hammered: login, register, password

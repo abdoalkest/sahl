@@ -95,7 +95,7 @@ function Settings() {
               <div>
                 <dt>{ar ? 'حالة التوثيق' : 'Verification'}</dt>
                 <dd>
-                  {state.profile.emailVerified && state.profile.phoneVerified
+                  {state.profile.emailVerified && (state.profile.role === 'STUDENT' || state.profile.phoneVerified)
                     ? ar
                       ? 'البريد والموبايل مؤكدين'
                       : 'Email and mobile confirmed'

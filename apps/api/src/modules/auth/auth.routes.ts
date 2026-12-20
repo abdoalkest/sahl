@@ -230,7 +230,7 @@ authRouter.get(
 authRouter.post(
   '/verification/resend',
   requireAuth,
-  sensitiveLimit({ windowMs: 15 * 60_000, limit: 5, name: 'password-reset' }),
+  sensitiveLimit({ windowMs: 15 * 60_000, limit: 5, name: 'code-resend' }),
   asyncHandler(async (req, res) => {
     const { purpose } = z
       .object({ purpose: z.enum(['EMAIL_VERIFICATION', 'PHONE_VERIFICATION']) })

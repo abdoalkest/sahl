@@ -26,8 +26,8 @@
 - اللي اتلاقى من نوع `postgresql://` هو `postgresql://sahl:sahl@127.0.0.1:5432/sahl_ci`
   في `.github/workflows/ci.yml` — داتابيز مؤقتة بتتقام جوه runner بتاع GitHub وبتتمسح
   بعده. مش سر ومش بيوصل لأي بيانات حقيقية.
-- كلمة `apiKey` اللي بتتكرر في `deploy/api/bundle/server.js` هي كود مكتبة Prisma نفسه
-  (أسماء دوال ومتغيرات)، مش قيم.
+- كلمة `apiKey` كانت بتتكرر في الـbundle المرفوع (`deploy/api/bundle/server.js`) — كود
+  مكتبة Prisma نفسه، مش قيم. والـbundle ده اتشال من الريبو خلاص.
 
 ## اللي لسه موجود في التاريخ وقراره
 

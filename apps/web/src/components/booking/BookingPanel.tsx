@@ -113,7 +113,9 @@ export function BookingPanel({
     );
   }
 
-  if (!user.emailVerified || !user.phoneVerified) {
+  /* The API lets a student book on a confirmed email alone; the screen must
+     not ask for more than the server does. A provider needs the mobile too. */
+  if (!user.emailVerified || (user.role !== 'STUDENT' && !user.phoneVerified)) {
     return (
       <section className="booking" aria-labelledby="booking-title">
         <h2 id="booking-title" className="booking__title">{T('verifyTitle', ar)}</h2>

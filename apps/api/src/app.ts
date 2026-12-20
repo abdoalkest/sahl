@@ -1,7 +1,7 @@
 import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { generalStore } from './lib/rate-limit.js';
 import { env } from './env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
@@ -65,7 +65,7 @@ export function createApp(): Express {
       standardHeaders: 'draft-7',
       legacyHeaders: false,
       message: { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
-      keyGenerator: (req) => `general:${req.ip ?? 'unknown'}`,
+      keyGenerator: (req) => `general:${ipKeyGenerator(req.ip ?? 'unknown')}`,
       store: generalStore(),
     }),
   );

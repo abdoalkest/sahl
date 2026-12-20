@@ -340,6 +340,8 @@ model Vehicle {
   model           String
   year            Int?
   plateNumber     String             @unique
+  /// One of the VEHICLE_COLOR codes, never a typed colour name: the same car
+  /// has to read "White" in English and "أبيض" in Arabic.
   color           String?
   seats           Int
   status          VerificationStatus @default(PENDING_REVIEW)

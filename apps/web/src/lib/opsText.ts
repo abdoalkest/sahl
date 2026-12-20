@@ -8,6 +8,28 @@ import { isolate } from './format';
 type Pair = readonly [string, string];
 export type Locale = 'ar' | 'en';
 
+/**
+ * A car's colour is a code, not a word somebody typed: the same car has to read
+ * "White" in English and "أبيض" in Arabic, and a report has to be able to count
+ * it. The list is the one the form offers.
+ */
+export const VEHICLE_COLOR: Record<string, Pair> = {
+  WHITE: ['أبيض', 'White'],
+  SILVER: ['فضي', 'Silver'],
+  GREY: ['رمادي', 'Grey'],
+  BLACK: ['أسود', 'Black'],
+  RED: ['أحمر', 'Red'],
+  BLUE: ['أزرق', 'Blue'],
+  GREEN: ['أخضر', 'Green'],
+  BEIGE: ['بيج', 'Beige'],
+  BROWN: ['بني', 'Brown'],
+  YELLOW: ['أصفر', 'Yellow'],
+  GOLD: ['ذهبي', 'Gold'],
+  OTHER: ['لون تاني', 'Other'],
+};
+
+export const VEHICLE_COLOR_CODES = Object.keys(VEHICLE_COLOR);
+
 export const TRIP: Record<string, Pair> = {
   DRAFT: ['مسودة', 'Draft'],
   PUBLISHED: ['منشورة', 'Published'],

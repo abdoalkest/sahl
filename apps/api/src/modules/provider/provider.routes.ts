@@ -79,6 +79,9 @@ providerRouter.post(
   }),
 );
 
+/** The colours the form offers; a car's colour is stored as one of these. */
+const VEHICLE_COLORS = ['WHITE','SILVER','GREY','BLACK','RED','BLUE','GREEN','BEIGE','BROWN','YELLOW','GOLD','OTHER'] as const;
+
 const tripInput = z.object({
   originLabel: z.string().trim().min(2).max(120),
   destinationLabel: z.string().trim().min(2).max(120),
@@ -92,7 +95,7 @@ const tripInput = z.object({
       model: z.string().trim().min(1).max(40),
       year: z.coerce.number().int().min(1980).max(2100).optional(),
       plateNumber: z.string().trim().min(3).max(20),
-      color: z.string().trim().max(30).optional(),
+      color: z.enum(VEHICLE_COLORS).optional(),
       seats: z.coerce.number().int().min(1).max(8),
     })
     .optional(),
@@ -114,7 +117,7 @@ const vehicleInput = z
     model: z.string().trim().min(1).max(40),
     year: z.coerce.number().int().min(1980).max(2100).nullish(),
     plateNumber: z.string().trim().min(3).max(20),
-    color: z.string().trim().max(30).nullish(),
+    color: z.enum(VEHICLE_COLORS).nullish(),
     seats: z.coerce.number().int().min(1).max(20),
   })
   .strict();

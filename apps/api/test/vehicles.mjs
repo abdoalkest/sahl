@@ -76,7 +76,7 @@ try {
   const firstPlate = plate('A');
   const added = await call(driver.token, '/provider/vehicles', {
     method: 'POST',
-    body: JSON.stringify({ make: 'Toyota', model: 'Hiace', year: 2019, plateNumber: firstPlate, color: 'White', seats: 14 }),
+    body: JSON.stringify({ make: 'Toyota', model: 'Hiace', year: 2019, plateNumber: firstPlate, color: 'WHITE', seats: 14 }),
   });
   check('a car is added', added.status === 201, JSON.stringify(added.body).slice(0, 160));
   const firstId = added.body?.data?.vehicle?.id;
@@ -97,8 +97,8 @@ try {
   });
   check('a plate already in use is refused', duplicate.status === 409, `${duplicate.status} ${JSON.stringify(duplicate.body).slice(0, 100)}`);
 
-  const recolour = await call(driver.token, `/provider/vehicles/${firstId}`, { method: 'PATCH', body: JSON.stringify({ color: 'Silver' }) });
-  check('a colour change is saved', recolour.status === 200 && recolour.body?.data?.vehicle?.color === 'Silver', JSON.stringify(recolour.body).slice(0, 120));
+  const recolour = await call(driver.token, `/provider/vehicles/${firstId}`, { method: 'PATCH', body: JSON.stringify({ color: 'SILVER' }) });
+  check('a colour change is saved', recolour.status === 200 && recolour.body?.data?.vehicle?.color === 'SILVER', JSON.stringify(recolour.body).slice(0, 120));
   check('a colour change keeps the car as it was', recolour.body?.data?.vehicle?.status === 'PENDING_REVIEW', recolour.body?.data?.vehicle?.status);
 
   await prisma.vehicle.update({ where: { id: firstId }, data: { status: 'VERIFIED' } });
@@ -107,10 +107,18 @@ try {
   const audit = await prisma.auditLog.findFirst({ where: { entityId: firstId, action: 'VEHICLE_UPDATED' }, orderBy: { createdAt: 'desc' } });
   check('the change is in the audit log', Boolean(audit), audit ? '' : 'no audit row');
 
-  const foreign = await call(other.token, `/provider/vehicles/${firstId}`, { method: 'PATCH', body: JSON.stringify({ color: 'Black' }) });
+  const foreign = await call(other.token, `/provider/vehicles/${firstId}`, { method: 'PATCH', body: JSON.stringify({ color: 'BLACK' }) });
   check("another driver cannot touch the car", foreign.status === 404, `${foreign.status} ${JSON.stringify(foreign.body).slice(0, 100)}`);
   const stillSilver = await prisma.vehicle.findUnique({ where: { id: firstId }, select: { color: true } });
-  check('and the car is untouched', stillSilver?.color === 'Silver', stillSilver?.color);
+  check('and the car is untouched', stillSilver?.color === 'SILVER', stillSilver?.color);
+
+  /* A colour is a code. A typed word would read in one language only. */
+  const typedColour = await call(driver.token, `/provider/vehicles/${firstId}`, { method: 'PATCH', body: JSON.stringify({ color: 'أبيض' }) });
+  check('a typed colour is refused', typedColour.status === 422, `${typedColour.status} ${JSON.stringify(typedColour.body).slice(0, 120)}`);
+  const madeUpColour = await call(driver.token, `/provider/vehicles/${firstId}`, { method: 'PATCH', body: JSON.stringify({ color: 'BANANA' }) });
+  check('a colour outside the list is refused', madeUpColour.status === 422, madeUpColour.status);
+  const cleared = await call(driver.token, `/provider/vehicles/${firstId}`, { method: 'PATCH', body: JSON.stringify({ color: null }) });
+  check('a colour can be cleared', cleared.status === 200 && cleared.body?.data?.vehicle?.color === null, JSON.stringify(cleared.body).slice(0, 120));
 
   const shortPlate = await call(driver.token, `/provider/vehicles/${firstId}`, { method: 'PATCH', body: JSON.stringify({ plateNumber: 'x' }) });
   check('a plate that is too short is refused', shortPlate.status === 422, shortPlate.status);

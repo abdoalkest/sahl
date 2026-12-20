@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, type VehicleInput, type VehicleRow } from '../../lib/api';
-import { VERIFICATION, word } from '../../lib/opsText';
+import { VEHICLE_COLOR, VEHICLE_COLOR_CODES, VERIFICATION, word } from '../../lib/opsText';
 
 /**
  * The driver's cars. A driver can run more than one car, and can correct a
@@ -110,7 +110,7 @@ export function VehiclesPanel() {
                   {vehicle.color ? (
                     <>
                       {' · '}
-                      <bdi>{vehicle.color}</bdi>
+                      {VEHICLE_COLOR[vehicle.color]?.[locale === 'ar' ? 0 : 1] ?? vehicle.color}
                     </>
                   ) : null}
                 </div>
@@ -174,7 +174,14 @@ export function VehiclesPanel() {
           </label>
           <label>
             {L('اللون', 'Colour')}
-            <input value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} maxLength={30} placeholder={L('اختياري', 'Optional')} />
+            <select value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })}>
+              <option value="">{L('مش محدد', 'Not set')}</option>
+              {VEHICLE_COLOR_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {VEHICLE_COLOR[code]?.[locale === 'ar' ? 0 : 1] ?? code}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             {L('عدد الكراسي', 'Seats')}

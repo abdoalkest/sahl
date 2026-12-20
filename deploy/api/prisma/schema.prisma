@@ -340,6 +340,8 @@ model Vehicle {
   model           String
   year            Int?
   plateNumber     String             @unique
+  /// One of the VEHICLE_COLOR codes, never a typed colour name: the same car
+  /// has to read "White" in English and "أبيض" in Arabic.
   color           String?
   seats           Int
   status          VerificationStatus @default(PENDING_REVIEW)
@@ -1447,6 +1449,7 @@ model ContactMessage {
   @@index([restaurantId, createdAt])
   @@index([handledAt, createdAt])
   @@map("contact_messages")
+  events    ContactMessageEvent[]
 }
 
 model SystemSetting {
@@ -1455,4 +1458,61 @@ model SystemSetting {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@map("system_settings")
+}
+
+/// Idempotency records for POST endpoints, written with raw SQL because the
+/// insert and the read have to be one atomic step. Kept in the schema so a
+/// `db push` can never propose dropping the table.
+model IdempotencyKey {
+  id          String    @id
+  userId      String    @map("user_id")
+  key         String
+  operation   String
+  requestHash String    @map("request_hash")
+  statusCode  Int?      @map("status_code")
+  response    Json?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  @@unique([userId, key], map: "idempotency_keys_user_key_idx")
+  @@map("idempotency_keys")
+}
+
+/// The shared rate-limit counter. Written with raw SQL; no primary key, and
+/// Prisma needs a unique criterion, so the pair it is always queried by is
+/// declared unique in the database as well.
+model RateLimitHit {
+  key   String
+  hitAt DateTime @default(now()) @map("hit_at") @db.Timestamptz(6)
+
+  @@index([key, hitAt], map: "rate_limit_hits_key_hit_idx")
+  @@ignore
+  @@map("rate_limit_hits")
+}
+
+/// The admin-editable copy of the public information pages.
+model PlatformPage {
+  key       String   @id
+  titleAr   String   @map("title_ar")
+  titleEn   String   @map("title_en")
+  bodyAr    String   @map("body_ar")
+  bodyEn    String   @map("body_en")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy String?  @map("updated_by")
+
+  @@map("platform_pages")
+}
+
+/// One step in the life of an inbox message: received, answered, closed.
+model ContactMessageEvent {
+  id        String   @id @default(cuid())
+  messageId String   @map("message_id")
+  message   ContactMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  status    String
+  reply     String?
+  actorId   String?  @map("actor_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([messageId, createdAt], map: "contact_message_events_message_idx")
+  @@map("contact_message_events")
 }

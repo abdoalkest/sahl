@@ -30,6 +30,7 @@ import { aiRouter } from './modules/ai/ai.routes.js';
 import { adminComplaintRouter, complaintRouter } from './modules/complaints/complaint.routes.js';
 import { attachAuth } from './middleware/auth.js';
 import { sameOriginOnly } from './middleware/same-origin.js';
+import { csrfProtection } from './middleware/csrf.js';
 
 export function createApp(): Express {
   const app = express();
@@ -65,6 +66,7 @@ export function createApp(): Express {
 
   app.use('/api/v1', sameOriginOnly);
   app.use('/api/v1', attachAuth);
+  app.use('/api/v1', csrfProtection);
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/public', publicRouter);

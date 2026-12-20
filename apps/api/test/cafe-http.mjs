@@ -41,7 +41,7 @@ async function session(userId) {
 async function call(token, path, init = {}) {
   const response = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { cookie: `sahl_session=${token}`, origin: ORIGIN, 'content-type': 'application/json', ...(init.headers ?? {}) },
+    headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-csrf-token': 'test-csrf', ...(init.headers ?? {}) },
   });
   const body = await response.json().catch(() => null);
   return { status: response.status, body };
@@ -82,7 +82,7 @@ try {
   const code = issued.body.data.code.code;
 
   const again = await call(studentToken, '/student/cafe-codes', { method: 'POST', body: JSON.stringify({ offerId: offer.id }) });
-  check('asking twice gives the same open code', again.body?.data?.reused === true && again.body.data.code.code === code);
+  check('asking twice gives the same open code', again.body?.data?.reused === true && again.body.data.code.code === code, `${again.status} ${JSON.stringify(again.body).slice(0,200)}`);
 
   const used = await call(ownerToken, '/provider/cafe-codes/redeem', { method: 'POST', body: JSON.stringify({ code }) });
   check('the cafe records one use', used.status === 200 && used.body?.data?.code?.status === 'REDEEMED', `${used.status} ${JSON.stringify(used.body?.error?.message ?? '')}`);

@@ -36,7 +36,7 @@ async function sessionFor(userId) {
 async function post(token, path, body) {
   const response = await fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { cookie: `sahl_session=${token}`, origin: ORIGIN, 'content-type': 'application/json' },
+    headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-csrf-token': 'test-csrf' },
     body: JSON.stringify(body ?? {}),
   });
   return { status: response.status, body: await response.json().catch(() => null) };

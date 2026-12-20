@@ -20,13 +20,32 @@ export class ApiRequestError extends Error {
   }
 }
 
+
+/**
+ * The write token. The API hands it out in a cookie the page can read, and every
+ * write has to echo it in a header; a cross-site page can send the cookie but
+ * cannot read it.
+ */
+function csrfToken(): string {
+  if (typeof document === 'undefined') return '';
+  const match = /(?:^|;\s*)sahl_csrf=([^;]*)/.exec(document.cookie);
+  return match?.[1] ? decodeURIComponent(match[1]) : '';
+}
+
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
 export async function catalogRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
+    const method = (init?.method ?? 'GET').toUpperCase();
     response = await fetch(`${BASE_URL}${path}`, {
       ...init,
       credentials: 'include',
-      headers: { accept: 'application/json', ...(init?.headers ?? {}) },
+      headers: {
+        accept: 'application/json',
+        ...(WRITE_METHODS.has(method) ? { 'x-csrf-token': csrfToken() } : {}),
+        ...(init?.headers ?? {}),
+      },
     });
   } catch {
     throw new ApiRequestError('NETWORK', 'The API is not reachable.');
@@ -62,7 +81,7 @@ export async function uploadImage(file: File, kind: 'PROPERTY' | 'RESTAURANT' | 
     response = await fetch(`${BASE_URL}/provider/images?kind=${kind}`, {
       method: 'POST',
       credentials: 'include',
-      headers: { accept: 'application/json', 'content-type': file.type },
+      headers: { accept: 'application/json', 'content-type': file.type, 'x-csrf-token': csrfToken() },
       body: file,
     });
   } catch {

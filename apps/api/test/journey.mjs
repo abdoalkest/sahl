@@ -34,7 +34,7 @@ const cookie = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
 async function call(path, init = {}) {
   const response = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { cookie: cookie(), origin: ORIGIN, 'content-type': 'application/json', ...(init.headers ?? {}) },
+    headers: { cookie: cookie(), origin: ORIGIN, 'content-type': 'application/json', 'x-csrf-token': jar.get('sahl_csrf') ?? 'test-csrf', ...(init.headers ?? {}) },
   });
   for (const raw of response.headers.getSetCookie?.() ?? []) {
     const [pair] = raw.split(';');

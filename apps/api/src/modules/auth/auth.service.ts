@@ -41,19 +41,24 @@ export async function createSession(
   prisma: PrismaClient,
   userId: string,
   meta: SessionMeta,
-): Promise<{ token: string; expiresAt: Date }> {
+): Promise<{ token: string; csrfToken: string; expiresAt: Date }> {
   const token = randomBytes(32).toString('base64url');
+  /* A separate secret for writes. It travels in a readable cookie and in a
+     header; a cross-site page can cause the cookie to be sent but cannot read
+     it, so it cannot fill in the header. */
+  const csrfToken = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await prisma.userSession.create({
     data: {
       userId,
       tokenHash: hashToken(token),
+      csrfToken,
       expiresAt,
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent?.slice(0, 300) ?? null,
     },
   });
-  return { token, expiresAt };
+  return { token, csrfToken, expiresAt };
 }
 
 function codeHash(code: string, userId: string, purpose: string): string {
@@ -175,6 +180,7 @@ export async function register(
 ): Promise<{
   user: User;
   token: string;
+  csrfToken: string;
   devCodes: { email: string; phone: string };
   delivered: { email: boolean; phone: boolean };
 }> {
@@ -247,10 +253,11 @@ export async function register(
 
   const emailCode = await issueCode(prisma, user, 'EMAIL_VERIFICATION');
   const phoneCode = await issueCode(prisma, user, 'PHONE_VERIFICATION');
-  const { token } = await createSession(prisma, user.id, meta);
+  const { token, csrfToken } = await createSession(prisma, user.id, meta);
   return {
     user,
     token,
+    csrfToken,
     devCodes: { email: emailCode.code, phone: phoneCode.code },
     delivered: { email: emailCode.delivered, phone: phoneCode.delivered },
   };
@@ -276,7 +283,7 @@ export async function login(
   email: string,
   password: string,
   meta: SessionMeta,
-): Promise<{ user: User; token: string }> {
+): Promise<{ user: User; token: string; csrfToken: string }> {
   const key = email;
   const entry = failures.get(key);
   if (entry && Date.now() - entry.firstAt <= FAILURE_WINDOW && entry.count >= FAILURE_LIMIT) {
@@ -293,8 +300,8 @@ export async function login(
   }
   failures.delete(key);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  const { token } = await createSession(prisma, user.id, meta);
-  return { user, token };
+  const { token, csrfToken } = await createSession(prisma, user.id, meta);
+  return { user, token, csrfToken };
 }
 
 export async function me(prisma: PrismaClient, userId: string, currentSessionId: string): Promise<AuthMe> {

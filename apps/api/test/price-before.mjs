@@ -44,7 +44,7 @@ try {
   });
 
   const response = await fetch(`${BASE}/public/catalog/offers?limit=60`, {
-    headers: { origin: 'http://localhost:5173', cookie: `sahl_session=${token}` },
+    headers: { origin: 'http://localhost:5173', cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, 'x-csrf-token': 'test-csrf' },
   });
   const body = await response.json();
   const items = (body?.data?.items ?? []).filter((item) => item.extras?.priceBefore);

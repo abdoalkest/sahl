@@ -41,6 +41,20 @@ function setSessionCookie(res: Response, token: string, expiresAt: Date): void {
   });
 }
 
+/** The write token lives in a cookie JavaScript can read, on purpose: the page
+ *  has to copy it into a header, and a cross-site page cannot read it. */
+export const CSRF_COOKIE = 'sahl_csrf';
+
+function setCsrfCookie(res: Response, token: string, expiresAt: Date): void {
+  res.cookie(CSRF_COOKIE, token, {
+    httpOnly: false,
+    sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
+    secure: env.nodeEnv === 'production',
+    path: '/',
+    expires: expiresAt,
+  });
+}
+
 function clearSessionCookie(res: Response): void {
   res.clearCookie(SESSION_COOKIE, { path: '/' });
 }
@@ -144,12 +158,14 @@ authRouter.post(
 
     const result = await register(prisma, payload, clientMeta(req));
     setSessionCookie(res, result.token, new Date(Date.now() + 30 * 86_400_000));
+    setCsrfCookie(res, result.csrfToken, new Date(Date.now() + 30 * 86_400_000));
     sendData(
       res,
       {
         user: toSessionUser(result.user),
         ...(devCodeDelivery ? { devCodes: result.devCodes } : {}),
         delivered: result.delivered,
+        csrfToken: result.csrfToken,
       },
       201,
     );
@@ -166,7 +182,8 @@ authRouter.post(
     const prisma = prismaOr503();
     const result = await login(prisma, body.email, body.password, clientMeta(req));
     setSessionCookie(res, result.token, new Date(Date.now() + 30 * 86_400_000));
-    sendData(res, { user: toSessionUser(result.user) });
+    setCsrfCookie(res, result.csrfToken, new Date(Date.now() + 30 * 86_400_000));
+    sendData(res, { user: toSessionUser(result.user), csrfToken: result.csrfToken });
   }),
 );
 
@@ -176,6 +193,7 @@ authRouter.post(
     const prisma = prismaOr503();
     if (req.auth) await revokeSession(prisma, req.auth.userId, req.auth.sessionId).catch(() => undefined);
     clearSessionCookie(res);
+    res.clearCookie(CSRF_COOKIE, { path: '/' });
     sendData(res, { signedOut: true });
   }),
 );

@@ -83,7 +83,7 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
       take: CARD_LIMIT,
       include: {
         vehicle: { select: { make: true, model: true } },
-        driverProfile: { include: { user: { select: { fullName: true } } } },
+        driverProfile: { include: { user: { select: { fullName: true, fullNameEn: true } } } },
       },
     }),
     prisma.property.findMany({
@@ -126,6 +126,7 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
       seatsAvailable: trip.seatsTotal - trip.seatsBooked,
       seatPrice: trip.seatPrice.toFixed(2),
       driverName: trip.driverProfile.user.fullName,
+      driverNameEn: trip.driverProfile.user.fullNameEn ?? null,
       vehicleLabel: [trip.vehicle.make, trip.vehicle.model].filter(Boolean).join(' '),
     }));
 

@@ -6,6 +6,7 @@ import { ApiRequestError, api, catalogRequest } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 import { placeLabel } from '../../lib/places';
 import { imageProps } from '../../lib/image';
+import { localized } from '../../lib/localize';
 import { CAFE_FORMS, countLabel } from '../../lib/plural';
 import { Button } from '../../components/ui/primitives';
 import { CardSkeletons, EmptyState, ErrorState } from '../../components/ui/patterns';
@@ -19,12 +20,14 @@ import { CardSkeletons, EmptyState, ErrorState } from '../../components/ui/patte
 type Cafe = {
   id: string;
   name: string;
+  nameEn: string | null;
   area: string;
   address: string;
   logoUrl: string | null;
   offer: {
     id: string;
     title: string;
+    titleEn: string | null;
     discountType: string;
     discountValue: string | null;
     price: string | null;
@@ -38,6 +41,13 @@ export function CafesPage() {
   const { state } = useAuth();
   const navigate = useNavigate();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
+  const cafeName = (cafe: Cafe) => localized(cafe.name, cafe.nameEn, locale);
+  // An address written only in Arabic stays out of the English interface.
+  const addressLine = (cafe: Cafe) => {
+    const area = placeLabel(cafe.area, locale);
+    const street = cafe.address && (locale === 'ar' || !/[\u0600-\u06FF]/.test(cafe.address)) ? cafe.address : '';
+    return [area, street].filter(Boolean).join(' · ');
+  };
   const [cafes, setCafes] = useState<Cafe[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -111,14 +121,14 @@ export function CafesPage() {
               {cafes.map((cafe, index) => (
                 <article className="catalog__tile result-card" key={cafe.id}>
                   {cafe.logoUrl ? (
-                    <img {...imageProps(cafe.logoUrl)} alt={cafe.name} loading="lazy" decoding="async" className="result-card__media" />
+                    <img {...imageProps(cafe.logoUrl)} alt={cafeName(cafe)} loading="lazy" decoding="async" className="result-card__media" />
                   ) : null}
                   <div className="result-card__body">
-                    <h2 className="result-card__title">{cafe.name}</h2>
-                    <p className="result-card__meta">{placeLabel(cafe.area, locale)} · {cafe.address}</p>
+                    <h2 className="result-card__title">{cafeName(cafe)}</h2>
+                    <p className="result-card__meta">{addressLine(cafe)}</p>
                     {cafe.offer && (
                       <>
-                        <p className="result-card__meta">{cafe.offer.title}</p>
+                        <p className="result-card__meta">{locale === 'en' && cafe.offer.titleEn ? cafe.offer.titleEn : cafe.offer.title}</p>
                         <span className="result-card__deal">
                           <span className="result-card__dealchip">
                             {L('خصم تجريبي', 'Demo discount')} {cafe.offer.discountType === 'PERCENTAGE' ? `${Number(cafe.offer.discountValue)}%` : formatMoney(cafe.offer.discountValue, locale)}

@@ -144,12 +144,12 @@ publicRouter.get(
       },
       orderBy: { name: 'asc' },
       select: {
-        id: true, name: true, area: true, addressLine: true, logoUrl: true, phone: true,
+        id: true, name: true, nameEn: true, area: true, addressLine: true, logoUrl: true, phone: true,
         offers: {
           where: { status: 'APPROVED', startsAt: { lte: now }, endsAt: { gt: now } },
           orderBy: { discountValue: 'desc' },
           take: 1,
-          select: { id: true, title: true, discountType: true, discountValue: true, price: true, terms: true, endsAt: true },
+          select: { id: true, title: true, titleEn: true, discountType: true, discountValue: true, price: true, terms: true, endsAt: true },
         },
       },
     });
@@ -159,6 +159,7 @@ publicRouter.get(
         return {
           id: row.id,
           name: row.name,
+          nameEn: row.nameEn,
           area: row.area,
           address: row.addressLine,
           logoUrl: row.logoUrl,
@@ -167,6 +168,7 @@ publicRouter.get(
             ? {
                 id: offer.id,
                 title: offer.title,
+                titleEn: offer.titleEn,
                 discountType: offer.discountType,
                 discountValue: offer.discountValue?.toFixed(2) ?? null,
                 price: offer.price?.toFixed(2) ?? null,

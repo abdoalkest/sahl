@@ -12,6 +12,7 @@ import { PreviewBar } from '../../components/layout/Shell';
 import { countLabel } from '../../lib/plural';
 import { placeLabel } from '../../lib/places';
 import { imageProps } from '../../lib/image';
+import { localized } from '../../lib/localize';
 import '../../styles/v6.css';
 
 const IMG = {
@@ -441,7 +442,7 @@ export function HomeV6() {
                     <span className="s6__cardtitle">
                       {placeLabel(trip.originLabel, locale)} ← {placeLabel(trip.destinationLabel, locale)}
                     </span>
-                    <span className="s6__cardprovider">{trip.driverName}</span>
+                    <span className="s6__cardprovider">{localized(trip.driverName, trip.driverNameEn, locale)}</span>
                     <span className="s6__cardmeta">
                       <span className="s6__cardprice">{formatMoney(trip.seatPrice, locale)}</span>
                       <span>{L('للمقعد', 'per seat')}</span>

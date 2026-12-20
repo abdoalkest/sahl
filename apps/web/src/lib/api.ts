@@ -132,6 +132,7 @@ export type StudentDashboard = {
     destination: string;
     departAt: string;
     driverName: string;
+    driverNameEn?: string | null;
     seats: number;
     totalAmount: string | null;
     status: string;

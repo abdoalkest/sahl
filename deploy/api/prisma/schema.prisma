@@ -696,6 +696,8 @@ model Restaurant {
   ownerId            String
   owner              User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   name               String
+  /// English name for the English interface; null means the cafe has not given one yet.
+  nameEn             String?
   slug               String             @unique
   businessType       BusinessType
   description        String?

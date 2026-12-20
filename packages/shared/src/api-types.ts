@@ -62,6 +62,7 @@ export type TripCard = {
   seatsAvailable: number;
   seatPrice: Money;
   driverName: string;
+  driverNameEn?: string | null;
   vehicleLabel: string | null;
 };
 
@@ -110,6 +111,8 @@ export type CatalogRecord = {
   images: string[];
   price?: Money | null;
   provider?: string | null;
+  /** The provider's own English name, when it has given one. */
+  providerEn?: string | null;
   kind: string;
   hours?: Array<{day: string; opensMinute: number; closesMinute: number; isClosed: boolean}>;
   features?: string[];

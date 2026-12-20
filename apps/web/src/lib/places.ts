@@ -24,6 +24,8 @@ const DISTRICTS: Record<string, string> = {
   'hassan radwan': 'حسن رضوان',
   'el saba banat': 'السبع بنات',
   'saba banat': 'السبع بنات',
+  'el galaa': 'الجلاء',
+  galaa: 'الجلاء',
   'el motamayez': 'المتميز',
   motamayez: 'المتميز',
   'el salam': 'السلام',
@@ -42,6 +44,10 @@ const DISTRICTS: Record<string, string> = {
 
 const CITIES: Record<string, string> = {
   tanta: 'طنطا',
+  cairo: 'القاهرة',
+  alexandria: 'الإسكندرية',
+  'el mahalla': 'المحلة',
+  mahalla: 'المحلة',
   'el gharbeya': 'الغربية',
   'kafr el zayat': 'كفر الزيات',
   'el mahalla el kubra': 'المحلة الكبرى',

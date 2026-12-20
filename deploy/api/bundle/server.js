@@ -49786,7 +49786,7 @@ async function loadPublicHome(prisma2) {
       take: CARD_LIMIT,
       include: {
         vehicle: { select: { make: true, model: true } },
-        driverProfile: { include: { user: { select: { fullName: true } } } }
+        driverProfile: { include: { user: { select: { fullName: true, fullNameEn: true } } } }
       }
     }),
     prisma2.property.findMany({
@@ -49824,6 +49824,7 @@ async function loadPublicHome(prisma2) {
     seatsAvailable: trip.seatsTotal - trip.seatsBooked,
     seatPrice: trip.seatPrice.toFixed(2),
     driverName: trip.driverProfile.user.fullName,
+    driverNameEn: trip.driverProfile.user.fullNameEn ?? null,
     vehicleLabel: [trip.vehicle.make, trip.vehicle.model].filter(Boolean).join(" ")
   }));
   const propertyCards = properties.map((property) => ({
@@ -49926,8 +49927,8 @@ async function loadCatalog(prisma2, service, filters, id2) {
       category: category ? { slug: category } : void 0,
       restaurant: { isActive: true, verificationStatus: "VERIFIED", owner: { status: "ACTIVE", deletedAt: null } },
       AND: [{ OR: [{ kind: "STUDENT_DISCOUNT" }, { quantityAvailable: { gt: 0 } }] }, ...q ? [{ OR: [{ title: contains(q) }, { titleEn: contains(q) }, { restaurant: { name: contains(q) } }, { description: contains(q) }] }] : []]
-    }, include: { restaurant: { select: { name: true, logoUrl: true, _count: { select: { tables: true } } } }, category: { select: { nameAr: true, nameEn: true } } } });
-    items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn, description: r.description, descriptionEn: r.descriptionEn, area: r.area, price: optionalMoney(r.price), provider: r.restaurant?.name, kind: r.kind, images: r.imageUrl ? [r.imageUrl] : r.restaurant?.logoUrl ? [r.restaurant.logoUrl] : [], extras: { category: r.category?.[filters.locale === "ar" ? "nameAr" : "nameEn"] ?? null, endsAt: r.endsAt.toISOString(), code: r.code, terms: r.terms, discountType: r.discountType, discount: r.discountValue?.toFixed(2) ?? null, priceBefore: priceBefore(r.price, r.discountType, r.discountValue), pickup: r.pickupEnabled, delivery: r.deliveryEnabled, deliveryFee: optionalMoney(r.deliveryFee) ?? null, minutes: r.preparationMinutes, quantity: r.quantityAvailable, restaurantId: r.restaurantId ?? null, bookable: (r.restaurant?._count?.tables ?? 0) > 0 } }));
+    }, include: { restaurant: { select: { name: true, nameEn: true, logoUrl: true, _count: { select: { tables: true } } } }, category: { select: { nameAr: true, nameEn: true } } } });
+    items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn, description: r.description, descriptionEn: r.descriptionEn, area: r.area, price: optionalMoney(r.price), provider: r.restaurant?.name, providerEn: r.restaurant?.nameEn ?? null, kind: r.kind, images: r.imageUrl ? [r.imageUrl] : r.restaurant?.logoUrl ? [r.restaurant.logoUrl] : [], extras: { category: r.category?.[filters.locale === "ar" ? "nameAr" : "nameEn"] ?? null, endsAt: r.endsAt.toISOString(), code: r.code, terms: r.terms, discountType: r.discountType, discount: r.discountValue?.toFixed(2) ?? null, priceBefore: priceBefore(r.price, r.discountType, r.discountValue), pickup: r.pickupEnabled, delivery: r.deliveryEnabled, deliveryFee: optionalMoney(r.deliveryFee) ?? null, minutes: r.preparationMinutes, quantity: r.quantityAvailable, restaurantId: r.restaurantId ?? null, bookable: (r.restaurant?._count?.tables ?? 0) > 0 } }));
   } else if (service === "study-spots") {
     const category2 = keys.study.safeParse(kind);
     if (kind && !category2.success) return { items: [], hasMore: false, page };
@@ -50080,6 +50081,7 @@ publicRouter.get(
       select: {
         id: true,
         name: true,
+        nameEn: true,
         area: true,
         addressLine: true,
         logoUrl: true,
@@ -50088,7 +50090,7 @@ publicRouter.get(
           where: { status: "APPROVED", startsAt: { lte: now }, endsAt: { gt: now } },
           orderBy: { discountValue: "desc" },
           take: 1,
-          select: { id: true, title: true, discountType: true, discountValue: true, price: true, terms: true, endsAt: true }
+          select: { id: true, title: true, titleEn: true, discountType: true, discountValue: true, price: true, terms: true, endsAt: true }
         }
       }
     });
@@ -50098,6 +50100,7 @@ publicRouter.get(
         return {
           id: row.id,
           name: row.name,
+          nameEn: row.nameEn,
           area: row.area,
           address: row.addressLine,
           logoUrl: row.logoUrl,
@@ -50105,6 +50108,7 @@ publicRouter.get(
           offer: offer ? {
             id: offer.id,
             title: offer.title,
+            titleEn: offer.titleEn,
             discountType: offer.discountType,
             discountValue: offer.discountValue?.toFixed(2) ?? null,
             price: offer.price?.toFixed(2) ?? null,

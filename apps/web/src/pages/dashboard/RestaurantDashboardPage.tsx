@@ -7,6 +7,7 @@ import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { AdminOffersPanel } from './AdminOffersPanel';
 import { CafeCodesPanel } from '../../components/cafe/CafeCodesPanel';
 import { ShopLogoField } from '../../components/cafe/ShopLogoField';
+import { TablesEditor } from '../../components/cafe/TablesEditor';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { OFFER, ORDER, RESERVATION, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
 
@@ -356,6 +357,7 @@ export function RestaurantDashboardPage() {
           </div>
         </div>
       )}
+      <TablesEditor />
       <ShopLogoField />
       <AdminOffersPanel scope="provider" />
       <CafeCodesPanel scope="cafe" />

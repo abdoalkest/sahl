@@ -53017,6 +53017,73 @@ providerOffersRouter.delete(
   })
 );
 providerOffersRouter.get(
+  "/restaurant/tables",
+  asyncHandler(async (req, res) => {
+    const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
+    const tables = await prisma2.restaurantTable.findMany({
+      where: { restaurantId: restaurant.id },
+      orderBy: [{ createdAt: "asc" }],
+      select: { id: true, label: true, seats: true, isActive: true }
+    });
+    sendData(res, {
+      tables,
+      seats: tables.filter((table) => table.isActive).reduce((sum, table) => sum + table.seats, 0)
+    });
+  })
+);
+var tablesInput = external_exports.object({
+  tables: external_exports.array(
+    external_exports.object({
+      label: external_exports.string().trim().min(1).max(40),
+      seats: external_exports.coerce.number().int().min(1).max(20),
+      isActive: external_exports.boolean().optional()
+    })
+  ).max(40)
+});
+providerOffersRouter.put(
+  "/restaurant/tables",
+  asyncHandler(async (req, res) => {
+    const parsed2 = tablesInput.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const labels = parsed2.data.tables.map((table) => table.label);
+    if (new Set(labels).size !== labels.length) {
+      throw new HttpError(409, "CONFLICT", "Two tables cannot have the same name.");
+    }
+    const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
+    const existing = await prisma2.restaurantTable.findMany({
+      where: { restaurantId: restaurant.id },
+      select: { id: true, label: true, _count: { select: { reservations: true } } }
+    });
+    const saved = await prisma2.$transaction(async (tx) => {
+      for (const table of parsed2.data.tables) {
+        await tx.restaurantTable.upsert({
+          where: { restaurantId_label: { restaurantId: restaurant.id, label: table.label } },
+          update: { seats: table.seats, isActive: table.isActive ?? true },
+          create: { restaurantId: restaurant.id, label: table.label, seats: table.seats, isActive: table.isActive ?? true }
+        });
+      }
+      const kept = new Set(labels);
+      for (const table of existing) {
+        if (kept.has(table.label)) continue;
+        if (table._count.reservations > 0) {
+          await tx.restaurantTable.update({ where: { id: table.id }, data: { isActive: false } });
+        } else {
+          await tx.restaurantTable.delete({ where: { id: table.id } });
+        }
+      }
+      return tx.restaurantTable.findMany({
+        where: { restaurantId: restaurant.id },
+        orderBy: [{ createdAt: "asc" }],
+        select: { id: true, label: true, seats: true, isActive: true }
+      });
+    });
+    sendData(res, {
+      tables: saved,
+      seats: saved.filter((table) => table.isActive).reduce((sum, table) => sum + table.seats, 0)
+    });
+  })
+);
+providerOffersRouter.get(
   "/restaurant",
   asyncHandler(async (req, res) => {
     const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
@@ -54073,62 +54140,66 @@ bookingRouter.post(
     if (!restaurant || !restaurant.isActive || restaurant.verificationStatus !== "VERIFIED") {
       throw HttpError.notFound("That place is not taking bookings.");
     }
-    const [tables, taken] = await Promise.all([
-      prisma2.restaurantTable.findMany({ where: { restaurantId: restaurant.id, isActive: true } }),
-      prisma2.reservation.findMany({
-        where: {
-          restaurantId: restaurant.id,
-          status: { in: ["REQUESTED", "CONFIRMED", "SEATED"] },
-          startsAt: { gte: new Date(startsAt.getTime() - SITTING_MS), lte: new Date(startsAt.getTime() + SITTING_MS) }
-        },
-        select: { partySize: true, tableId: true }
-      })
-    ]);
-    const capacity = tables.reduce((sum, table) => sum + table.seats, 0);
-    const booked = taken.reduce((sum, row) => sum + row.partySize, 0);
-    if (capacity === 0) throw new HttpError(409, "CONFLICT", "That place has not opened its tables yet.");
-    if (booked + input2.partySize > capacity) {
-      throw new HttpError(409, "CONFLICT", "That time is full. Try a little earlier or later.");
-    }
-    const usedTables = new Set(taken.map((row) => row.tableId).filter(Boolean));
-    const freeTable = tables.find((table) => !usedTables.has(table.id) && table.seats >= input2.partySize) ?? null;
-    const existing = await prisma2.reservation.findFirst({
-      where: {
-        restaurantId: restaurant.id,
-        studentId,
-        status: { in: ["REQUESTED", "CONFIRMED"] },
-        startsAt: { gte: new Date(startsAt.getTime() - SITTING_MS), lte: new Date(startsAt.getTime() + SITTING_MS) }
-      }
-    });
-    if (existing) {
-      throw new HttpError(409, "CONFLICT", "You already have a booking at that time.", { reference: existing.reference });
-    }
-    const reservation = await prisma2.$transaction(async (tx) => {
-      const created = await tx.reservation.create({
-        data: {
-          reference: reference("T"),
-          restaurantId: restaurant.id,
-          tableId: freeTable?.id ?? null,
-          studentId,
-          startsAt,
-          partySize: input2.partySize,
-          contactPhone: input2.contactPhone,
-          note: input2.note ?? null
+    const created = await prisma2.$transaction(
+      async (tx) => {
+        await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", `tables:${restaurant.id}`);
+        const tables = await tx.restaurantTable.findMany({ where: { restaurantId: restaurant.id, isActive: true } });
+        const capacity = tables.reduce((sum, table) => sum + table.seats, 0);
+        if (capacity === 0) throw new HttpError(409, "CONFLICT", "That place has not opened its tables yet.");
+        const taken = await tx.reservation.findMany({
+          where: {
+            restaurantId: restaurant.id,
+            status: { in: ["REQUESTED", "CONFIRMED", "SEATED"] },
+            startsAt: { gte: new Date(startsAt.getTime() - SITTING_MS), lte: new Date(startsAt.getTime() + SITTING_MS) }
+          },
+          select: { partySize: true, tableId: true }
+        });
+        const booked = taken.reduce((sum, row2) => sum + row2.partySize, 0);
+        if (booked + input2.partySize > capacity) {
+          throw new HttpError(409, "CONFLICT", "That time is full. Try a little earlier or later.");
         }
-      });
-      await tx.reservationStatusEvent.create({
-        data: { reservationId: created.id, toStatus: "REQUESTED", actorId: studentId }
-      });
-      await notify(
-        tx,
-        restaurant.ownerId,
-        "OFFER",
-        ["\u062D\u062C\u0632 \u062A\u0631\u0627\u0628\u064A\u0632\u0629 \u062C\u062F\u064A\u062F", `\u062D\u062C\u0632 \u0644\u0640 ${input2.partySize} \u0623\u0641\u0631\u0627\u062F \u0641\u064A \xAB${restaurant.name}\xBB.`],
-        ["New table booking", `A booking for ${input2.partySize} at "${restaurant.name}".`],
-        { reservationId: created.id }
-      );
-      return created;
-    });
+        const usedTables = new Set(taken.map((row2) => row2.tableId).filter(Boolean));
+        const freeTable2 = tables.find((table) => !usedTables.has(table.id) && table.seats >= input2.partySize) ?? null;
+        const existing = await tx.reservation.findFirst({
+          where: {
+            restaurantId: restaurant.id,
+            studentId,
+            status: { in: ["REQUESTED", "CONFIRMED"] },
+            startsAt: { gte: new Date(startsAt.getTime() - SITTING_MS), lte: new Date(startsAt.getTime() + SITTING_MS) }
+          }
+        });
+        if (existing) {
+          throw new HttpError(409, "CONFLICT", "You already have a booking at that time.", { reference: existing.reference });
+        }
+        const row = await tx.reservation.create({
+          data: {
+            reference: reference("T"),
+            restaurantId: restaurant.id,
+            tableId: freeTable2?.id ?? null,
+            studentId,
+            startsAt,
+            partySize: input2.partySize,
+            contactPhone: input2.contactPhone,
+            note: input2.note ?? null
+          }
+        });
+        await tx.reservationStatusEvent.create({
+          data: { reservationId: row.id, toStatus: "REQUESTED", actorId: studentId }
+        });
+        await notify(
+          tx,
+          restaurant.ownerId,
+          "OFFER",
+          ["\u062D\u062C\u0632 \u062A\u0631\u0627\u0628\u064A\u0632\u0629 \u062C\u062F\u064A\u062F", `\u062D\u062C\u0632 \u0644\u0640 ${input2.partySize} \u0623\u0641\u0631\u0627\u062F \u0641\u064A \xAB${restaurant.name}\xBB.`],
+          ["New table booking", `A booking for ${input2.partySize} at "${restaurant.name}".`],
+          { reservationId: row.id }
+        );
+        return { reservation: row, table: freeTable2 };
+      },
+      { timeout: 15e3 }
+    );
+    const reservation = created.reservation;
+    const freeTable = created.table;
     sendData(
       res,
       {

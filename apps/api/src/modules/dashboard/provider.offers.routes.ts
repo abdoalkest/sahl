@@ -216,6 +216,84 @@ providerOffersRouter.delete(
 );
 
 /**
+ * The tables a shop actually has. Capacity used to be whatever the seed left;
+ * from here it is what the owner says, and the booking check reads these rows.
+ */
+providerOffersRouter.get(
+  '/restaurant/tables',
+  asyncHandler(async (req, res) => {
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const tables = await prisma.restaurantTable.findMany({
+      where: { restaurantId: restaurant.id },
+      orderBy: [{ createdAt: 'asc' }],
+      select: { id: true, label: true, seats: true, isActive: true },
+    });
+    sendData(res, {
+      tables,
+      seats: tables.filter((table) => table.isActive).reduce((sum, table) => sum + table.seats, 0),
+    });
+  }),
+);
+
+const tablesInput = z.object({
+  tables: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(40),
+        seats: z.coerce.number().int().min(1).max(20),
+        isActive: z.boolean().optional(),
+      }),
+    )
+    .max(40),
+});
+
+providerOffersRouter.put(
+  '/restaurant/tables',
+  asyncHandler(async (req, res) => {
+    const parsed = tablesInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const labels = parsed.data.tables.map((table) => table.label);
+    if (new Set(labels).size !== labels.length) {
+      throw new HttpError(409, 'CONFLICT', 'Two tables cannot have the same name.');
+    }
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const existing = await prisma.restaurantTable.findMany({
+      where: { restaurantId: restaurant.id },
+      select: { id: true, label: true, _count: { select: { reservations: true } } },
+    });
+    const saved = await prisma.$transaction(async (tx) => {
+      for (const table of parsed.data.tables) {
+        await tx.restaurantTable.upsert({
+          where: { restaurantId_label: { restaurantId: restaurant.id, label: table.label } },
+          update: { seats: table.seats, isActive: table.isActive ?? true },
+          create: { restaurantId: restaurant.id, label: table.label, seats: table.seats, isActive: table.isActive ?? true },
+        });
+      }
+      /* A table that is gone from the list keeps its row while a booking still
+         points at it, so a past booking never loses the table it sat at. */
+      const kept = new Set(labels);
+      for (const table of existing) {
+        if (kept.has(table.label)) continue;
+        if (table._count.reservations > 0) {
+          await tx.restaurantTable.update({ where: { id: table.id }, data: { isActive: false } });
+        } else {
+          await tx.restaurantTable.delete({ where: { id: table.id } });
+        }
+      }
+      return tx.restaurantTable.findMany({
+        where: { restaurantId: restaurant.id },
+        orderBy: [{ createdAt: 'asc' }],
+        select: { id: true, label: true, seats: true, isActive: true },
+      });
+    });
+    sendData(res, {
+      tables: saved,
+      seats: saved.filter((table) => table.isActive).reduce((sum, table) => sum + table.seats, 0),
+    });
+  }),
+);
+
+/**
  * The shop's own face: its logo. The offer card falls back to it when the offer
  * itself has no photograph, so a shop with a mark is never a blank tile.
  */

@@ -584,3 +584,37 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
   gap: 16px;
   align-items: end;
 }
+
+/* The shop's tables, as rows the owner edits in place. */
+.tables__list { display: grid; gap: 10px; }
+.tables__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px auto;
+  gap: 10px;
+  align-items: end;
+  min-inline-size: 0;
+}
+.tables__field { display: grid; gap: 4px; font-size: 13px; color: var(--ink-soft, #6b6459); }
+.tables__field input {
+  font: inherit;
+  font-size: 15px;
+  padding: 9px 12px;
+  border: 1px solid var(--line, #dcd6cb);
+  border-radius: 10px;
+  min-inline-size: 0;
+}
+.tables__remove {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-soft, #6b6459);
+  text-decoration: underline;
+  cursor: pointer;
+  padding-block-end: 12px;
+}
+.tables__foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-block-start: 14px; }
+@media (max-width: 520px) {
+  .tables__row { grid-template-columns: minmax(0, 1fr) 90px; }
+  .tables__remove { grid-column: 1 / -1; padding-block-end: 0; text-align: start; }
+}

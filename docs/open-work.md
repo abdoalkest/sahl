@@ -5,13 +5,17 @@ feature that is missing, not a fragment of one.
 
 ## Section 9 — functional gaps still open
 
-- **Restaurant tables.** A restaurant can take table bookings but cannot say
-  how many tables it has or how big they are; the booking panel reads whatever
-  the seed left. Needs a tables editor and a capacity check at booking time.
 - **Platform content.** The legal pages are static text in the web app. An
   admin cannot change the terms or the about text without a deploy.
 
 ## Done in section 9
+
+- **Restaurant tables.** The owner sets the tables and each one's chairs
+  (`GET/PUT /provider/restaurant/tables`), the reservation check reads those
+  rows instead of a fixed number, and the check plus the booking that uses it
+  run inside one transaction holding a per-restaurant advisory lock, so two
+  students asking for the last table cannot both get it.
+  `apps/api/test/tables.mjs` covers 14 cases including that race.
 
 - **Image management.** `POST /provider/images` takes a JPEG, PNG or WebP up to
   3 MB as the raw body, checks the leading bytes against the declared type, and

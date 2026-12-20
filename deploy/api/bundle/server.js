@@ -50299,23 +50299,43 @@ async function verifyPassword(password, stored) {
 // apps/api/src/lib/mailer.ts
 init_env();
 var SUBJECT = {
-  EMAIL_VERIFICATION: "\u0643\u0648\u062F \u062A\u0623\u0643\u064A\u062F \u0628\u0631\u064A\u062F\u0643 \u0641\u064A \u0633\u0647\u0644",
-  PHONE_VERIFICATION: "\u0643\u0648\u062F \u062A\u0623\u0643\u064A\u062F \u0645\u0648\u0628\u0627\u064A\u0644\u0643 \u0641\u064A \u0633\u0647\u0644",
-  PASSWORD_RESET: "\u0643\u0648\u062F \u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631 \u0641\u064A \u0633\u0647\u0644"
+  ar: {
+    EMAIL_VERIFICATION: "\u0643\u0648\u062F \u062A\u0623\u0643\u064A\u062F \u0628\u0631\u064A\u062F\u0643 \u0641\u064A \u0633\u0647\u0644",
+    PHONE_VERIFICATION: "\u0643\u0648\u062F \u062A\u0623\u0643\u064A\u062F \u0645\u0648\u0628\u0627\u064A\u0644\u0643 \u0641\u064A \u0633\u0647\u0644",
+    PASSWORD_RESET: "\u0643\u0648\u062F \u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631 \u0641\u064A \u0633\u0647\u0644"
+  },
+  en: {
+    EMAIL_VERIFICATION: "Confirm your email at SAHL",
+    PHONE_VERIFICATION: "Confirm your mobile at SAHL",
+    PASSWORD_RESET: "Reset your SAHL password"
+  }
 };
 var LINE = {
-  EMAIL_VERIFICATION: "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0643\u0648\u062F \u062F\u0647 \u0644\u062A\u0623\u0643\u064A\u062F \u0628\u0631\u064A\u062F\u0643 \u0641\u064A \u0633\u0647\u0644.",
-  PHONE_VERIFICATION: "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0643\u0648\u062F \u062F\u0647 \u0644\u062A\u0623\u0643\u064A\u062F \u0631\u0642\u0645 \u0645\u0648\u0628\u0627\u064A\u0644\u0643 \u0641\u064A \u0633\u0647\u0644.",
-  PASSWORD_RESET: "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0643\u0648\u062F \u062F\u0647 \u0644\u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0633\u0631 \u062C\u062F\u064A\u062F\u0629 \u0641\u064A \u0633\u0647\u0644."
+  ar: {
+    EMAIL_VERIFICATION: "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0643\u0648\u062F \u062F\u0647 \u0644\u062A\u0623\u0643\u064A\u062F \u0628\u0631\u064A\u062F\u0643 \u0641\u064A \u0633\u0647\u0644.",
+    PHONE_VERIFICATION: "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0643\u0648\u062F \u062F\u0647 \u0644\u062A\u0623\u0643\u064A\u062F \u0631\u0642\u0645 \u0645\u0648\u0628\u0627\u064A\u0644\u0643 \u0641\u064A \u0633\u0647\u0644.",
+    PASSWORD_RESET: "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0643\u0648\u062F \u062F\u0647 \u0644\u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0633\u0631 \u062C\u062F\u064A\u062F\u0629 \u0641\u064A \u0633\u0647\u0644."
+  },
+  en: {
+    EMAIL_VERIFICATION: "Use this code to confirm your email at SAHL.",
+    PHONE_VERIFICATION: "Use this code to confirm your mobile at SAHL.",
+    PASSWORD_RESET: "Use this code to set a new password at SAHL."
+  }
+};
+var FOOTER = {
+  ar: "\u0627\u0644\u0643\u0648\u062F \u0635\u0627\u0644\u062D 10 \u062F\u0642\u0627\u064A\u0642. \u0644\u0648 \u0645\u0634 \u0627\u0646\u062A \u0627\u0644\u0644\u064A \u0637\u0644\u0628\u062A\u0647\u060C \u062A\u062C\u0627\u0647\u0644 \u0627\u0644\u0631\u0633\u0627\u0644\u0629.",
+  en: "The code is valid for 10 minutes. If you did not ask for it, ignore this message."
 };
 var mailConfigured = Boolean(env2.emailApiKey && env2.emailFrom);
-async function sendCodeEmail(to, code, purpose) {
+async function sendCodeEmail(to, code, purpose, locale = "AR") {
   if (!mailConfigured) return false;
-  const text = `${LINE[purpose]}
+  const lang = locale === "EN" ? "en" : "ar";
+  const dir = lang === "ar" ? "rtl" : "ltr";
+  const text = `${LINE[lang][purpose]}
 
 ${code}
 
-\u0627\u0644\u0643\u0648\u062F \u0635\u0627\u0644\u062D 10 \u062F\u0642\u0627\u064A\u0642. \u0644\u0648 \u0645\u0634 \u0627\u0646\u062A \u0627\u0644\u0644\u064A \u0637\u0644\u0628\u062A\u0647\u060C \u062A\u062C\u0627\u0647\u0644 \u0627\u0644\u0631\u0633\u0627\u0644\u0629.`;
+${FOOTER[lang]}`;
   try {
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
@@ -50327,9 +50347,9 @@ ${code}
       body: JSON.stringify({
         sender: { name: "\u0633\u0647\u0644", email: env2.emailFrom },
         to: [{ email: to }],
-        subject: SUBJECT[purpose],
+        subject: SUBJECT[lang][purpose],
         textContent: text,
-        htmlContent: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.7;color:#0c1e17"><p>${LINE[purpose]}</p><p style="font-size:32px;letter-spacing:6px;font-weight:700;margin:24px 0">${code}</p><p style="color:#616b66">\u0627\u0644\u0643\u0648\u062F \u0635\u0627\u0644\u062D 10 \u062F\u0642\u0627\u064A\u0642. \u0644\u0648 \u0645\u0634 \u0627\u0646\u062A \u0627\u0644\u0644\u064A \u0637\u0644\u0628\u062A\u0647\u060C \u062A\u062C\u0627\u0647\u0644 \u0627\u0644\u0631\u0633\u0627\u0644\u0629.</p><p style="color:#616b66">\u0633\u0647\u0644 \xB7 \u0637\u0646\u0637\u0627</p></div>`
+        htmlContent: `<div dir="${dir}" style="font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.7;color:#0c1e17"><p>${LINE[lang][purpose]}</p><p style="font-size:32px;letter-spacing:6px;font-weight:700;margin:24px 0">${code}</p><p style="color:#616b66">${FOOTER[lang]}</p><p style="color:#616b66">${lang === "ar" ? "\u0633\u0647\u0644 \xB7 \u0637\u0646\u0637\u0627" : "SAHL \xB7 Tanta"}</p></div>`
       })
     });
     if (!response.ok) {
@@ -50347,6 +50367,8 @@ ${code}
 
 // apps/api/src/modules/auth/auth.service.ts
 var SESSION_DAYS = 30;
+var CODE_HOUR_MS = 60 * 60 * 1e3;
+var CODE_HOUR_LIMIT = 5;
 var CODE_MINUTES = 10;
 var CODE_ATTEMPTS = 5;
 var devCodeDelivery = env2.nodeEnv !== "production";
@@ -50385,6 +50407,12 @@ function codeHash(code, userId, purpose) {
   return (0, import_node_crypto5.createHash)("sha256").update(`${code}:${userId}:${purpose}`).digest("hex");
 }
 async function issueCode(prisma2, user, purpose) {
+  const recent = await prisma2.verificationCode.count({
+    where: { userId: user.id, createdAt: { gt: new Date(Date.now() - CODE_HOUR_MS) } }
+  });
+  if (recent >= CODE_HOUR_LIMIT) {
+    throw new HttpError(429, "RATE_LIMITED", "You asked for too many codes. Try again in an hour.");
+  }
   const code = String((0, import_node_crypto5.randomInt)(0, 1e6)).padStart(6, "0");
   const target = purpose === "PHONE_VERIFICATION" ? user.phone : user.email;
   await prisma2.$transaction([
@@ -50407,7 +50435,7 @@ async function issueCode(prisma2, user, purpose) {
     return { code, delivered: true };
   }
   if (purpose !== "PHONE_VERIFICATION" && mailConfigured) {
-    const sent = await sendCodeEmail(user.email, code, purpose);
+    const sent = await sendCodeEmail(user.email, code, purpose, user.preferredLocale);
     if (sent) return { code, delivered: true };
   }
   logger.warn("verification_code_not_delivered", {

@@ -9,6 +9,9 @@ import { logger } from '../../lib/logger.js';
 import { mailConfigured, sendCodeEmail } from '../../lib/mailer.js';
 
 const SESSION_DAYS = 30;
+/* One account gets five codes an hour; the platform's free mail plan is 300 a day. */
+const CODE_HOUR_MS = 60 * 60 * 1000;
+const CODE_HOUR_LIMIT = 5;
 const CODE_MINUTES = 10;
 const CODE_ATTEMPTS = 5;
 
@@ -76,6 +79,15 @@ async function issueCode(
   user: User,
   purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET',
 ): Promise<{ code: string; delivered: boolean }> {
+  /* Five codes an hour for one account, across every purpose. The free mail
+     plan is 300 messages a day for the whole platform, so a single account
+     must not be able to empty it. */
+  const recent = await prisma.verificationCode.count({
+    where: { userId: user.id, createdAt: { gt: new Date(Date.now() - CODE_HOUR_MS) } },
+  });
+  if (recent >= CODE_HOUR_LIMIT) {
+    throw new HttpError(429, 'RATE_LIMITED', 'You asked for too many codes. Try again in an hour.');
+  }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   const target = purpose === 'PHONE_VERIFICATION' ? user.phone : user.email;
   await prisma.$transaction([
@@ -98,7 +110,7 @@ async function issueCode(
     return { code, delivered: true };
   }
   if (purpose !== 'PHONE_VERIFICATION' && mailConfigured) {
-    const sent = await sendCodeEmail(user.email, code, purpose);
+    const sent = await sendCodeEmail(user.email, code, purpose, user.preferredLocale);
     if (sent) return { code, delivered: true };
   }
   logger.warn('verification_code_not_delivered', {

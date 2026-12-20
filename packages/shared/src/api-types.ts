@@ -38,6 +38,8 @@ export type OfferCard = {
   businessType: string;
   discountLabel: string | null;
   price: Money | null;
+  /** What the same thing cost before the discount, computed on the server. */
+  priceBefore: Money | null;
   imageUrl: string | null;
   endsAt: string | null;
 };

@@ -28,6 +28,27 @@ function discountLabel(
   return `${value.toFixed(2)} EGP`;
 }
 
+/**
+ * The price before the discount, from the one model that holds it: the offer
+ * stores what the student pays and how much comes off, and this turns the two
+ * into the "was / now" pair the cards show. Nothing is invented: a percentage
+ * of 100 or a discount that does not lower the price gives nothing back.
+ */
+export function priceBefore(
+  price: { toFixed(digits: number): string } | null,
+  type: 'PERCENTAGE' | 'FIXED_AMOUNT' | 'NONE',
+  value: { toFixed(digits: number): string } | null,
+): string | null {
+  if (!price || !value || type === 'NONE') return null;
+  const now = Number(price.toFixed(2));
+  const off = Number(value.toFixed(2));
+  if (!Number.isFinite(now) || !Number.isFinite(off) || now <= 0 || off <= 0) return null;
+  if (type === 'PERCENTAGE' && off >= 100) return null;
+  const before = type === 'PERCENTAGE' ? now / (1 - off / 100) : now + off;
+  if (!Number.isFinite(before) || before <= now) return null;
+  return before.toFixed(2);
+}
+
 export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> {
   const now = new Date();
 
@@ -75,6 +96,7 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
     businessType: offer.businessType,
     discountLabel: discountLabel(offer.discountType, offer.discountValue),
     price: money(offer.price),
+    priceBefore: priceBefore(offer.price, offer.discountType, offer.discountValue),
     imageUrl: offer.imageUrl,
     endsAt: offer.endsAt.toISOString(),
   }));

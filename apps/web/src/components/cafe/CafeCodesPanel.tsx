@@ -181,7 +181,10 @@ export function CafeCodesPanel({ scope }: { scope: 'student' | 'cafe' }) {
 
       {scope === 'cafe' && total !== null && (
         <p className="ops__sectionnote">
-          {L(`إجمالي الرسم المحسوب على المحاكاة: ${total} جنيه.`, `Simulated fee total: ${total} EGP.`)}
+          {L(
+            `إجمالي تقديري للمحاكاة: ${total} جنيه. ده مش إيراد ولا مبلغ محصّل من الكافيه — الأكواد بتتسجل بس، ومفيش فلوس بتتحرك.`,
+            `Estimated simulation total: ${total} EGP. This is not revenue and nothing was collected from the cafe — codes are only recorded, and no money moves.`,
+          )}
         </p>
       )}
     </section>

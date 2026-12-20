@@ -45,7 +45,10 @@ export function CafeFeeField() {
       <div className="ops__sectionhead">
         <h2 className="ops__sectiontitle">{L('رسم الكافيه لكل كود', 'Cafe fee per code')}</h2>
         <p className="ops__sectionnote">
-          {L('محاكاة: الرقم ده بيتحسب على كل استخدام ناجح، ومفيش أي تحصيل حقيقي.', 'Simulation: this is counted per successful redemption. No real charge.')}
+          {L(
+            'محاكاة: الرقم ده بيتسجل على كل استخدام ناجح كتقدير، ومفيش أي تحصيل أو مستحقات حقيقية على الكافيه — المنصة مش بتطالب بيه.',
+            'Simulation: this number is recorded per successful redemption as an estimate. No real charge or amount owed is created for the cafe.',
+          )}
         </p>
       </div>
       <form className="ops__row" onSubmit={save}>

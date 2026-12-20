@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { SERVICES, type CatalogRecord, type CatalogResults } from '@sahl/shared';
 import { z } from 'zod';
+import { priceBefore } from './public.service.js';
 
 export const serviceSchema = z.enum(SERVICES);
 const optionalDecimal = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/).optional();
@@ -56,7 +57,7 @@ export async function loadCatalog(prisma: PrismaClient, service: Service, filter
     const rows = await prisma.offer.findMany({skip,take,orderBy:[{endsAt:'asc'},{id:'asc'}],where:{id,status:'APPROVED',approvedAt:{not:null},approvedBy:{role:'ADMIN'},startsAt:{lte:now},endsAt:{gt:now},kind:parsedKind.data,area:areaMatch,price,category:category?{slug:category}:undefined,
       restaurant:{isActive:true,verificationStatus:'VERIFIED',owner:{status:'ACTIVE',deletedAt:null}},
       AND:[{OR:[{kind:'STUDENT_DISCOUNT'},{quantityAvailable:{gt:0}}]}, ...(q ? [{OR:[{title:contains(q)},{titleEn:contains(q)},{restaurant:{name:contains(q)}},{description:contains(q)}]}] : [])]},include:{restaurant:{select:{name:true,logoUrl:true,_count:{select:{tables:true}}}},category:{select:{nameAr:true,nameEn:true}}}});
-    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:r.code,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null,bookable:(r.restaurant?._count?.tables??0)>0}}));
+    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:r.code,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,priceBefore:priceBefore(r.price,r.discountType,r.discountValue),pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null,bookable:(r.restaurant?._count?.tables??0)>0}}));
   } else if(service === 'study-spots') {
     const category = keys.study.safeParse(kind);
     if (kind && !category.success) return {items:[],hasMore:false,page};

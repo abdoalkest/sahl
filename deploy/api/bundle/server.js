@@ -49597,10 +49597,6 @@ var SERVICE_BY_KEY = Object.fromEntries(
   SERVICE_CATALOGUE.map((service) => [service.key, service])
 );
 
-// apps/api/src/modules/public/public.routes.ts
-init_prisma();
-init_http();
-
 // apps/api/src/modules/public/public.service.ts
 var CARD_LIMIT = 6;
 function money(value) {
@@ -49610,6 +49606,16 @@ function discountLabel(type, value) {
   if (type === "NONE" || !value) return null;
   if (type === "PERCENTAGE") return `${value.toFixed(0)}%`;
   return `${value.toFixed(2)} EGP`;
+}
+function priceBefore(price2, type, value) {
+  if (!price2 || !value || type === "NONE") return null;
+  const now = Number(price2.toFixed(2));
+  const off = Number(value.toFixed(2));
+  if (!Number.isFinite(now) || !Number.isFinite(off) || now <= 0 || off <= 0) return null;
+  if (type === "PERCENTAGE" && off >= 100) return null;
+  const before = type === "PERCENTAGE" ? now / (1 - off / 100) : now + off;
+  if (!Number.isFinite(before) || before <= now) return null;
+  return before.toFixed(2);
 }
 async function loadPublicHome(prisma2) {
   const now = /* @__PURE__ */ new Date();
@@ -49656,6 +49662,7 @@ async function loadPublicHome(prisma2) {
     businessType: offer.businessType,
     discountLabel: discountLabel(offer.discountType, offer.discountValue),
     price: money(offer.price),
+    priceBefore: priceBefore(offer.price, offer.discountType, offer.discountValue),
     imageUrl: offer.imageUrl,
     endsAt: offer.endsAt.toISOString()
   }));
@@ -49702,6 +49709,8 @@ async function loadPublicHome(prisma2) {
 }
 
 // apps/api/src/modules/public/public.routes.ts
+init_prisma();
+init_http();
 init_zod();
 
 // apps/api/src/modules/public/catalog.ts
@@ -49777,7 +49786,7 @@ async function loadCatalog(prisma2, service, filters, id2) {
       restaurant: { isActive: true, verificationStatus: "VERIFIED", owner: { status: "ACTIVE", deletedAt: null } },
       AND: [{ OR: [{ kind: "STUDENT_DISCOUNT" }, { quantityAvailable: { gt: 0 } }] }, ...q ? [{ OR: [{ title: contains(q) }, { titleEn: contains(q) }, { restaurant: { name: contains(q) } }, { description: contains(q) }] }] : []]
     }, include: { restaurant: { select: { name: true, logoUrl: true, _count: { select: { tables: true } } } }, category: { select: { nameAr: true, nameEn: true } } } });
-    items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn, description: r.description, descriptionEn: r.descriptionEn, area: r.area, price: optionalMoney(r.price), provider: r.restaurant?.name, kind: r.kind, images: r.imageUrl ? [r.imageUrl] : r.restaurant?.logoUrl ? [r.restaurant.logoUrl] : [], extras: { category: r.category?.[filters.locale === "ar" ? "nameAr" : "nameEn"] ?? null, endsAt: r.endsAt.toISOString(), code: r.code, terms: r.terms, discountType: r.discountType, discount: r.discountValue?.toFixed(2) ?? null, pickup: r.pickupEnabled, delivery: r.deliveryEnabled, deliveryFee: optionalMoney(r.deliveryFee) ?? null, minutes: r.preparationMinutes, quantity: r.quantityAvailable, restaurantId: r.restaurantId ?? null, bookable: (r.restaurant?._count?.tables ?? 0) > 0 } }));
+    items = rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn, description: r.description, descriptionEn: r.descriptionEn, area: r.area, price: optionalMoney(r.price), provider: r.restaurant?.name, kind: r.kind, images: r.imageUrl ? [r.imageUrl] : r.restaurant?.logoUrl ? [r.restaurant.logoUrl] : [], extras: { category: r.category?.[filters.locale === "ar" ? "nameAr" : "nameEn"] ?? null, endsAt: r.endsAt.toISOString(), code: r.code, terms: r.terms, discountType: r.discountType, discount: r.discountValue?.toFixed(2) ?? null, priceBefore: priceBefore(r.price, r.discountType, r.discountValue), pickup: r.pickupEnabled, delivery: r.deliveryEnabled, deliveryFee: optionalMoney(r.deliveryFee) ?? null, minutes: r.preparationMinutes, quantity: r.quantityAvailable, restaurantId: r.restaurantId ?? null, bookable: (r.restaurant?._count?.tables ?? 0) > 0 } }));
   } else if (service === "study-spots") {
     const category2 = keys.study.safeParse(kind);
     if (kind && !category2.success) return { items: [], hasMore: false, page };
@@ -49937,6 +49946,7 @@ publicRouter.get(
             discountType: offer.discountType,
             discountValue: offer.discountValue?.toFixed(2) ?? null,
             price: offer.price?.toFixed(2) ?? null,
+            priceBefore: priceBefore(offer.price, offer.discountType, offer.discountValue),
             terms: offer.terms,
             endsAt: offer.endsAt.toISOString()
           } : null

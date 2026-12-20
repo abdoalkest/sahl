@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { SERVICE_CATALOGUE } from '@sahl/shared';
+import { priceBefore } from './public.service.js';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { logger } from '../../lib/logger.js';
@@ -140,6 +141,7 @@ publicRouter.get(
                 discountType: offer.discountType,
                 discountValue: offer.discountValue?.toFixed(2) ?? null,
                 price: offer.price?.toFixed(2) ?? null,
+                priceBefore: priceBefore(offer.price, offer.discountType, offer.discountValue),
                 terms: offer.terms,
                 endsAt: offer.endsAt.toISOString(),
               }

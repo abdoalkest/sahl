@@ -127,8 +127,16 @@ export function OfferResultCard({ item }: { item: OfferCard }) {
           {pick(BUSINESS_TYPE_LABELS[item.businessType as keyof typeof BUSINESS_TYPE_LABELS] ?? { ar: '', en: '' })}
         </p>
         {item.price && (
-          <p className="offer-card__meta">
-            {formatMoney(item.price, locale)}
+          <p className="offer-card__price">
+            {item.priceBefore && (
+              <s className="offer-card__was">
+                {locale === 'ar' ? 'كان' : 'was'} {formatMoney(item.priceBefore, locale)}
+              </s>
+            )}
+            <span className="offer-card__now">
+              {item.priceBefore ? (locale === 'ar' ? 'دلوقتي ' : 'now ') : ''}
+              {formatMoney(item.price, locale)}
+            </span>
           </p>
         )}
         {item.discountLabel && (

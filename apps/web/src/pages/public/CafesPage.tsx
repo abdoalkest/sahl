@@ -21,7 +21,15 @@ type Cafe = {
   area: string;
   address: string;
   logoUrl: string | null;
-  offer: { id: string; title: string; discountType: string; discountValue: string | null; price: string | null; terms: string | null } | null;
+  offer: {
+    id: string;
+    title: string;
+    discountType: string;
+    discountValue: string | null;
+    price: string | null;
+    priceBefore: string | null;
+    terms: string | null;
+  } | null;
 };
 
 export function CafesPage() {
@@ -107,7 +115,16 @@ export function CafesPage() {
                           <span className="result-card__dealchip">
                             {L('خصم تجريبي', 'Demo discount')} {cafe.offer.discountType === 'PERCENTAGE' ? `${Number(cafe.offer.discountValue)}%` : formatMoney(cafe.offer.discountValue, locale)}
                           </span>
-                          {cafe.offer.price && <span className="result-card__studentprice">{formatMoney(cafe.offer.price, locale)}</span>}
+                          {cafe.offer.price && (
+                            <span className="result-card__studentprice">
+                              {cafe.offer.priceBefore && (
+                                <s className="result-card__was">
+                                  {L('كان', 'was')} {formatMoney(cafe.offer.priceBefore, locale)}
+                                </s>
+                              )}{' '}
+                              {formatMoney(cafe.offer.price, locale)}
+                            </span>
+                          )}
                         </span>
                         <p className="result-card__meta">{L('الكود صالح 7 أيام، واستخدام واحد بس.', 'The code lasts 7 days and works once.')}</p>
                       </>

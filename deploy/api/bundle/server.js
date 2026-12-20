@@ -52760,6 +52760,85 @@ adminOverviewRouter.get(
     });
   })
 );
+function parseDay(value, fallback) {
+  if (typeof value !== "string" || value.trim() === "") return fallback;
+  const date5 = new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value);
+  return Number.isNaN(date5.getTime()) ? fallback : date5;
+}
+adminOverviewRouter.get(
+  "/reports/finance",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const to = parseDay(req.query.to, /* @__PURE__ */ new Date());
+    const from = parseDay(req.query.from, new Date(to.getTime() - 30 * 864e5));
+    const until = new Date(to.getTime() + (String(req.query.to ?? "").length === 10 ? 864e5 : 0));
+    if (from.getTime() > until.getTime()) {
+      throw new HttpError(422, "VALIDATION_ERROR", "The start of the period is after its end.");
+    }
+    const [byStatus, fees, codesIssued] = await Promise.all([
+      prisma2.order.groupBy({
+        by: ["status"],
+        where: { createdAt: { gte: from, lt: until } },
+        _count: { _all: true },
+        _sum: { total: true }
+      }),
+      prisma2.cafeCode.aggregate({
+        where: { status: "REDEEMED", redeemedAt: { gte: from, lt: until } },
+        _count: { _all: true },
+        _sum: { feeAmount: true }
+      }),
+      prisma2.cafeCode.count({ where: { issuedAt: { gte: from, lt: until } } })
+    ]);
+    const cancelled = /* @__PURE__ */ new Set(["CANCELLED"]);
+    const statuses = byStatus.map((row) => ({
+      status: row.status,
+      orders: row._count._all,
+      value: Number(row._sum.total ?? 0),
+      counted: !cancelled.has(row.status)
+    })).sort((a, b) => a.status.localeCompare(b.status));
+    const counted = statuses.filter((row) => row.counted);
+    const orderValue = counted.reduce((sum, row) => sum + row.value, 0);
+    const orderCount = counted.reduce((sum, row) => sum + row.orders, 0);
+    const platformRevenue = Number(fees._sum.feeAmount ?? 0);
+    const report = {
+      from: from.toISOString(),
+      to: until.toISOString(),
+      orders: {
+        completed: statuses.filter((row) => row.status === "COMPLETED").reduce((sum, row) => sum + row.orders, 0),
+        cancelled: statuses.filter((row) => !row.counted).reduce((sum, row) => sum + row.orders, 0),
+        counted: orderCount,
+        value: orderValue.toFixed(2),
+        byStatus: statuses.map((row) => ({ ...row, value: row.value.toFixed(2) }))
+      },
+      platform: {
+        currency: "EGP",
+        revenue: platformRevenue.toFixed(2),
+        redeemedCodes: fees._count._all,
+        issuedCodes: codesIssued
+      }
+    };
+    if (req.query.format === "csv") {
+      const line = (cells) => cells.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",");
+      const rows = [
+        line(["section", "key", "orders", "amount"]),
+        line(["orders", "all counted", orderCount, orderValue.toFixed(2)]),
+        ...statuses.map((row) => line(["orders", row.status, row.orders, row.value.toFixed(2)])),
+        line(["platform", "redeemed codes", fees._count._all, platformRevenue.toFixed(2)]),
+        line(["platform", "issued codes", codesIssued, ""])
+      ];
+      res.setHeader("content-type", "text/csv; charset=utf-8");
+      res.setHeader(
+        "content-disposition",
+        `attachment; filename="sahl-finance-${from.toISOString().slice(0, 10)}-${until.toISOString().slice(0, 10)}.csv"`
+      );
+      res.send(`\uFEFF${rows.join("\n")}
+`);
+      return;
+    }
+    sendData(res, { report });
+  })
+);
 
 // apps/api/src/modules/dashboard/admin.phone.routes.ts
 var import_express12 = __toESM(require_express2(), 1);

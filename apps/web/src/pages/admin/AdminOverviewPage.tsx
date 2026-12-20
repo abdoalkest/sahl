@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, catalogRequest, type AdminComplaintRow, type AdminOverview } from '../../lib/api';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { FinancePanel } from './FinancePanel';
 import { COMPLAINT, COMPLAINT_CATEGORY, DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
 import { AdminOffersPanel } from '../dashboard/AdminOffersPanel';
 import { AdminInboxPanel } from '../dashboard/AdminInboxPanel';
@@ -435,6 +436,8 @@ export function AdminOverviewPage() {
           </Button>
         </div>
       </OpsSection>
+
+      <FinancePanel />
 
       <AdminInboxPanel />
       <AdminPagesPanel />

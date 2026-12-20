@@ -385,9 +385,25 @@ export type VehicleInput = {
   seats: number;
 };
 
+
+export type FinanceReport = {
+  from: string;
+  to: string;
+  orders: {
+    completed: number;
+    cancelled: number;
+    counted: number;
+    value: string;
+    byStatus: { status: string; orders: number; value: string; counted: boolean }[];
+  };
+  platform: { currency: string; revenue: string; redeemedCodes: number; issuedCodes: number };
+};
+
 export const api = {
   bookRide: (body: { tripId: string; seats: number; note?: string }) =>
     postJson<{ booking: { id: string; reference: string; status: string; seats: number; totalAmount: string } }>('/me/ride-bookings', body),
+  finance: (from: string, to: string) =>
+    catalogRequest<{ report: FinanceReport }>(`/admin/reports/finance?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   vehicles: () => catalogRequest<{ vehicles: VehicleRow[] }>('/provider/vehicles'),
   addVehicle: (body: VehicleInput) => postJson<{ vehicle: VehicleRow }>('/provider/vehicles', body),
   updateVehicle: (id: string, body: Partial<VehicleInput>) => patchJson<{ vehicle: VehicleRow }>(`/provider/vehicles/${id}`, body),

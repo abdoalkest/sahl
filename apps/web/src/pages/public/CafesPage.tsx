@@ -136,6 +136,9 @@ export function CafesPage() {
                       </p>
                     ) : (
                       <div className="cafe-card__acts">
+                        <Button variant="ghost" to={`/contact?place=${cafe.id}`}>
+                          {L('كلّم المكان', 'Message the place')}
+                        </Button>
                         <Button loading={busy === cafe.id} onClick={() => void takeCode(cafe)}>
                           {state.status === 'signedIn' ? L('خد كود', 'Take a code') : L('سجّل دخول وخد كود', 'Sign in and take a code')}
                         </Button>

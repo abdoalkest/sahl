@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { SERVICE_CATALOGUE } from '@sahl/shared';
 import { ArrowForwardIcon, SERVICE_ICONS } from '../../components/icons';
 import { Badge, Button, Input, Select, Textarea } from '../../components/ui/primitives';
@@ -50,12 +51,16 @@ export function Information({page}:{page:Info}) {
 }
 function ContactForm(){
  const {locale}=useLocale(); const tx=(s:Text)=>s[locale==='ar'?0:1];
+ /* A message opened from a place page carries that place; the form is the
+    only thing that says so - a general visit stays general. */
+ const place=new URLSearchParams(useLocation().search).get('place');
  const [state,setState]=useState<'idle'|'submitting'|'done'|'error'|'validation'>('idle');
- async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const body=Object.fromEntries(new FormData(e.currentTarget));setState('submitting');try{await catalogRequest('/public/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});setState('done');}catch(err){setState(err instanceof ApiRequestError&&err.code==='VALIDATION_ERROR'?'validation':'error');}}
+ async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const body:Record<string,unknown>=Object.fromEntries(new FormData(e.currentTarget));if(place)body.restaurantId=place;setState('submitting');try{await catalogRequest('/public/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});setState('done');}catch(err){setState(err instanceof ApiRequestError&&err.code==='VALIDATION_ERROR'?'validation':'error');}}
  return <form className="sahl-card catalog__form" onSubmit={submit}>
   <Input name="fullName" label={tx(['الاسم','Name'])} autoComplete="name" required minLength={2} maxLength={100}/><Input name="email" label={tx(['البريد الإلكتروني','Email'])} type="email" autoComplete="email" required maxLength={254} dir="ltr"/>
   <Select name="topic" label={tx(['نوع الاستفسار','Topic'])}>{Object.entries({GENERAL:['استفسار عام','General enquiry'],SUPPORT:['الدعم','Support'],PARTNERSHIP:['الشراكات','Partnerships'],PRIVACY:['الخصوصية','Privacy']} as const).map(([k,v])=><option key={k} value={k}>{tx(v)}</option>)}</Select>
   <Textarea name="message" label={tx(['رسالتك','Message'])} required minLength={10} maxLength={2000}/><div hidden><input name="website" tabIndex={-1} autoComplete="off"/></div>
+  {place&&<p className="catalog__note">{tx(['الرسالة هتوصل للمكان اللي فتحت منه الصفحة، والإدارة بتشوفها كمان.','This message goes to the place you came from, and admins can see it too.'])}</p>}
   <Button type="submit" loading={state==='submitting'} disabled={state==='done'}>{tx(['ابعث الرسالة','Send message'])}</Button>
   {state==='done'&&<p role="status">{tx(['الرسالة اتسجلت.','Your message was recorded.'])}</p>}
   {(state==='error'||state==='validation')&&<p role="alert">{state==='validation'?tx(['راجع البيانات وطول الرسالة.','Check your details and message length.']):tx(['الرسالة ما اتسجلتش. جرّب تاني بعد شوية.','The message was not recorded. Try again later.'])}</p>}

@@ -83,14 +83,22 @@ publicRouter.get(
   }),
 );
 
-const contactSchema = z.object({fullName:z.string().trim().min(2).max(100),email:z.email().max(254),topic:z.enum(['GENERAL','SUPPORT','PARTNERSHIP','PRIVACY']),message:z.string().trim().min(10).max(2000),website:z.literal('').optional()}).strict();
+const contactSchema = z.object({fullName:z.string().trim().min(2).max(100),email:z.email().max(254),topic:z.enum(['GENERAL','SUPPORT','PARTNERSHIP','PRIVACY']),message:z.string().trim().min(10).max(2000),website:z.literal('').optional(),restaurantId:z.string().trim().min(1).max(40).optional().nullable()}).strict();
 publicRouter.post('/contact', sensitiveLimit({ windowMs: 60 * 60_000, limit: 3, name: 'contact' }), asyncHandler(async (req,res) => {
   if (req.get('sec-fetch-site') === 'cross-site') throw new HttpError(403,'FORBIDDEN','Cross-site requests are not permitted.');
   if (!req.is('application/json')) throw HttpError.validation(null);
-  const {website: _website,...data}=contactSchema.parse(req.body);
+  const {website: _website,restaurantId,...data}=contactSchema.parse(req.body);
   const prisma=getPrisma();
   if(!prisma) throw HttpError.databaseNotConfigured();
-  try { await prisma.contactMessage.create({data,select:{id:true}}); }
+  /* The place the message is about is the one the form was opened from, and
+     it has to be a real place: a made-up id would hide the message from
+     everyone. No id means a general message that only the admin sees. */
+  let about: string | null = null;
+  if (restaurantId) {
+    const place = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { id: true } });
+    about = place?.id ?? null;
+  }
+  try { await prisma.contactMessage.create({data:{...data,restaurantId:about},select:{id:true}}); }
   catch { throw HttpError.databaseUnavailable(); }
   sendData(res,{received:true},201);
 }));

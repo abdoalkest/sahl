@@ -34,7 +34,7 @@ async function call(token, path, method = 'GET', body) {
   return { status: response.status, body: await response.json().catch(() => null) };
 }
 
-const made = { users: [], messages: [] };
+const made = { users: [], messages: [], restaurants: [] };
 const tag = randomUUID().slice(0, 8);
 
 try {
@@ -72,9 +72,45 @@ try {
 
   const filtered = await call(adminToken, '/admin/contact-messages?status=CLOSED');
   check('the list filters by status', (filtered.body?.data?.messages ?? []).some((item) => item.id === message.id), filtered.status);
+
+  /* A message about a place belongs to that place's owner; a general message
+     belongs to the admin alone. */
+  const ownerA = (await prisma.user.create({ data: { email: `ownera-${tag}@example.invalid`, phone: `+2013${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب أ', role: 'RESTAURANT_OWNER' }, select: { id: true } })).id;
+  const ownerB = (await prisma.user.create({ data: { email: `ownerb-${tag}@example.invalid`, phone: `+2013${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب ب', role: 'RESTAURANT_OWNER' }, select: { id: true } })).id;
+  made.users.push(ownerA, ownerB);
+  const placeA = (await prisma.restaurant.create({ data: { ownerId: ownerA, name: `مكان أ ${tag}`, slug: `place-a-${tag}`, businessType: 'CAFE', addressLine: 'شارع الجيش', area: 'CENTER', phone: '+20400000000' }, select: { id: true } })).id;
+  const placeB = (await prisma.restaurant.create({ data: { ownerId: ownerB, name: `مكان ب ${tag}`, slug: `place-b-${tag}`, businessType: 'RESTAURANT', addressLine: 'شارع البحر', area: 'CENTER', phone: '+20400000001' }, select: { id: true } })).id;
+  made.restaurants.push(placeA, placeB);
+
+  const aboutA = await fetch(`${BASE}/public/contact`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ fullName: 'طالب سائل', email: `about-${tag}@example.invalid`, topic: 'SUPPORT', message: 'الطلب وصل بارد من فضلكم راجعوه', restaurantId: placeA }) });
+  check('a message from a place page is accepted', aboutA.status === 201 || aboutA.status === 200, aboutA.status);
+  const general = await fetch(`${BASE}/public/contact`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ fullName: 'طالب سائل', email: `general-${tag}@example.invalid`, topic: 'GENERAL', message: 'سؤال عام عن المنصة من غير مكان' }) });
+  check('a general message is accepted', general.status === 201 || general.status === 200, general.status);
+
+  const stored = await prisma.contactMessage.findMany({ where: { email: { in: [`about-${tag}@example.invalid`, `general-${tag}@example.invalid`] } }, select: { id: true, email: true, restaurantId: true } });
+  made.messages.push(...stored.map((row) => row.id));
+  check('the place is kept on the message', stored.find((row) => row.email.startsWith('about-'))?.restaurantId === placeA, JSON.stringify(stored));
+  check('a general message carries no place', stored.find((row) => row.email.startsWith('general-'))?.restaurantId === null, JSON.stringify(stored));
+
+  const tokenA = await sessionFor(ownerA);
+  const tokenB = await sessionFor(ownerB);
+  const mineA = await call(tokenA, '/provider/contact-messages');
+  const idsA = (mineA.body?.data?.messages ?? []).map((row) => row.email);
+  check('a place owner sees what was written about the place', idsA.includes(`about-${tag}@example.invalid`), JSON.stringify(idsA));
+  check('a place owner does not see a general message', !idsA.includes(`general-${tag}@example.invalid`), JSON.stringify(idsA));
+  const mineB = await call(tokenB, '/provider/contact-messages');
+  const idsB = (mineB.body?.data?.messages ?? []).map((row) => row.email);
+  check('another owner sees none of it', !idsB.includes(`about-${tag}@example.invalid`), JSON.stringify(idsB));
+  const ownerAdmin = await call(tokenA, '/admin/contact-messages');
+  check('a place owner cannot open the admin inbox', ownerAdmin.status === 403, ownerAdmin.status);
+  const adminAll = await call(adminToken, '/admin/contact-messages');
+  const allEmails = (adminAll.body?.data?.messages ?? []).map((row) => row.email);
+  check('the admin sees every message', allEmails.includes(`about-${tag}@example.invalid`) && allEmails.includes(`general-${tag}@example.invalid`), JSON.stringify(allEmails).slice(0, 120));
 } finally {
   await prisma.$executeRawUnsafe('DELETE FROM contact_message_events WHERE message_id = ANY($1)', made.messages).catch(() => {});
   await prisma.contactMessage.deleteMany({ where: { id: { in: made.messages } } }).catch(() => {});
+  await prisma.contactMessage.deleteMany({ where: { email: { contains: tag } } }).catch(() => {});
+  await prisma.restaurant.deleteMany({ where: { id: { in: made.restaurants } } }).catch(() => {});
   await prisma.auditLog.deleteMany({ where: { actorId: { in: made.users } } }).catch(() => {});
   await prisma.userSession.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});
   await prisma.user.deleteMany({ where: { id: { in: made.users } } }).catch(() => {});

@@ -17,12 +17,18 @@ feature that is missing, not a fragment of one.
   the seed left. Needs a tables editor and a capacity check at booking time.
 - **Platform content.** The legal pages are static text in the web app. An
   admin cannot change the terms or the about text without a deploy.
-- **Reviews.** The model exists (`Review`, tied to a completed transaction) but
-  there is no route to write one and no place to read one.
-- **Contact messages.** The contact form writes `ContactMessage` rows; there is
-  no admin screen listing them or marking them handled.
 
 ## Done in section 9
+
+- **Contact inbox.** `GET /admin/contact-messages` lists messages and
+  `POST /admin/contact-messages/:id/status` answers or closes one, keeping the
+  answer in `contact_message_events`. A message opened from a place page
+  carries that place in the nullable `contact_messages."restaurantId"`
+  (`apps/api/scripts/add-contact-restaurant.sql`); the place's owner reads only
+  its own messages at `GET /provider/contact-messages`, and a general message
+  stays with the admin. `apps/api/test/inbox.mjs` covers 16 cases.
+- **Reviews.** A review can be written after a completed transaction and read
+  on the service it belongs to; `apps/api/test/reviews.mjs` covers it.
 
 - **Saved list.** `GET/POST/DELETE /me/favorites`, the save action on the cafes
   page, and the saved list on the student's day page with a remove action.

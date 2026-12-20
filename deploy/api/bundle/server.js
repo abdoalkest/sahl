@@ -50016,15 +50016,20 @@ publicRouter.get(
     sendData(res, { query: q, groups });
   })
 );
-var contactSchema = external_exports.object({ fullName: external_exports.string().trim().min(2).max(100), email: external_exports.email().max(254), topic: external_exports.enum(["GENERAL", "SUPPORT", "PARTNERSHIP", "PRIVACY"]), message: external_exports.string().trim().min(10).max(2e3), website: external_exports.literal("").optional() }).strict();
+var contactSchema = external_exports.object({ fullName: external_exports.string().trim().min(2).max(100), email: external_exports.email().max(254), topic: external_exports.enum(["GENERAL", "SUPPORT", "PARTNERSHIP", "PRIVACY"]), message: external_exports.string().trim().min(10).max(2e3), website: external_exports.literal("").optional(), restaurantId: external_exports.string().trim().min(1).max(40).optional().nullable() }).strict();
 publicRouter.post("/contact", sensitiveLimit({ windowMs: 60 * 6e4, limit: 3, name: "contact" }), asyncHandler(async (req, res) => {
   if (req.get("sec-fetch-site") === "cross-site") throw new HttpError(403, "FORBIDDEN", "Cross-site requests are not permitted.");
   if (!req.is("application/json")) throw HttpError.validation(null);
-  const { website: _website, ...data } = contactSchema.parse(req.body);
+  const { website: _website, restaurantId, ...data } = contactSchema.parse(req.body);
   const prisma2 = getPrisma();
   if (!prisma2) throw HttpError.databaseNotConfigured();
+  let about = null;
+  if (restaurantId) {
+    const place = await prisma2.restaurant.findUnique({ where: { id: restaurantId }, select: { id: true } });
+    about = place?.id ?? null;
+  }
   try {
-    await prisma2.contactMessage.create({ data, select: { id: true } });
+    await prisma2.contactMessage.create({ data: { ...data, restaurantId: about }, select: { id: true } });
   } catch {
     throw HttpError.databaseUnavailable();
   }
@@ -54367,7 +54372,7 @@ async function ensure(prisma2) {
   ensured = true;
 }
 var SELECT_SQL = `
-  SELECT m.id, m."fullName" AS full_name, m.email, m.phone, m.topic, m.message,
+  SELECT m.id, m."restaurantId" AS restaurant_id, m."fullName" AS full_name, m.email, m.phone, m.topic, m.message,
          m."handledAt" AS handled_at, m."createdAt" AS created_at,
          COALESCE(e.status, 'NEW') AS status, e.reply, e.created_at AS replied_at
   FROM contact_messages m
@@ -54379,6 +54384,7 @@ var SELECT_SQL = `
 function shape3(row) {
   return {
     id: row.id,
+    restaurantId: row.restaurant_id,
     fullName: row.full_name,
     email: row.email,
     phone: row.phone,
@@ -54391,6 +54397,26 @@ function shape3(row) {
     createdAt: row.created_at.toISOString()
   };
 }
+var ownerInboxRouter = (0, import_express17.Router)();
+ownerInboxRouter.use(requireAuth, requireRole("RESTAURANT_OWNER", "PROPERTY_OWNER", "DRIVER"));
+ownerInboxRouter.get(
+  "/contact-messages",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    await ensure(prisma2);
+    const places = await prisma2.restaurant.findMany({ where: { ownerId: req.auth.userId }, select: { id: true } });
+    if (places.length === 0) {
+      sendData(res, { messages: [] });
+      return;
+    }
+    const rows = await prisma2.$queryRawUnsafe(
+      `${SELECT_SQL} WHERE m."restaurantId" = ANY($1) ORDER BY m."createdAt" DESC LIMIT 60`,
+      places.map((place) => place.id)
+    );
+    sendData(res, { messages: rows.map(shape3) });
+  })
+);
 inboxRouter.get(
   "/contact-messages",
   asyncHandler(async (req, res) => {
@@ -54904,6 +54930,7 @@ function createApp() {
   app2.use("/api/v1/public", publicReviewsRouter);
   app2.use("/api/v1/admin", adminReviewsRouter);
   app2.use("/api/v1/admin", inboxRouter);
+  app2.use("/api/v1/provider", ownerInboxRouter);
   app2.use("/api/v1", bookingRouter);
   app2.use("/api/v1", aiRouter);
   app2.use("/api/v1", complaintRouter);

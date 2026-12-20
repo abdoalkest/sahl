@@ -40,6 +40,7 @@ async function ensure(prisma: Prisma): Promise<void> {
 
 type Row = {
   id: string;
+  restaurant_id: string | null;
   full_name: string;
   email: string;
   phone: string | null;
@@ -53,7 +54,7 @@ type Row = {
 };
 
 const SELECT_SQL = `
-  SELECT m.id, m."fullName" AS full_name, m.email, m.phone, m.topic, m.message,
+  SELECT m.id, m."restaurantId" AS restaurant_id, m."fullName" AS full_name, m.email, m.phone, m.topic, m.message,
          m."handledAt" AS handled_at, m."createdAt" AS created_at,
          COALESCE(e.status, 'NEW') AS status, e.reply, e.created_at AS replied_at
   FROM contact_messages m
@@ -66,6 +67,7 @@ const SELECT_SQL = `
 function shape(row: Row) {
   return {
     id: row.id,
+    restaurantId: row.restaurant_id,
     fullName: row.full_name,
     email: row.email,
     phone: row.phone,
@@ -78,6 +80,29 @@ function shape(row: Row) {
     createdAt: row.created_at.toISOString(),
   };
 }
+
+/** The business sees only what was written about its own place. */
+export const ownerInboxRouter = Router();
+ownerInboxRouter.use(requireAuth, requireRole('RESTAURANT_OWNER', 'PROPERTY_OWNER', 'DRIVER'));
+
+ownerInboxRouter.get(
+  '/contact-messages',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    await ensure(prisma);
+    const places = await prisma.restaurant.findMany({ where: { ownerId: req.auth!.userId }, select: { id: true } });
+    if (places.length === 0) {
+      sendData(res, { messages: [] });
+      return;
+    }
+    const rows = await prisma.$queryRawUnsafe<Row[]>(
+      `${SELECT_SQL} WHERE m."restaurantId" = ANY($1) ORDER BY m."createdAt" DESC LIMIT 60`,
+      places.map((place) => place.id),
+    );
+    sendData(res, { messages: rows.map(shape) });
+  }),
+);
 
 inboxRouter.get(
   '/contact-messages',

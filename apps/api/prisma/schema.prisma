@@ -673,6 +673,7 @@ enum BusinessType {
 /// no public restaurant page. This table exists so an offer has a real provider
 /// to hang off, with its verification state and its contact details.
 model Restaurant {
+  contactMessages ContactMessage[]
   id                 String             @id @default(cuid())
   ownerId            String
   owner              User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
@@ -1416,9 +1417,14 @@ model ContactMessage {
   phone     String?
   topic     String
   message   String
+  /// The place the message was written about, when it started from that
+  /// place's page. Null means it is a general message for the admin only.
+  restaurantId String?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
   handledAt DateTime? @db.Timestamptz(6)
   createdAt DateTime  @default(now()) @db.Timestamptz(6)
 
+  @@index([restaurantId, createdAt])
   @@index([handledAt, createdAt])
   @@map("contact_messages")
 }

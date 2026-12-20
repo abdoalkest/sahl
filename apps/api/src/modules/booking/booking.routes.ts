@@ -97,7 +97,7 @@ bookingRouter.post(
         },
       });
       await notify(
-        prisma,
+        tx as unknown as PrismaClient,
         trip.driverProfile.userId,
         'RIDE',
         ['طلب مقعد جديد', `طلب مقعد على رحلتك إلى ${trip.destinationLabel}.`],
@@ -176,7 +176,7 @@ bookingRouter.post(
         data: { requestId: created.id, toStatus: 'SUBMITTED', actorId: studentId },
       });
       await notify(
-        prisma,
+        tx as unknown as PrismaClient,
         property.ownerProfile.userId,
         'HOUSING',
         ['طلب سكن جديد', `طالب بعت طلب على «${property.title}».`],
@@ -330,7 +330,7 @@ bookingRouter.post(
         }
       }
       await notify(
-        prisma,
+        tx as unknown as PrismaClient,
         offer.restaurant!.ownerId,
         'OFFER',
         ['طلب جديد', `طلب جديد على «${offer.title}».`],
@@ -741,7 +741,7 @@ bookingRouter.post(
         data: { reservationId: created.id, toStatus: 'REQUESTED', actorId: studentId },
       });
       await notify(
-        prisma,
+        tx as unknown as PrismaClient,
         restaurant.ownerId,
         'OFFER',
         ['حجز ترابيزة جديد', `حجز لـ ${input.partySize} أفراد في «${restaurant.name}».`],

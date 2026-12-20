@@ -53190,7 +53190,7 @@ bookingRouter.post(
         }
       });
       await notify(
-        prisma2,
+        tx,
         trip.driverProfile.userId,
         "RIDE",
         ["\u0637\u0644\u0628 \u0645\u0642\u0639\u062F \u062C\u062F\u064A\u062F", `\u0637\u0644\u0628 \u0645\u0642\u0639\u062F \u0639\u0644\u0649 \u0631\u062D\u0644\u062A\u0643 \u0625\u0644\u0649 ${trip.destinationLabel}.`],
@@ -53258,7 +53258,7 @@ bookingRouter.post(
         data: { requestId: created.id, toStatus: "SUBMITTED", actorId: studentId }
       });
       await notify(
-        prisma2,
+        tx,
         property.ownerProfile.userId,
         "HOUSING",
         ["\u0637\u0644\u0628 \u0633\u0643\u0646 \u062C\u062F\u064A\u062F", `\u0637\u0627\u0644\u0628 \u0628\u0639\u062A \u0637\u0644\u0628 \u0639\u0644\u0649 \xAB${property.title}\xBB.`],
@@ -53396,7 +53396,7 @@ bookingRouter.post(
         }
       }
       await notify(
-        prisma2,
+        tx,
         offer.restaurant.ownerId,
         "OFFER",
         ["\u0637\u0644\u0628 \u062C\u062F\u064A\u062F", `\u0637\u0644\u0628 \u062C\u062F\u064A\u062F \u0639\u0644\u0649 \xAB${offer.title}\xBB.`],
@@ -53773,7 +53773,7 @@ bookingRouter.post(
         data: { reservationId: created.id, toStatus: "REQUESTED", actorId: studentId }
       });
       await notify(
-        prisma2,
+        tx,
         restaurant.ownerId,
         "OFFER",
         ["\u062D\u062C\u0632 \u062A\u0631\u0627\u0628\u064A\u0632\u0629 \u062C\u062F\u064A\u062F", `\u062D\u062C\u0632 \u0644\u0640 ${input2.partySize} \u0623\u0641\u0631\u0627\u062F \u0641\u064A \xAB${restaurant.name}\xBB.`],

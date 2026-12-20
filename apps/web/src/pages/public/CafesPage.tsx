@@ -122,7 +122,7 @@ export function CafesPage() {
                                   {L('كان', 'was')} {formatMoney(cafe.offer.priceBefore, locale)}
                                 </s>
                               )}{' '}
-                              {formatMoney(cafe.offer.price, locale)}
+                              {L('دلوقتي', 'now')} {formatMoney(cafe.offer.price, locale)}
                             </span>
                           )}
                         </span>

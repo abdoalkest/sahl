@@ -19,7 +19,23 @@ API writes with raw SQL because a single Prisma query cannot express them:
 | `platform_pages` | Read and written by the content routes with SQL. |
 | `contact_message_events` | The inbox timeline, written by the inbox routes with SQL. |
 
-## Before any push
+## Migrations, not pushes (review, 20 Dec 2026 — HIGH-DB-03)
+
+A deployed database is changed by `prisma migrate deploy` and by nothing else.
+`db push` is for a scratch database on a laptop: it compares the schema to the
+database and applies whatever it likes, with no history and no way back.
+
+- `apps/api/prisma/migrations/` holds the history, one directory per change.
+- `npm run -w apps/api db:deploy` applies it. The CI job runs this against a
+  fresh Postgres on every push, so a migration that does not apply is caught
+  before it reaches anyone.
+- The database that was built with `db push` has to adopt the history once:
+  `npm run -w apps/api db:baseline --apply` marks the migrations already
+  represented there as applied. It writes to `_prisma_migrations` only.
+- After that, a new column is a new migration: `npx prisma migrate dev --name
+  the_change` in `apps/api`, which writes the SQL and applies it locally.
+
+## On a scratch database, before any push
 
     npm run db:drift     # what would a push change?
     npm run db:push      # refuses to run if the answer contains a DROP
@@ -32,8 +48,8 @@ when that script would drop a table or a column. A clean database prints
 
 1. Add the field to the model in `schema.prisma`, with `@map` and `@db.Timestamptz(6)`
    when the column is a timestamp, so the names and types match the database.
-2. Run `npx prisma db push` from `apps/api`, or `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
-   by hand and then `npm run db:drift` to confirm the two agree.
+2. `npx prisma migrate dev --name the_change` in `apps/api`: it writes the SQL
+   into `prisma/migrations/` and applies it to the local database.
 3. Run `npx prisma generate` so the client knows the field.
 
 A column added to the database but not to the schema is drift, and drift is what

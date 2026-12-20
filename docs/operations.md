@@ -44,10 +44,15 @@ Two honest notes:
 Neon also keeps its own point-in-time history for the project, which is the
 first thing to reach for after a bad write.
 
-## The database schema must match the database
+## The database is changed by migrations
 
-`npm run db:push` runs `scripts/db-drift.mjs` first: it prints what a push would
-do and refuses when the answer contains a `DROP`. See `docs/database.md`.
+A deployed database is changed by `npm run -w apps/api db:deploy`
+(`prisma migrate deploy`) and by nothing else. `db push` is for a scratch
+database on a laptop, and `npm run db:push` still runs `scripts/db-drift.mjs`
+first there: it prints what a push would do and refuses when the answer contains
+a `DROP`. CI applies the migrations to a fresh Postgres on every push. See
+`docs/database.md`, and `npm run -w apps/api db:baseline --apply` for the
+one-time adoption of a database that was built with `db push`.
 
 ## The admin account the tests use
 

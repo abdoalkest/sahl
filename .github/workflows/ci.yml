@@ -37,7 +37,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Schema onto the test database
-        run: npm run -w apps/api db:push
+        run: npm run -w apps/api db:deploy
 
       - name: The schema and the database must agree
         run: node scripts/db-drift.mjs

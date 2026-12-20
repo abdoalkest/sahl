@@ -18,7 +18,8 @@
     "db:studio": "prisma studio",
     "db:validate": "prisma validate",
     "admin:create": "tsx src/scripts/create-admin.ts",
-    "db:push": "prisma db push --skip-generate"
+    "db:push": "prisma db push --skip-generate",
+    "db:baseline": "node scripts/migrate-baseline.mjs"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

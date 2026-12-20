@@ -6,6 +6,7 @@ import { HttpError } from '../../lib/http.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
 import { hashToken } from '../../middleware/auth.js';
 import { logger } from '../../lib/logger.js';
+import { normaliseEmail } from '../../lib/identity.js';
 import { mailConfigured, sendCodeEmail } from '../../lib/mailer.js';
 
 const SESSION_DAYS = 30;
@@ -85,17 +86,37 @@ function codeHash(code: string, userId: string, purpose: string): string {
   return codeHashWith(env.codePepper, code, userId, purpose);
 }
 
-/** True when the stored hash matches under the current pepper or the previous one. */
-function codeMatches(stored: string, code: string, userId: string, purpose: string): boolean {
-  const candidates = [codeHash(code, userId, purpose)];
-  if (env.codePepperPrevious) {
-    candidates.push(codeHashWith(env.codePepperPrevious, code, userId, purpose));
+function sameHash(left: string, right: string): boolean {
+  const a = Buffer.from(left, 'hex');
+  const b = Buffer.from(right, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * How a stored hash answers to the code that was typed:
+ *
+ *  - `current`   the pepper in the environment now,
+ *  - `previous`  the pepper being rotated out,
+ *  - `legacy`    a bare SHA-256, from before the pepper existed.
+ *
+ * The legacy case is not decoration. A code issued by a build that had no
+ * pepper is still in someone's inbox for ten minutes, and when the next build
+ * starts hashing with the pepper every one of those codes reads as "wrong" —
+ * which is exactly what happened to the first password reset attempted against
+ * the deployed site. Accepting it once and re-hashing it under the current
+ * pepper closes that window without keeping a weak hash in the table.
+ */
+function matchKind(stored: string, code: string, userId: string, purpose: string): 'current' | 'previous' | 'legacy' | null {
+  if (sameHash(codeHash(code, userId, purpose), stored)) return 'current';
+  if (env.codePepperPrevious && sameHash(codeHashWith(env.codePepperPrevious, code, userId, purpose), stored)) {
+    return 'previous';
   }
-  return candidates.some((candidate) => {
-    const left = Buffer.from(candidate, 'hex');
-    const right = Buffer.from(stored, 'hex');
-    return left.length === right.length && timingSafeEqual(left, right);
-  });
+  if (sameHash(codeHashWith(null, code, userId, purpose), stored)) return 'legacy';
+  return null;
+}
+
+function codeMatches(stored: string, code: string, userId: string, purpose: string): boolean {
+  return matchKind(stored, code, userId, purpose) !== null;
 }
 
 /**
@@ -157,30 +178,58 @@ async function consumeCode(
   purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET',
   code: string,
 ): Promise<void> {
-  const record = await prisma.verificationCode.findFirst({
+  /* Every row that has not been used yet, newest first. Issuing a code closes
+     the ones before it, so normally there is one — but a code can also be
+     issued by an older build, or by two requests that raced, and then the
+     person typing the code they were sent must still get in. */
+  const records = await prisma.verificationCode.findMany({
     where: { userId: user.id, purpose, consumedAt: null },
     orderBy: { createdAt: 'desc' },
+    take: 5,
   });
-  if (!record) throw new HttpError(422, 'VALIDATION_ERROR', 'Ask for a new code first.');
-  if (record.expiresAt.getTime() <= Date.now()) {
-    throw new HttpError(422, 'VALIDATION_ERROR', 'That code has expired. Ask for a new one.');
+  if (records.length === 0) throw new HttpError(422, 'VALIDATION_ERROR', 'Ask for a new code first.');
+
+  const now = Date.now();
+  let matched: { record: (typeof records)[number]; kind: 'current' | 'previous' | 'legacy' } | null = null;
+  let newestLive: (typeof records)[number] | null = null;
+
+  for (const record of records) {
+    if (record.expiresAt.getTime() <= now) continue;
+    if (record.attempts >= CODE_ATTEMPTS) continue;
+    newestLive ??= record;
+    const kind = matchKind(record.codeHash, code.trim(), user.id, purpose);
+    if (kind) {
+      matched = { record, kind };
+      break;
+    }
   }
-  if (record.attempts >= CODE_ATTEMPTS) {
-    throw new HttpError(429, 'RATE_LIMITED', 'Too many wrong attempts. Ask for a new code.');
-  }
-  if (!codeMatches(record.codeHash, code.trim(), user.id, purpose)) {
-    await prisma.verificationCode.update({
-      where: { id: record.id },
-      data: { attempts: { increment: 1 } },
-    });
+
+  if (!matched) {
+    const newest = newestLive ?? records[0];
+    if (!newest) throw new HttpError(422, 'VALIDATION_ERROR', 'Ask for a new code first.');
+    if (newest.expiresAt.getTime() <= now) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'That code has expired. Ask for a new one.');
+    }
+    if (newest.attempts >= CODE_ATTEMPTS) {
+      throw new HttpError(429, 'RATE_LIMITED', 'Too many wrong attempts. Ask for a new code.');
+    }
+    await prisma.verificationCode.update({ where: { id: newest.id }, data: { attempts: { increment: 1 } } });
     throw new HttpError(422, 'VALIDATION_ERROR', 'That code is not right.');
   }
+
   /* One code, one use, even when two requests arrive together: the row is
      claimed by a conditional update, and only the request that claimed it
      carries on. The loser is told the code is not valid any more. */
   const claimed = await prisma.verificationCode.updateMany({
-    where: { id: record.id, consumedAt: null },
-    data: { consumedAt: new Date() },
+    where: { id: matched.record.id, consumedAt: null },
+    data: {
+      consumedAt: new Date(),
+      /* A code that was stored under the old rule is stored under the new one
+         on the way out, so the weak hash does not outlive its use. */
+      ...(matched.kind === 'legacy' && env.codePepper
+        ? { codeHash: codeHash(code.trim(), user.id, purpose) }
+        : {}),
+    },
   });
   if (claimed.count !== 1) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'That code has already been used. Ask for a new one.');
@@ -475,8 +524,10 @@ export async function verifyCode(
   });
 }
 
-export async function requestPasswordReset(prisma: PrismaClient, email: string): Promise<void> {
-  const user = await prisma.user.findUnique({ where: { email } });
+export async function requestPasswordReset(prisma: PrismaClient, rawEmail: string): Promise<void> {
+  /* The route normalises too; doing it here as well means a caller that forgets
+     cannot make "A@B.com " and "a@b.com" two different people. */
+  const user = await prisma.user.findUnique({ where: { email: normaliseEmail(rawEmail) } });
   // The answer is the same whether or not the address exists.
   if (!user || user.deletedAt) return;
   await issueCode(prisma, user, 'PASSWORD_RESET');
@@ -484,11 +535,11 @@ export async function requestPasswordReset(prisma: PrismaClient, email: string):
 
 export async function resetPassword(
   prisma: PrismaClient,
-  email: string,
+  rawEmail: string,
   code: string,
   newPassword: string,
 ): Promise<void> {
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findUnique({ where: { email: normaliseEmail(rawEmail) } });
   if (!user) throw new HttpError(422, 'VALIDATION_ERROR', 'That code is not right.');
   await consumeCode(prisma, user, 'PASSWORD_RESET', code);
   await prisma.user.update({

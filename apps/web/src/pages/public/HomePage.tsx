@@ -128,7 +128,6 @@ export function HomePage() {
   const { locale, toggleLocale } = useLocale();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const root = useScene();
-  const offers = PANELS.find((panel) => panel.key === 'offers') as (typeof PANELS)[number];
   const { state: home } = usePublicHome();
   const collections = home.status === 'ready' ? home.data.collections : null;
   const counts = collections
@@ -150,15 +149,6 @@ export function HomePage() {
     if (key === 'housing') return L('عقار منشور', 'published');
     if (key === 'transport') return L('رحلة منشورة', 'published');
     return L('عرض متاح', 'live');
-  };
-
-  const countLine = (key: 'housing' | 'transport' | 'offers'): string | null => {
-    if (!counts) return null;
-    const value = key === 'housing' ? counts.housing : key === 'transport' ? counts.rides : counts.offers;
-    if (value === 0) return null;
-    if (key === 'housing') return L(`${value} عقار منشور`, `${value} published`);
-    if (key === 'transport') return L(`${value} رحلة منشورة`, `${value} published`);
-    return L(`${value} عرض متاح`, `${value} live`);
   };
 
   return (

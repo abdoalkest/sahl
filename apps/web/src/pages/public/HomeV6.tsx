@@ -52,7 +52,7 @@ export function HomeV6() {
   }, [menuOpen]);
   const [searchOpen, setSearchOpen] = useState(false);
   const { state } = usePublicHome();
-  const { locale, toggleLocale } = useLocale();
+  const { locale } = useLocale();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
 
   const collections = state.status === 'ready' ? state.data.collections : null;

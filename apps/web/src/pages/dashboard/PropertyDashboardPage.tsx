@@ -7,7 +7,7 @@ import { formatMoney, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { Button, Input, Select, Textarea } from '../../components/ui/primitives';
 import { ImageUpload } from '../../components/ui/ImageUpload';
-import { HOUSING, PROPERTY, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
+import { HOUSING, PROPERTY, VERIFICATION, dayLine, today, waited, word } from '../../lib/opsText';
 
 export function PropertyDashboardPage() {
   const { locale } = useLocale();

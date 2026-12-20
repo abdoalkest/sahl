@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sahl
+          POSTGRES_PASSWORD: sahl
+          POSTGRES_DB: sahl_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sahl"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://sahl:sahl@127.0.0.1:5432/sahl_ci?schema=public
+      NODE_ENV: development
+      CORS_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      SESSION_SECRET: ci-only-secret-not-a-real-one
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Schema onto the test database
+        run: npm run -w apps/api db:push
+      - name: Seed the admin the tests sign in as
+        run: node scripts/ci-seed.mjs
+      - run: npm run typecheck
+      - run: npm run -w apps/web lint
+      - run: npm run -w apps/api build
+      - run: npm run -w apps/web build
+      - name: Tests
+        run: npm test

@@ -8,8 +8,16 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 
-const env = readFileSync(new URL('../.env', import.meta.url), 'utf8');
-const url = /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim().replace(/^"|"$/g, '');
+/* A test reads the same database the API uses: from the environment in CI,
+   from the gitignored .env on a machine. */
+const env = (() => {
+  try {
+    return readFileSync(new URL('../.env', import.meta.url), 'utf8');
+  } catch {
+    return '';
+  }
+})();
+const url = process.env.DATABASE_URL ?? /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim().replace(/^"|"$/g, '');
 const prisma = new PrismaClient({ datasources: { db: { url } } });
 
 class Rollback extends Error {}

@@ -14,9 +14,6 @@ import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { PublicShell } from '../components/layout/Shell';
 import { HomePage } from '../pages/public/HomePage';
 import { HomeV6 } from '../pages/public/HomeV6';
-import { EditorialHome } from '../pages/public/variants/Editorial';
-import { BlocksHome } from '../pages/public/variants/Blocks';
-import { EngineeredHome } from '../pages/public/variants/Engineered';
 import { SimplePage } from '../pages/public/SimplePage';
 import { SearchPage } from '../pages/public/SearchPage';
 import { AssistantPage } from '../pages/public/AssistantPage';
@@ -25,7 +22,6 @@ import { SettingsPage } from '../pages/app/SettingsPage';
 import { DesignSystemPage } from '../pages/design/DesignSystemPage';
 import { VerificationPage } from '../pages/dashboard/VerificationPage';
 import { AdminQueuePage } from '../pages/admin/AdminQueuePage';
-import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { StudentDayPage } from '../pages/dashboard/StudentDayPage';
 import { AccountPage } from '../pages/dashboard/AccountPage';
 import { DriverDashboardPage } from '../pages/dashboard/DriverDashboardPage';
@@ -58,9 +54,6 @@ export function App() {
           <Route path="/complaints" element={<RequireSignIn><ComplaintsPage /></RequireSignIn>} />
           <Route path="/settings" element={<SettingsPage />} />
           {import.meta.env.DEV && (<>
-          <Route path="/d1" element={<EditorialHome />} />
-          <Route path="/d2" element={<BlocksHome />} />
-          <Route path="/d3" element={<EngineeredHome />} />
           <Route
             path="/design"
             element={

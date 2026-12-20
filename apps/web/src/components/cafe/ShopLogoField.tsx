@@ -14,7 +14,6 @@ type Shop = { id: string; name: string; logoUrl: string | null; coverImageUrl: s
 export function ShopLogoField() {
   const { locale } = useLocale();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
-  const [shop, setShop] = useState<Shop | null>(null);
   const [logo, setLogo] = useState('');
   const [cover, setCover] = useState('');
   const [saved, setSaved] = useState(false);
@@ -24,7 +23,6 @@ export function ShopLogoField() {
   useEffect(() => {
     catalogRequest<{ restaurant: Shop }>('/provider/restaurant')
       .then((result) => {
-        setShop(result.restaurant);
         setLogo(result.restaurant.logoUrl ?? '');
         setCover(result.restaurant.coverImageUrl ?? '');
       })
@@ -35,12 +33,11 @@ export function ShopLogoField() {
     event.preventDefault();
     setBusy(true);
     try {
-      const result = await catalogRequest<{ restaurant: Shop }>('/provider/restaurant', {
+      await catalogRequest<{ restaurant: Shop }>('/provider/restaurant', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ logoUrl: logo.trim() || null, coverImageUrl: cover.trim() || null }),
       });
-      setShop(result.restaurant);
       setSaved(true);
       setError(null);
     } catch (caught) {

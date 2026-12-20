@@ -627,3 +627,15 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 
 .account__danger { display: grid; gap: 12px; max-inline-size: 420px; }
 .account__closed { display: grid; gap: 8px; }
+
+.ops__initial {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  margin-inline-end: 10px;
+  border-radius: 999px;
+  background: var(--surface-sunken, #efe9df);
+  font-size: 15px;
+  vertical-align: middle;
+}

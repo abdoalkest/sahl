@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AuthMe, AuthResult, SessionUser } from '@sahl/shared';
-import { ApiRequestError, catalogRequest } from '../lib/api';
+import { catalogRequest } from '../lib/api';
 
 type State =
   | { status: 'loading' }

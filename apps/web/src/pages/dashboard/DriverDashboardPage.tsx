@@ -4,7 +4,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type DriverDashboard } from '../../lib/api';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
-import { BOOKING, TRIP, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
+import { TRIP, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
 
 export function DriverDashboardPage() {
   const { locale } = useLocale();

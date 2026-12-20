@@ -1,7 +1,7 @@
 import type { Role } from '@sahl/shared';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ShieldIcon } from '../../components/icons';
-import { Badge, Button } from '../../components/ui/primitives';
+import { Badge } from '../../components/ui/primitives';
 import { DataTable, EmptyState, type Column } from '../../components/ui/patterns';
 import {
   DASHBOARD_TITLE_KEY,

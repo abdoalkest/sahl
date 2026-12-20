@@ -45,7 +45,10 @@ export function OpsShell({
       <main className="ops__body">
         <div className="ops__head">
           <p className="ops__eyebrow">{eyebrow}</p>
-          <h1 className="ops__name">{title}</h1>
+          <h1 className="ops__name">
+            {initials ? <span className="ops__initial" aria-hidden="true">{initials}</span> : null}
+            {title}
+          </h1>
           <div className="ops__meta">
             {meta}
             {status &&

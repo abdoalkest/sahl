@@ -19,10 +19,6 @@ const RESERVATION_STATUS: Record<string, [string, string]> = {
   COMPLETED: ['خلص', 'Done'],
 };
 
-const BOOKING_STATUS: Record<string, [string, string]> = {
-  REQUESTED: ['مستني رد السائق', 'Waiting on the driver'],
-  ACCEPTED: ['مؤكد', 'Confirmed'],
-};
 const HOUSING_STATUS: Record<string, [string, string]> = {
   SUBMITTED: ['اتبعت لصاحب العقار', 'Sent to the owner'],
   VIEWED: ['صاحب العقار شافه', 'Seen by the owner'],

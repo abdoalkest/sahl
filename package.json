@@ -21,7 +21,8 @@
     "db:generate": "npm run db:generate --workspace @sahl/api",
     "db:migrate": "npm run db:migrate --workspace @sahl/api",
     "db:status": "npm run db:status --workspace @sahl/api",
-    "screens": "node tools/screenshots.mjs"
+    "screens": "node tools/screenshots.mjs",
+    "test": "node scripts/test-all.mjs"
   },
   "devDependencies": {
     "concurrently": "10.1.0",

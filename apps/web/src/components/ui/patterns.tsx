@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { AlertIcon, CloseIcon, EmptyBoxIcon } from '../icons';
 import { Button, Skeleton, Spinner } from './primitives';

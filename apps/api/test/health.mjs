@@ -49,7 +49,8 @@ async function get(path) {
 
 // --- a second instance with no database at all -----------------------------
 {
-  const env = readFileSync(new URL('../.env', import.meta.url), 'utf8');
+  let env = '';
+  try { env = readFileSync(new URL('../.env', import.meta.url), 'utf8'); } catch { env = ''; }
   const vars = {};
   for (const line of env.split('\n')) {
     const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());

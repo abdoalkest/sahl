@@ -17,7 +17,7 @@ const TARGETS = ['TRIP', 'PROPERTY', 'RESTAURANT', 'OFFER', 'USER', 'OTHER'] as 
 const CATEGORIES = ['ORDER', 'RIDE', 'HOUSING', 'RESERVATION', 'ACCOUNT', 'PAYMENT', 'OTHER'] as const;
 const DECISIONS = ['IN_REVIEW', 'RESOLVED', 'REJECTED', 'CLOSED'] as const;
 
-const reference = () => `SAHL-C-${randomBytes(3).toString('hex').toUpperCase()}`;
+const reference = () => `SAHL-C-${randomBytes(6).toString('hex').toUpperCase()}`;
 
 function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   const parsed = schema.safeParse(body);

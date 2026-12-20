@@ -147,6 +147,16 @@ providerRouter.post(
       vehicleId = vehicle.id;
     }
 
+    /* A trip cannot sell more seats than the car has. The check is here and
+       again at publish, because the car can be edited in between. */
+    const car = await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicleId }, select: { seats: true } });
+    if (input.seatsTotal > car.seats) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'That car does not have that many seats.', {
+        field: 'seatsTotal',
+        seats: car.seats,
+      });
+    }
+
     const trip = await prisma.rideTrip.create({
       data: {
         driverProfileId: profile.id,
@@ -182,6 +192,12 @@ providerRouter.post(
       throw new HttpError(409, 'CONFLICT', 'That departure time has passed.');
     }
     await assertMayPublish(userId, req.auth!.role);
+    const car = trip.vehicleId
+      ? await prisma.vehicle.findUnique({ where: { id: trip.vehicleId }, select: { seats: true } })
+      : null;
+    if (car && trip.seatsTotal > car.seats) {
+      throw new HttpError(409, 'CONFLICT', 'That car does not have that many seats any more.');
+    }
     const published = await prisma.rideTrip.update({
       where: { id: trip.id },
       data: { status: 'PUBLISHED', publishedAt: new Date() },

@@ -16,7 +16,9 @@ import { requireAuth, requireRole, requireVerified } from '../../middleware/auth
  */
 export const bookingRouter: Router = Router();
 
-const reference = (prefix: string) => `SAHL-${prefix}-${randomBytes(3).toString('hex').toUpperCase()}`;
+/* Six bytes, not three: the reference is read out loud and typed into a phone,
+   so it has to be long enough that two of them never collide. */
+const reference = (prefix: string) => `SAHL-${prefix}-${randomBytes(6).toString('hex').toUpperCase()}`;
 const cents = (value: unknown) => Math.round(Number(value ?? 0) * 100);
 const money = (value: number) => (value / 100).toFixed(2);
 const mobile = z.string().trim().regex(/^(?:\+20|0)1[0125][0-9]{8}$/);
@@ -666,6 +668,31 @@ const reservationInput = z.object({
 /** Two hours either side counts as the same sitting when we look for a free table. */
 const SITTING_MS = 2 * 60 * 60 * 1000;
 
+const CAIRO_DAYS: Record<string, string> = {
+  Sun: 'SUNDAY',
+  Mon: 'MONDAY',
+  Tue: 'TUESDAY',
+  Wed: 'WEDNESDAY',
+  Thu: 'THURSDAY',
+  Fri: 'FRIDAY',
+  Sat: 'SATURDAY',
+};
+
+/** The day and the minute of the day a booking lands on, in Cairo wall time. */
+function cairoSitting(at: Date): { day: string; minute: number } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(at);
+  const weekday = parts.find((part) => part.type === 'weekday')?.value ?? 'Sun';
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? '0') % 24;
+  const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? '0');
+  return { day: CAIRO_DAYS[weekday] ?? 'SUNDAY', minute: hour * 60 + minute };
+}
+
 bookingRouter.post(
   '/me/reservations',
   requireAuth,
@@ -712,6 +739,25 @@ bookingRouter.post(
           },
           select: { partySize: true, tableId: true },
         });
+        /* A booking has to land inside the shop's opening hours. A shop that
+           has not written its hours yet is not blocked by this. */
+        const hours = await tx.openingHours.findMany({ where: { restaurantId: restaurant.id } });
+        if (hours.length > 0) {
+          const sitting = cairoSitting(startsAt);
+          const today = hours.find((row) => row.day === sitting.day);
+          const open =
+            today && !today.isClosed
+              ? today.closesMinute > today.opensMinute
+                ? sitting.minute >= today.opensMinute && sitting.minute < today.closesMinute
+                : sitting.minute >= today.opensMinute || sitting.minute < today.closesMinute
+              : false;
+          if (!open) {
+            throw new HttpError(409, 'CONFLICT', 'That place is closed at that time.', {
+              hours: hours.map(({ day, opensMinute, closesMinute, isClosed }) => ({ day, opensMinute, closesMinute, isClosed })),
+            });
+          }
+        }
+
         const booked = taken.reduce((sum, row) => sum + row.partySize, 0);
         if (booked + input.partySize > capacity) {
           throw new HttpError(409, 'CONFLICT', 'That time is full. Try a little earlier or later.');

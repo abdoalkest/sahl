@@ -128,10 +128,16 @@ async function consumeCode(
     });
     throw new HttpError(422, 'VALIDATION_ERROR', 'That code is not right.');
   }
-  await prisma.verificationCode.update({
-    where: { id: record.id },
+  /* One code, one use, even when two requests arrive together: the row is
+     claimed by a conditional update, and only the request that claimed it
+     carries on. The loser is told the code is not valid any more. */
+  const claimed = await prisma.verificationCode.updateMany({
+    where: { id: record.id, consumedAt: null },
     data: { consumedAt: new Date() },
   });
+  if (claimed.count !== 1) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'That code has already been used. Ask for a new one.');
+  }
 }
 
 function slugify(value: string): string {

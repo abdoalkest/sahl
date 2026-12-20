@@ -50427,10 +50427,13 @@ async function consumeCode(prisma2, user, purpose, code) {
     });
     throw new HttpError(422, "VALIDATION_ERROR", "That code is not right.");
   }
-  await prisma2.verificationCode.update({
-    where: { id: record2.id },
+  const claimed = await prisma2.verificationCode.updateMany({
+    where: { id: record2.id, consumedAt: null },
     data: { consumedAt: /* @__PURE__ */ new Date() }
   });
+  if (claimed.count !== 1) {
+    throw new HttpError(422, "VALIDATION_ERROR", "That code has already been used. Ask for a new one.");
+  }
 }
 function slugify2(value) {
   const latin = value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -51380,6 +51383,13 @@ providerRouter.post(
       });
       vehicleId = vehicle.id;
     }
+    const car = await prisma2.vehicle.findUniqueOrThrow({ where: { id: vehicleId }, select: { seats: true } });
+    if (input2.seatsTotal > car.seats) {
+      throw new HttpError(422, "VALIDATION_ERROR", "That car does not have that many seats.", {
+        field: "seatsTotal",
+        seats: car.seats
+      });
+    }
     const trip = await prisma2.rideTrip.create({
       data: {
         driverProfileId: profile.id,
@@ -51412,6 +51422,10 @@ providerRouter.post(
       throw new HttpError(409, "CONFLICT", "That departure time has passed.");
     }
     await assertMayPublish(userId, req.auth.role);
+    const car = trip.vehicleId ? await prisma2.vehicle.findUnique({ where: { id: trip.vehicleId }, select: { seats: true } }) : null;
+    if (car && trip.seatsTotal > car.seats) {
+      throw new HttpError(409, "CONFLICT", "That car does not have that many seats any more.");
+    }
     const published = await prisma2.rideTrip.update({
       where: { id: trip.id },
       data: { status: "PUBLISHED", publishedAt: /* @__PURE__ */ new Date() },
@@ -53531,7 +53545,7 @@ init_zod();
 init_prisma();
 init_http();
 var bookingRouter = (0, import_express16.Router)();
-var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto9.randomBytes)(3).toString("hex").toUpperCase()}`;
+var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto9.randomBytes)(6).toString("hex").toUpperCase()}`;
 var cents = (value) => Math.round(Number(value ?? 0) * 100);
 var money5 = (value) => (value / 100).toFixed(2);
 var mobile = external_exports.string().trim().regex(/^(?:\+20|0)1[0125][0-9]{8}$/);
@@ -54117,6 +54131,28 @@ var reservationInput = external_exports.object({
   note: external_exports.string().trim().max(400).optional()
 });
 var SITTING_MS = 2 * 60 * 60 * 1e3;
+var CAIRO_DAYS = {
+  Sun: "SUNDAY",
+  Mon: "MONDAY",
+  Tue: "TUESDAY",
+  Wed: "WEDNESDAY",
+  Thu: "THURSDAY",
+  Fri: "FRIDAY",
+  Sat: "SATURDAY"
+};
+function cairoSitting(at) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  }).formatToParts(at);
+  const weekday = parts.find((part) => part.type === "weekday")?.value ?? "Sun";
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0") % 24;
+  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+  return { day: CAIRO_DAYS[weekday] ?? "SUNDAY", minute: hour * 60 + minute };
+}
 bookingRouter.post(
   "/me/reservations",
   requireAuth,
@@ -54154,6 +54190,17 @@ bookingRouter.post(
           },
           select: { partySize: true, tableId: true }
         });
+        const hours = await tx.openingHours.findMany({ where: { restaurantId: restaurant.id } });
+        if (hours.length > 0) {
+          const sitting = cairoSitting(startsAt);
+          const today = hours.find((row2) => row2.day === sitting.day);
+          const open2 = today && !today.isClosed ? today.closesMinute > today.opensMinute ? sitting.minute >= today.opensMinute && sitting.minute < today.closesMinute : sitting.minute >= today.opensMinute || sitting.minute < today.closesMinute : false;
+          if (!open2) {
+            throw new HttpError(409, "CONFLICT", "That place is closed at that time.", {
+              hours: hours.map(({ day, opensMinute, closesMinute, isClosed }) => ({ day, opensMinute, closesMinute, isClosed }))
+            });
+          }
+        }
         const booked = taken.reduce((sum, row2) => sum + row2.partySize, 0);
         if (booked + input2.partySize > capacity) {
           throw new HttpError(409, "CONFLICT", "That time is full. Try a little earlier or later.");
@@ -55032,7 +55079,7 @@ init_http();
 var TARGETS = ["TRIP", "PROPERTY", "RESTAURANT", "OFFER", "USER", "OTHER"];
 var CATEGORIES = ["ORDER", "RIDE", "HOUSING", "RESERVATION", "ACCOUNT", "PAYMENT", "OTHER"];
 var DECISIONS = ["IN_REVIEW", "RESOLVED", "REJECTED", "CLOSED"];
-var reference2 = () => `SAHL-C-${(0, import_node_crypto10.randomBytes)(3).toString("hex").toUpperCase()}`;
+var reference2 = () => `SAHL-C-${(0, import_node_crypto10.randomBytes)(6).toString("hex").toUpperCase()}`;
 function parse4(schema, body) {
   const parsed2 = schema.safeParse(body);
   if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);

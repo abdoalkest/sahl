@@ -49,13 +49,19 @@ export function createApp(): Express {
   app.use(express.json({ limit: '256kb' }));
   app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
+  /* One proxy sits in front of the API (the platform's edge), and it appends
+     the real client address. Trusting exactly one hop reads that address and
+     ignores anything the caller wrote into X-Forwarded-For itself, so every
+     user is not counted in a single shared bucket. */
+  app.set('trust proxy', 1);
+
   /* The general limit is counted in Postgres like the sensitive ones: a limit
      that lives in one process is no limit at all once there are several. */
   app.use(
     '/api/v1',
     rateLimit({
       windowMs: 60_000,
-      limit: 120,
+      limit: env.generalRateLimit,
       standardHeaders: 'draft-7',
       legacyHeaders: false,
       message: { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } },

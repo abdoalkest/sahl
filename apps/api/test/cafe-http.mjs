@@ -41,7 +41,7 @@ async function session(userId) {
 async function call(token, path, init = {}) {
   const response = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-csrf-token': 'test-csrf', ...(init.headers ?? {}) },
+    headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.5', 'x-csrf-token': 'test-csrf', ...(init.headers ?? {}) },
   });
   const body = await response.json().catch(() => null);
   return { status: response.status, body };

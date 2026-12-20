@@ -39,7 +39,7 @@ const cookie = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
 async function call(path, init = {}) {
   const response = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { cookie: `${cookie()}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-csrf-token': 'test-csrf', ...(init.headers ?? {}) },
+    headers: { cookie: `${cookie()}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.19', 'x-csrf-token': 'test-csrf', ...(init.headers ?? {}) },
   });
   for (const raw of response.headers.getSetCookie?.() ?? []) {
     const [pair] = raw.split(';');

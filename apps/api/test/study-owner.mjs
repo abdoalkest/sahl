@@ -40,7 +40,7 @@ async function sessionFor(userId) {
 const call = (token, path, init = {}) =>
   fetch(`${BASE}${path}`, {
     ...init,
-    headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-csrf-token': 'test-csrf', ...(init.headers ?? {}) },
+    headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.28', 'x-csrf-token': 'test-csrf', ...(init.headers ?? {}) },
   }).then(async (response) => ({ status: response.status, body: await response.json().catch(() => null) }));
 
 const owners = [];

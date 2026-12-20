@@ -8,12 +8,19 @@ import { z } from 'zod';
  * database or falling back to a placeholder connection string.
  */
 const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /* Production unless something says otherwise: an unset NODE_ENV on a host
+     must not quietly switch the development conveniences on. */
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DATABASE_URL: z.string().trim().optional(),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   EMAIL_API_KEY: z.string().trim().optional(),
   EMAIL_FROM: z.string().trim().optional(),
+  /* Codes go back in the API response only when this is set on purpose. */
+  ALLOW_CODE_ECHO: z.enum(['true', 'false']).optional(),
+  /* Requests a minute from one address. Raised only for a test run, where one
+     machine is every user at once. */
+  GENERAL_RATE_LIMIT: z.coerce.number().int().min(1).optional(),
 });
 
 const parsed = envSchema.safeParse(Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== '')));
@@ -34,6 +41,8 @@ export const env = {
     .filter(Boolean),
   emailApiKey: parsed.data.EMAIL_API_KEY ?? null,
   emailFrom: parsed.data.EMAIL_FROM ?? null,
+  allowCodeEcho: parsed.data.ALLOW_CODE_ECHO === 'true',
+  generalRateLimit: parsed.data.GENERAL_RATE_LIMIT ?? 120,
   version: '0.1.0',
 } as const;
 

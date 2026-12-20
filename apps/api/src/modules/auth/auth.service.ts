@@ -15,7 +15,9 @@ const CODE_HOUR_LIMIT = 5;
 const CODE_MINUTES = 10;
 const CODE_ATTEMPTS = 5;
 
-export const devCodeDelivery = env.nodeEnv !== 'production';
+/* The code comes back in the response only when the environment asks for it
+   by name; a development build is not an invitation on its own. */
+export const devCodeDelivery = env.allowCodeEcho;
 
 export function toSessionUser(user: User): SessionUser {
   return {

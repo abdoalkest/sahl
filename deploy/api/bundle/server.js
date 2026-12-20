@@ -47644,12 +47644,19 @@ var init_env = __esm({
     init_config();
     init_zod();
     envSchema = external_exports.object({
-      NODE_ENV: external_exports.enum(["development", "test", "production"]).default("development"),
+      /* Production unless something says otherwise: an unset NODE_ENV on a host
+         must not quietly switch the development conveniences on. */
+      NODE_ENV: external_exports.enum(["development", "test", "production"]).default("production"),
       PORT: external_exports.coerce.number().int().min(1).max(65535).default(4e3),
       DATABASE_URL: external_exports.string().trim().optional(),
       CORS_ORIGINS: external_exports.string().default("http://localhost:5173"),
       EMAIL_API_KEY: external_exports.string().trim().optional(),
-      EMAIL_FROM: external_exports.string().trim().optional()
+      EMAIL_FROM: external_exports.string().trim().optional(),
+      /* Codes go back in the API response only when this is set on purpose. */
+      ALLOW_CODE_ECHO: external_exports.enum(["true", "false"]).optional(),
+      /* Requests a minute from one address. Raised only for a test run, where one
+         machine is every user at once. */
+      GENERAL_RATE_LIMIT: external_exports.coerce.number().int().min(1).optional()
     });
     parsed = envSchema.safeParse(Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== "")));
     if (!parsed.success) {
@@ -47664,6 +47671,8 @@ ${issues.join("\n")}`);
       corsOrigins: parsed.data.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
       emailApiKey: parsed.data.EMAIL_API_KEY ?? null,
       emailFrom: parsed.data.EMAIL_FROM ?? null,
+      allowCodeEcho: parsed.data.ALLOW_CODE_ECHO === "true",
+      generalRateLimit: parsed.data.GENERAL_RATE_LIMIT ?? 120,
       version: "0.1.0"
     };
     isDatabaseConfigured = env2.databaseUrl !== null;
@@ -49566,7 +49575,7 @@ var PgRateLimitStore = class {
     return { totalHits: row.count, resetTime: new Date(row.resetTime) };
   }
 };
-var sharedStore = null;
+var stores = /* @__PURE__ */ new Map();
 function sensitiveLimit(options) {
   return rate_limit_default({
     windowMs: options.windowMs,
@@ -49575,23 +49584,26 @@ function sensitiveLimit(options) {
     legacyHeaders: false,
     keyGenerator: (req) => {
       const user = req.auth?.userId ?? "anon";
-      const ip = req.ip ?? "unknown";
+      const ip = ipKeyGenerator(req.ip ?? "unknown");
       return `${options.name}:${ip}:${user}`;
     },
-    store: storeFor()
+    store: storeFor(options.name)
   });
 }
 function generalStore() {
-  return storeFor();
+  return storeFor("general");
 }
-function storeFor() {
+function storeFor(name) {
   const prisma2 = getPrisma();
   if (!prisma2) {
     return void 0;
   }
   if (process.env.RATE_LIMIT_MEMORY === "1") return void 0;
-  if (!sharedStore) sharedStore = new PgRateLimitStore(prisma2);
-  return sharedStore;
+  const existing = stores.get(name);
+  if (existing) return existing;
+  const store = new PgRateLimitStore(prisma2);
+  stores.set(name, store);
+  return store;
 }
 
 // apps/api/src/app.ts
@@ -50371,7 +50383,7 @@ var CODE_HOUR_MS = 60 * 60 * 1e3;
 var CODE_HOUR_LIMIT = 5;
 var CODE_MINUTES = 10;
 var CODE_ATTEMPTS = 5;
-var devCodeDelivery = env2.nodeEnv !== "production";
+var devCodeDelivery = env2.allowCodeEcho;
 function toSessionUser(user) {
   return {
     id: user.id,
@@ -56193,11 +56205,12 @@ function createApp() {
   );
   app2.use(import_express24.default.json({ limit: "256kb" }));
   app2.use(import_express24.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.set("trust proxy", 1);
   app2.use(
     "/api/v1",
     rate_limit_default({
       windowMs: 6e4,
-      limit: 120,
+      limit: env2.generalRateLimit,
       standardHeaders: "draft-7",
       legacyHeaders: false,
       message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests" } },

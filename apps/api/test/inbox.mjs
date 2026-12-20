@@ -37,7 +37,7 @@ async function sessionFor(userId) {
 async function call(token, path, method = 'GET', body) {
   const response = await fetch(`${BASE}${path}`, {
     method,
-    headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-csrf-token': 'test-csrf' },
+    headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.14', 'x-csrf-token': 'test-csrf' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   return { status: response.status, body: await response.json().catch(() => null) };
@@ -91,9 +91,9 @@ try {
   const placeB = (await prisma.restaurant.create({ data: { ownerId: ownerB, name: `مكان ب ${tag}`, slug: `place-b-${tag}`, businessType: 'RESTAURANT', addressLine: 'شارع البحر', area: 'CENTER', phone: '+20400000001' }, select: { id: true } })).id;
   made.restaurants.push(placeA, placeB);
 
-  const aboutA = await fetch(`${BASE}/public/contact`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ fullName: 'طالب سائل', email: `about-${tag}@example.invalid`, topic: 'SUPPORT', message: 'الطلب وصل بارد من فضلكم راجعوه', restaurantId: placeA }) });
+  const aboutA = await fetch(`${BASE}/public/contact`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.141' }, body: JSON.stringify({ fullName: 'طالب سائل', email: `about-${tag}@example.invalid`, topic: 'SUPPORT', message: 'الطلب وصل بارد من فضلكم راجعوه', restaurantId: placeA }) });
   check('a message from a place page is accepted', aboutA.status === 201 || aboutA.status === 200, aboutA.status);
-  const general = await fetch(`${BASE}/public/contact`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ fullName: 'طالب سائل', email: `general-${tag}@example.invalid`, topic: 'GENERAL', message: 'سؤال عام عن المنصة من غير مكان' }) });
+  const general = await fetch(`${BASE}/public/contact`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.142' }, body: JSON.stringify({ fullName: 'طالب سائل', email: `general-${tag}@example.invalid`, topic: 'GENERAL', message: 'سؤال عام عن المنصة من غير مكان' }) });
   check('a general message is accepted', general.status === 201 || general.status === 200, general.status);
 
   const stored = await prisma.contactMessage.findMany({ where: { email: { in: [`about-${tag}@example.invalid`, `general-${tag}@example.invalid`] } }, select: { id: true, email: true, restaurantId: true } });

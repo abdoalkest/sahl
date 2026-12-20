@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import rateLimit, { type Options, type Store, type IncrementResponse } from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator, type Options, type Store, type IncrementResponse } from 'express-rate-limit';
 import { getPrisma } from '../db/prisma.js';
 import { logger } from './logger.js';
 
@@ -121,7 +121,10 @@ export class PgRateLimitStore implements Store {
   }
 }
 
-let sharedStore: PgRateLimitStore | null = null;
+/* One store per limiter. A store keeps the window it was initialised with, so a
+   single shared instance answered every limiter with the first window it saw:
+   the login limit said 20 requests but counted a 60-second window. */
+const stores = new Map<string, PgRateLimitStore>();
 
 /**
  * A limiter for a route that must not be hammered: login, register, password
@@ -137,25 +140,30 @@ export function sensitiveLimit(options: { windowMs: number; limit: number; name:
     legacyHeaders: false,
     keyGenerator: (req) => {
       const user = (req as { auth?: { userId?: string } }).auth?.userId ?? 'anon';
-      const ip = req.ip ?? 'unknown';
+      /* An IPv6 address is a /64 block per subscriber: counted raw, one person
+         has 2^64 keys and the limit means nothing. */
+      const ip = ipKeyGenerator(req.ip ?? 'unknown');
       return `${options.name}:${ip}:${user}`;
     },
-    store: storeFor(),
+    store: storeFor(options.name),
   });
 }
 
 /** The store the general limit uses; the memory fallback when there is no database. */
 export function generalStore(): Store {
-  return storeFor();
+  return storeFor('general');
 }
 
-function storeFor(): Store {
+function storeFor(name: string): Store {
   const prisma = getPrisma();
   if (!prisma) {
     /* No database: the memory store inside express-rate-limit takes over. */
     return undefined as unknown as Store;
   }
   if (process.env.RATE_LIMIT_MEMORY === '1') return undefined as unknown as Store;
-  if (!sharedStore) sharedStore = new PgRateLimitStore(prisma as Prisma);
-  return sharedStore;
+  const existing = stores.get(name);
+  if (existing) return existing;
+  const store = new PgRateLimitStore(prisma as Prisma);
+  stores.set(name, store);
+  return store;
 }

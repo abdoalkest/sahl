@@ -41,7 +41,7 @@ async function sessionFor(userId) {
 }
 
 const call = (token, path) =>
-  fetch(`${BASE}${path}`, { headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'x-csrf-token': 'test-csrf' } });
+  fetch(`${BASE}${path}`, { headers: { cookie: `sahl_session=${token}; sahl_csrf=test-csrf`, origin: ORIGIN, 'x-forwarded-for': '198.51.100.8', 'x-csrf-token': 'test-csrf' } });
 
 const admin = await prisma.user.findFirstOrThrow({ where: { email: ADMIN_EMAIL }, select: { id: true } });
 const adminToken = await sessionFor(admin.id);

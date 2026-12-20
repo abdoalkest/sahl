@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
 import { Button } from '../ui/primitives';
+import { ImageUpload } from '../ui/ImageUpload';
 
 /**
  * The shop's own face. A logo is what an offer card shows when the offer itself
@@ -15,6 +16,7 @@ export function ShopLogoField() {
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const [shop, setShop] = useState<Shop | null>(null);
   const [logo, setLogo] = useState('');
+  const [cover, setCover] = useState('');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,6 +26,7 @@ export function ShopLogoField() {
       .then((result) => {
         setShop(result.restaurant);
         setLogo(result.restaurant.logoUrl ?? '');
+        setCover(result.restaurant.coverImageUrl ?? '');
       })
       .catch(() => setError(L('مش قادرين نقرا بيانات المحل.', 'Could not read the shop.')));
   }, [locale]);
@@ -35,7 +38,7 @@ export function ShopLogoField() {
       const result = await catalogRequest<{ restaurant: Shop }>('/provider/restaurant', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ logoUrl: logo.trim() || null }),
+        body: JSON.stringify({ logoUrl: logo.trim() || null, coverImageUrl: cover.trim() || null }),
       });
       setShop(result.restaurant);
       setSaved(true);
@@ -50,24 +53,29 @@ export function ShopLogoField() {
   return (
     <section className="ops__section">
       <div className="ops__sectionhead">
-        <h2 className="ops__sectiontitle">{L('لوجو المحل', 'The shop logo')}</h2>
+        <h2 className="ops__sectiontitle">{L('صور المحل', 'The shop’s pictures')}</h2>
         <p className="ops__sectionnote">
-          {L('بيظهر على كارت العرض لما العرض نفسه ما يكونش فيه صورة.', 'It shows on an offer card when the offer has no picture of its own.')}
+          {L('اللوجو بيظهر على كارت العرض لما العرض نفسه ما يكونش فيه صورة، وصورة الغلاف بتظهر في صفحة المحل.', 'The logo shows on an offer card when the offer has no picture of its own, and the cover shows on the shop page.')}
         </p>
       </div>
-      <form className="ops__row" onSubmit={save}>
-        <label className="ops__field">
-          <span>{L('رابط اللوجو', 'Logo link')}</span>
-          <input value={logo} onChange={(event) => setLogo(event.target.value)} dir="ltr" placeholder="https://" />
-        </label>
-        <Button type="submit" loading={busy}>{L('احفظ اللوجو', 'Save the logo')}</Button>
+      <form className="shopface" onSubmit={save}>
+        <ImageUpload
+          kind="RESTAURANT"
+          label={L('اللوجو', 'Logo')}
+          value={logo}
+          onChange={setLogo}
+          onError={setError}
+        />
+        <ImageUpload
+          kind="RESTAURANT"
+          label={L('صورة الغلاف', 'Cover photo')}
+          value={cover}
+          onChange={setCover}
+          onError={setError}
+        />
+        <Button type="submit" loading={busy}>{L('احفظ الصور', 'Save the pictures')}</Button>
       </form>
-      {shop?.logoUrl && (
-        <p className="ops__sectionnote">
-          <img src={shop.logoUrl} alt={shop.name} style={{ inlineSize: 56, blockSize: 56, objectFit: 'cover', borderRadius: 8 }} />
-        </p>
-      )}
-      {saved && <p className="ops__notice">{L('اللوجو اتحفظ.', 'The logo is saved.')}</p>}
+      {saved && <p className="ops__notice">{L('الصور اتحفظت.', 'The pictures are saved.')}</p>}
       {error && <p className="ops__error">{error}</p>}
     </section>
   );

@@ -62,7 +62,7 @@ const SELECT = {
 /* ---------------------------------------------------------------- student */
 
 export const cafeStudentRouter = Router();
-cafeStudentRouter.use(requireAuth, requireRole('STUDENT'));
+cafeStudentRouter.use('/cafe-codes', requireAuth, requireRole('STUDENT'));
 
 cafeStudentRouter.get(
   '/cafe-codes',
@@ -194,7 +194,7 @@ cafeStudentRouter.post(
 /* ------------------------------------------------------------------ cafe */
 
 export const cafeProviderRouter = Router();
-cafeProviderRouter.use(requireAuth, requireRole('RESTAURANT_OWNER'));
+cafeProviderRouter.use('/cafe-codes', requireAuth, requireRole('RESTAURANT_OWNER'));
 
 cafeProviderRouter.post(
   '/cafe-codes/redeem',
@@ -299,7 +299,8 @@ cafeProviderRouter.get(
 /* ----------------------------------------------------------------- admin */
 
 export const cafeAdminRouter = Router();
-cafeAdminRouter.use(requireAuth, requireRole('ADMIN'));
+cafeAdminRouter.use('/cafe-codes', requireAuth, requireRole('ADMIN'));
+cafeAdminRouter.use('/cafe-fee', requireAuth, requireRole('ADMIN'));
 
 cafeAdminRouter.get(
   '/cafe-fee',

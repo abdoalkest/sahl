@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router20;
+    module2.exports = Router21;
     module2.exports.Route = Route;
-    function Router20(options) {
-      if (!(this instanceof Router20)) {
-        return new Router20(options);
+    function Router21(options) {
+      if (!(this instanceof Router21)) {
+        return new Router21(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router20.prototype = function() {
+    Router21.prototype = function() {
     };
-    Router20.prototype.param = function param(name, fn) {
+    Router21.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router20.prototype.handle = function handle(req, res, callback) {
+    Router21.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router20.prototype.use = function use(handler) {
+    Router21.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router20.prototype.route = function route(path2) {
+    Router21.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router20.prototype.listRoutes = function listRoutes() {
+    Router21.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router20.prototype[method] = function(path2) {
+      Router21.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router20 = require_router();
+    var Router21 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router20({
+            router = new Router21({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router20 = require_router();
+    var Router21 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router20.Route;
-    exports2.Router = Router20;
+    exports2.Route = Router21.Route;
+    exports2.Router = Router21;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -47997,7 +47997,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express20 = __toESM(require_express2(), 1);
+var import_express22 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -49488,6 +49488,15 @@ function errorHandler(error62, req, res, _next) {
     });
     return;
   }
+  const bodyTooLarge = error62 instanceof Error && error62.type === "entity.too.large";
+  if (bodyTooLarge) {
+    sendError(res, {
+      code: "PAYLOAD_TOO_LARGE",
+      message: "That file is larger than this upload accepts.",
+      requestId: requestId2
+    });
+    return;
+  }
   const isValidation = error62 instanceof Error && error62.name === "ZodError";
   if (isValidation) {
     sendError(res, {
@@ -49976,6 +49985,22 @@ publicRouter.get(
       });
       throw HttpError.databaseUnavailable();
     }
+  })
+);
+publicRouter.get(
+  "/images/:imageId",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const image = await prisma2.imageAsset.findUnique({
+      where: { id: String(req.params.imageId) },
+      select: { data: true, mimeType: true, sizeBytes: true }
+    });
+    if (!image) throw HttpError.notFound("That image does not exist.");
+    res.setHeader("Content-Type", image.mimeType);
+    res.setHeader("Content-Length", String(image.sizeBytes));
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.end(Buffer.from(image.data));
   })
 );
 publicRouter.get("/catalog/:service{/:id}", asyncHandler(async (req, res) => {
@@ -51149,12 +51174,93 @@ adminVerificationRouter.post(
 );
 
 // apps/api/src/modules/provider/provider.routes.ts
-var import_express5 = __toESM(require_express2(), 1);
+var import_express7 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
 init_verification_service();
-var providerRouter = (0, import_express5.Router)();
+
+// apps/api/src/modules/provider/images.routes.ts
+var import_express5 = __toESM(require_express2(), 1);
+var import_express6 = __toESM(require_express2(), 1);
+init_zod();
+init_prisma();
+init_http();
+var providerImagesRouter = (0, import_express5.Router)();
+providerImagesRouter.use(requireAuth, requireRole("PROPERTY_OWNER", "RESTAURANT_OWNER", "ADMIN"));
+var MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+var ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+function assertImage(mimeType, size) {
+  if (!mimeType || !ALLOWED_IMAGE_TYPES.includes(mimeType)) {
+    throw new HttpError(422, "VALIDATION_ERROR", "Images must be a JPEG, PNG or WebP file.", {
+      field: "image",
+      allowed: ALLOWED_IMAGE_TYPES
+    });
+  }
+  if (size === 0) throw new HttpError(422, "VALIDATION_ERROR", "The uploaded image is empty.", { field: "image" });
+  if (size > MAX_IMAGE_BYTES) {
+    throw new HttpError(413, "PAYLOAD_TOO_LARGE", "Images are limited to 3 MB.", {
+      field: "image",
+      maxBytes: MAX_IMAGE_BYTES
+    });
+  }
+}
+function looksLikeImage(bytes, mimeType) {
+  if (mimeType === "image/png") return bytes.subarray(1, 4).toString("latin1") === "PNG";
+  if (mimeType === "image/jpeg") return bytes[0] === 255 && bytes[1] === 216;
+  if (mimeType === "image/webp") {
+    return bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP";
+  }
+  return false;
+}
+var kindSchema = external_exports.enum(["PROPERTY", "RESTAURANT", "OFFER"]);
+function imageUrlFor(req, id2) {
+  return `${req.protocol}://${req.get("host")}/api/v1/public/images/${id2}`;
+}
+var ASSET_PATH = /\/api\/v1\/public\/images\/([a-z0-9]+)\/?$/i;
+async function assertOwnImageUrls(prisma2, userId, urls) {
+  const ids = urls.map((url2) => typeof url2 === "string" ? ASSET_PATH.exec(url2.trim())?.[1] : void 0).filter((id2) => Boolean(id2));
+  if (ids.length === 0) return;
+  const owned = await prisma2.imageAsset.count({ where: { id: { in: ids }, ownerId: userId } });
+  if (owned !== new Set(ids).size) {
+    throw new HttpError(422, "VALIDATION_ERROR", "That image was not uploaded from this account.", {
+      field: "image"
+    });
+  }
+}
+providerImagesRouter.post(
+  "/images",
+  import_express6.default.raw({ type: [...ALLOWED_IMAGE_TYPES], limit: "3mb" }),
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const kind = kindSchema.safeParse(req.query.kind ?? "PROPERTY");
+    if (!kind.success) throw HttpError.validation(kind.error.issues);
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const declared = req.get("content-type")?.split(";")[0]?.trim();
+    assertImage(declared, bytes.length);
+    if (!looksLikeImage(bytes, declared)) {
+      throw new HttpError(422, "VALIDATION_ERROR", "The file is not the type it claims to be.", {
+        field: "image",
+        declared
+      });
+    }
+    const asset = await prisma2.imageAsset.create({
+      data: {
+        ownerId: req.auth.userId,
+        kind: kind.data,
+        mimeType: declared,
+        sizeBytes: bytes.length,
+        data: new Uint8Array(bytes)
+      },
+      select: { id: true, mimeType: true, sizeBytes: true }
+    });
+    sendData(res, { image: { ...asset, url: imageUrlFor(req, asset.id) } }, 201);
+  })
+);
+
+// apps/api/src/modules/provider/provider.routes.ts
+var providerRouter = (0, import_express7.Router)();
 var propertyInput = external_exports.object({
   title: external_exports.string().trim().min(6).max(120),
   description: external_exports.string().trim().min(20).max(4e3),
@@ -51365,6 +51471,7 @@ providerRouter.put(
     if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
     const { prisma: prisma2, property } = await ownedProperty(req, String(req.params.propertyId));
     const images = parsed2.data.images;
+    await assertOwnImageUrls(prisma2, req.auth.userId, images.map((image) => image.url));
     const saved = await prisma2.$transaction(async (tx) => {
       await tx.propertyImage.deleteMany({ where: { propertyId: property.id } });
       for (const [position, image] of images.entries()) {
@@ -51397,10 +51504,10 @@ providerRouter.post(
 );
 
 // apps/api/src/modules/dashboard/dashboard.routes.ts
-var import_express6 = __toESM(require_express2(), 1);
+var import_express8 = __toESM(require_express2(), 1);
 init_prisma();
 init_http();
-var dashboardRouter = (0, import_express6.Router)();
+var dashboardRouter = (0, import_express8.Router)();
 var ACTIVE_BOOKING = ["REQUESTED", "ACCEPTED"];
 var ACTIVE_HOUSING = ["SUBMITTED", "VIEWED", "ACCEPTED"];
 var ACTIVE_ORDER = ["NEW", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY"];
@@ -51544,7 +51651,7 @@ dashboardRouter.get(
 );
 
 // apps/api/src/modules/dashboard/provider.dashboard.routes.ts
-var import_express7 = __toESM(require_express2(), 1);
+var import_express9 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
@@ -51622,7 +51729,7 @@ async function notifyUser(prisma2, userId, type, ar, en, data = {}) {
 }
 
 // apps/api/src/modules/dashboard/provider.dashboard.routes.ts
-var providerDashboardRouter = (0, import_express7.Router)();
+var providerDashboardRouter = (0, import_express9.Router)();
 function money3(value) {
   return value === null ? null : value.toString();
 }
@@ -52224,10 +52331,10 @@ providerDashboardRouter.post(
 );
 
 // apps/api/src/modules/dashboard/admin.overview.routes.ts
-var import_express8 = __toESM(require_express2(), 1);
+var import_express10 = __toESM(require_express2(), 1);
 init_prisma();
 init_http();
-var adminOverviewRouter = (0, import_express8.Router)();
+var adminOverviewRouter = (0, import_express10.Router)();
 adminOverviewRouter.use(requireAuth, requireRole("ADMIN"));
 adminOverviewRouter.get(
   "/overview",
@@ -52315,10 +52422,10 @@ adminOverviewRouter.get(
 );
 
 // apps/api/src/modules/dashboard/admin.phone.routes.ts
-var import_express9 = __toESM(require_express2(), 1);
+var import_express11 = __toESM(require_express2(), 1);
 init_prisma();
 init_http();
-var adminPhoneRouter = (0, import_express9.Router)();
+var adminPhoneRouter = (0, import_express11.Router)();
 adminPhoneRouter.use(requireAuth, requireRole("ADMIN"));
 adminPhoneRouter.get(
   "/phones",
@@ -52397,11 +52504,11 @@ adminPhoneRouter.post(
 );
 
 // apps/api/src/modules/dashboard/admin.offers.routes.ts
-var import_express10 = __toESM(require_express2(), 1);
+var import_express12 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var adminOffersRouter = (0, import_express10.Router)();
+var adminOffersRouter = (0, import_express12.Router)();
 adminOffersRouter.use(requireAuth, requireRole("ADMIN"));
 var money4 = external_exports.union([external_exports.string(), external_exports.number()]).transform((value) => String(value).trim());
 var PRICE = /^\d{1,7}(\.\d{1,2})?$/;
@@ -52700,12 +52807,13 @@ adminOffersRouter.delete(
 );
 
 // apps/api/src/modules/dashboard/provider.offers.routes.ts
-var import_express11 = __toESM(require_express2(), 1);
+var import_express13 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var providerOffersRouter = (0, import_express11.Router)();
-providerOffersRouter.use(requireAuth, requireRole("RESTAURANT_OWNER"));
+var providerOffersRouter = (0, import_express13.Router)();
+providerOffersRouter.use("/offers", requireAuth, requireRole("RESTAURANT_OWNER"));
+providerOffersRouter.use("/restaurant", requireAuth, requireRole("RESTAURANT_OWNER"));
 var ownInput = offerInput.extend({ restaurantId: external_exports.string().optional() });
 var ownPatch = offerPatch.extend({ restaurantId: external_exports.string().optional() });
 async function ownRestaurant(userId) {
@@ -52755,6 +52863,7 @@ providerOffersRouter.post(
     }
     const status = input2.status === "DRAFT" ? "DRAFT" : "PENDING_APPROVAL";
     checkOperating(status, input2);
+    await assertOwnImageUrls(prisma2, req.auth.userId, [input2.imageUrl]);
     const created = await prisma2.$transaction(async (tx) => {
       const row = await tx.offer.create({
         data: {
@@ -52824,6 +52933,7 @@ providerOffersRouter.patch(
     const startsAt = input2.startsAt ? new Date(input2.startsAt) : existing.startsAt;
     const endsAt = input2.endsAt ? new Date(input2.endsAt) : existing.endsAt;
     if (endsAt <= startsAt) throw new HttpError(409, "CONFLICT", "An offer has to end after it starts.");
+    await assertOwnImageUrls(prisma2, req.auth.userId, [input2.imageUrl]);
     const updated = await prisma2.$transaction(async (tx) => {
       const row = await tx.offer.update({
         where: { id: existing.id },
@@ -52927,6 +53037,7 @@ providerOffersRouter.patch(
     if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
     const { prisma: prisma2, restaurant } = await ownRestaurant(req.auth.userId);
     const before = await prisma2.restaurant.findUniqueOrThrow({ where: { id: restaurant.id }, select: { logoUrl: true, coverImageUrl: true } });
+    await assertOwnImageUrls(prisma2, req.auth.userId, [parsed2.data.logoUrl, parsed2.data.coverImageUrl]);
     const row = await prisma2.$transaction(async (tx) => {
       const updated = await tx.restaurant.update({
         where: { id: restaurant.id },
@@ -52956,7 +53067,7 @@ providerOffersRouter.patch(
 
 // apps/api/src/modules/dashboard/cafe.routes.ts
 var import_node_crypto7 = require("crypto");
-var import_express12 = __toESM(require_express2(), 1);
+var import_express14 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
@@ -52999,8 +53110,8 @@ var SELECT = {
   feeCurrency: true,
   offer: { select: { id: true, title: true, restaurant: { select: { name: true } } } }
 };
-var cafeStudentRouter = (0, import_express12.Router)();
-cafeStudentRouter.use(requireAuth, requireRole("STUDENT"));
+var cafeStudentRouter = (0, import_express14.Router)();
+cafeStudentRouter.use("/cafe-codes", requireAuth, requireRole("STUDENT"));
 cafeStudentRouter.get(
   "/cafe-codes",
   asyncHandler(async (req, res) => {
@@ -53118,8 +53229,8 @@ cafeStudentRouter.post(
     sendData(res, { code: shape2(row) });
   })
 );
-var cafeProviderRouter = (0, import_express12.Router)();
-cafeProviderRouter.use(requireAuth, requireRole("RESTAURANT_OWNER"));
+var cafeProviderRouter = (0, import_express14.Router)();
+cafeProviderRouter.use("/cafe-codes", requireAuth, requireRole("RESTAURANT_OWNER"));
 cafeProviderRouter.post(
   "/cafe-codes/redeem",
   asyncHandler(async (req, res) => {
@@ -53214,8 +53325,9 @@ cafeProviderRouter.get(
     });
   })
 );
-var cafeAdminRouter = (0, import_express12.Router)();
-cafeAdminRouter.use(requireAuth, requireRole("ADMIN"));
+var cafeAdminRouter = (0, import_express14.Router)();
+cafeAdminRouter.use("/cafe-codes", requireAuth, requireRole("ADMIN"));
+cafeAdminRouter.use("/cafe-fee", requireAuth, requireRole("ADMIN"));
 cafeAdminRouter.get(
   "/cafe-fee",
   asyncHandler(async (_req, res) => {
@@ -53257,12 +53369,12 @@ cafeAdminRouter.patch(
 
 // apps/api/src/modules/dashboard/preview.routes.ts
 var import_node_crypto8 = require("crypto");
-var import_express13 = __toESM(require_express2(), 1);
+var import_express15 = __toESM(require_express2(), 1);
 init_prisma();
 init_http();
 var RETURN_COOKIE = "sahl_preview_return";
 var PREVIEW_HOURS = 2;
-var previewRouter = (0, import_express13.Router)();
+var previewRouter = (0, import_express15.Router)();
 function cookieOptions(expiresAt) {
   return {
     httpOnly: true,
@@ -53346,12 +53458,12 @@ previewRouter.post(
 );
 
 // apps/api/src/modules/booking/booking.routes.ts
-var import_express14 = __toESM(require_express2(), 1);
+var import_express16 = __toESM(require_express2(), 1);
 var import_node_crypto9 = require("crypto");
 init_zod();
 init_prisma();
 init_http();
-var bookingRouter = (0, import_express14.Router)();
+var bookingRouter = (0, import_express16.Router)();
 var reference = (prefix) => `SAHL-${prefix}-${(0, import_node_crypto9.randomBytes)(3).toString("hex").toUpperCase()}`;
 var cents = (value) => Math.round(Number(value ?? 0) * 100);
 var money5 = (value) => (value / 100).toFixed(2);
@@ -54091,11 +54203,11 @@ bookingRouter.post(
 );
 
 // apps/api/src/modules/booking/favorites.routes.ts
-var import_express15 = __toESM(require_express2(), 1);
+var import_express17 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var favoritesRouter = (0, import_express15.Router)();
+var favoritesRouter = (0, import_express17.Router)();
 var targetInput = external_exports.object({
   targetType: external_exports.enum(["PROPERTY", "TRIP", "STUDY_SPOT", "OFFER", "RESTAURANT"]),
   targetId: external_exports.string().trim().min(1).max(40)
@@ -54255,11 +54367,11 @@ favoritesRouter.delete(
 );
 
 // apps/api/src/modules/booking/reviews.routes.ts
-var import_express16 = __toESM(require_express2(), 1);
+var import_express18 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var reviewsRouter = (0, import_express16.Router)();
+var reviewsRouter = (0, import_express18.Router)();
 var writeInput = external_exports.object({
   targetType: external_exports.enum(["TRIP", "PROPERTY", "STUDY_SPOT", "OFFER", "RESTAURANT"]),
   targetId: external_exports.string().trim().min(1).max(40),
@@ -54342,7 +54454,7 @@ reviewsRouter.post(
     sendData(res, { review: { ...review, createdAt: review.createdAt.toISOString() } }, 201);
   })
 );
-var publicReviewsRouter = (0, import_express16.Router)();
+var publicReviewsRouter = (0, import_express18.Router)();
 publicReviewsRouter.get(
   "/reviews",
   asyncHandler(async (req, res) => {
@@ -54373,7 +54485,7 @@ publicReviewsRouter.get(
     });
   })
 );
-var adminReviewsRouter = (0, import_express16.Router)();
+var adminReviewsRouter = (0, import_express18.Router)();
 adminReviewsRouter.use(requireAuth, requireRole("ADMIN"));
 adminReviewsRouter.get(
   "/reviews",
@@ -54435,11 +54547,11 @@ adminReviewsRouter.post(
 );
 
 // apps/api/src/modules/dashboard/inbox.routes.ts
-var import_express17 = __toESM(require_express2(), 1);
+var import_express19 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var inboxRouter = (0, import_express17.Router)();
+var inboxRouter = (0, import_express19.Router)();
 inboxRouter.use(requireAuth, requireRole("ADMIN"));
 var TABLE2 = "contact_message_events";
 var ENSURE_SQL2 = `
@@ -54488,7 +54600,7 @@ function shape3(row) {
     createdAt: row.created_at.toISOString()
   };
 }
-var ownerInboxRouter = (0, import_express17.Router)();
+var ownerInboxRouter = (0, import_express19.Router)();
 ownerInboxRouter.use(requireAuth, requireRole("RESTAURANT_OWNER", "PROPERTY_OWNER", "DRIVER"));
 ownerInboxRouter.get(
   "/contact-messages",
@@ -54582,11 +54694,11 @@ inboxRouter.post(
 );
 
 // apps/api/src/modules/ai/ai.routes.ts
-var import_express18 = __toESM(require_express2(), 1);
+var import_express20 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var aiRouter = (0, import_express18.Router)();
+var aiRouter = (0, import_express20.Router)();
 var askInput = external_exports.object({
   message: external_exports.string().trim().min(2).max(600),
   locale: external_exports.enum(["ar", "en"]).default("ar"),
@@ -54736,7 +54848,7 @@ function labelOf(service, ar) {
 }
 
 // apps/api/src/modules/complaints/complaint.routes.ts
-var import_express19 = __toESM(require_express2(), 1);
+var import_express21 = __toESM(require_express2(), 1);
 var import_node_crypto10 = require("crypto");
 var import_client4 = require("@prisma/client");
 init_zod();
@@ -54761,7 +54873,7 @@ var decideInput2 = external_exports.object({
   decision: external_exports.enum(DECISIONS),
   resolution: external_exports.string().trim().max(1e3).optional()
 });
-var complaintRouter = (0, import_express19.Router)();
+var complaintRouter = (0, import_express21.Router)();
 complaintRouter.use(requireAuth);
 complaintRouter.post(
   "/me/complaints",
@@ -54835,7 +54947,7 @@ complaintRouter.get(
     });
   })
 );
-var adminComplaintRouter = (0, import_express19.Router)();
+var adminComplaintRouter = (0, import_express21.Router)();
 adminComplaintRouter.use(requireAuth, requireRole("ADMIN"));
 adminComplaintRouter.get(
   "/complaints",
@@ -54977,7 +55089,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express20.default)();
+  const app2 = (0, import_express22.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -54987,8 +55099,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express20.default.json({ limit: "256kb" }));
-  app2.use(import_express20.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express22.default.json({ limit: "256kb" }));
+  app2.use(import_express22.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -55022,6 +55134,7 @@ function createApp() {
   app2.use("/api/v1/admin", adminReviewsRouter);
   app2.use("/api/v1/admin", inboxRouter);
   app2.use("/api/v1/provider", ownerInboxRouter);
+  app2.use("/api/v1/provider", providerImagesRouter);
   app2.use("/api/v1", bookingRouter);
   app2.use("/api/v1", aiRouter);
   app2.use("/api/v1", complaintRouter);

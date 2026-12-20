@@ -539,3 +539,48 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
     padding: 16px;
   }
 }
+
+/* A picture the owner uploads, in place of a pasted link. */
+.imgup { display: grid; gap: 8px; }
+.imgup__label { font-size: 14px; font-weight: 600; }
+.imgup__row { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
+.imgup__thumb,
+.imgup__empty {
+  inline-size: 72px;
+  block-size: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex: none;
+  background: var(--surface-sunken, #f3f0ea);
+}
+.imgup__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-inline-size: 0; }
+.imgup__btn {
+  border: 1px solid var(--line, #dcd6cb);
+  background: #fff;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.imgup__btn:disabled { opacity: 0.6; cursor: progress; }
+.imgup__link {
+  border: 0;
+  background: none;
+  color: var(--ink-soft, #6b6459);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.imgup__hint { font-size: 12px; color: var(--ink-soft, #6b6459); }
+.imgup__error { font-size: 13px; color: #9a2f2f; }
+.imgup--compact .imgup__thumb,
+.imgup--compact .imgup__empty { inline-size: 56px; block-size: 44px; }
+
+.shopface {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+  align-items: end;
+}

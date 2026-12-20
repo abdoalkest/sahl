@@ -5,6 +5,7 @@ import { OpsSection } from '../../components/layout/OpsShell';
 import { catalogRequest, ApiRequestError } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 import { OFFER, word } from '../../lib/opsText';
+import { ImageUpload } from '../../components/ui/ImageUpload';
 
 /**
  * The admin's offer desk. Offers belong to a restaurant, so the admin picks the
@@ -23,6 +24,7 @@ type Offer = {
   status: string;
   restaurantId: string | null;
   restaurantName: string | null;
+  imageUrl: string | null;
 };
 
 type Restaurant = { id: string; name: string };
@@ -57,6 +59,7 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Offer | null>(null);
+  const [offerImage, setOfferImage] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -86,7 +89,7 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
       discountValue: String(form.get('discountValue') ?? '').trim() || null,
       startsAt: new Date(String(form.get('startsAt'))).toISOString(),
       endsAt: new Date(String(form.get('endsAt'))).toISOString(),
-      imageUrl: String(form.get('imageUrl') ?? '').trim() || null,
+      imageUrl: offerImage.trim() || null,
       quantityAvailable: Number(form.get('quantityAvailable')) || 0,
       preparationMinutes: Number(form.get('preparationMinutes')) || 0,
       status: String(form.get('status') ?? 'APPROVED'),
@@ -124,6 +127,7 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
 
   const startEdit = (offer: Offer) => {
     setEditing(offer);
+    setOfferImage(offer.imageUrl ?? '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -195,10 +199,15 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
             <span>{L('الوصف', 'Description')}</span>
             <input name="description" defaultValue={editing?.description ?? ''} required minLength={3} />
           </label>
-          <label className="ops__field ops__field--wide">
-            <span>{L('رابط صورة العرض', 'Offer image link')}</span>
-            <input name="imageUrl" dir="ltr" placeholder="https://" />
-          </label>
+          <div className="ops__field ops__field--wide">
+            <ImageUpload
+              kind="OFFER"
+              label={L('صورة العرض', 'Offer photo')}
+              value={offerImage}
+              onChange={setOfferImage}
+              onError={setError}
+            />
+          </div>
           <label className="ops__field">
             <span>{L('الحالة', 'Status')}</span>
             <select name="status" defaultValue={editing?.status ?? (scope === 'provider' ? 'PENDING_APPROVAL' : 'APPROVED')}>

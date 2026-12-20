@@ -22,6 +22,7 @@ import { bookingRouter } from './modules/booking/booking.routes.js';
 import { favoritesRouter } from './modules/booking/favorites.routes.js';
 import { adminReviewsRouter, publicReviewsRouter, reviewsRouter } from './modules/booking/reviews.routes.js';
 import { inboxRouter, ownerInboxRouter } from './modules/dashboard/inbox.routes.js';
+import { providerImagesRouter } from './modules/provider/images.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { adminComplaintRouter, complaintRouter } from './modules/complaints/complaint.routes.js';
 import { attachAuth } from './middleware/auth.js';
@@ -80,6 +81,7 @@ export function createApp(): Express {
   app.use('/api/v1/admin', adminReviewsRouter);
   app.use('/api/v1/admin', inboxRouter);
   app.use('/api/v1/provider', ownerInboxRouter);
+  app.use('/api/v1/provider', providerImagesRouter);
   app.use('/api/v1', bookingRouter);
   app.use('/api/v1', aiRouter);
   app.use('/api/v1', complaintRouter);

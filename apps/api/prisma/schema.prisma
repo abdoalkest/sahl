@@ -72,6 +72,7 @@ model User {
   propertyOwnerProfile PropertyOwnerProfile?
   restaurants          Restaurant[]
   sessions             UserSession[]
+  imageAssets          ImageAsset[]
   verificationCodes    VerificationCode[]
   verificationRequests VerificationRequest[]
   notifications        Notification[]
@@ -495,6 +496,23 @@ model Property {
   @@index([status, area])
   @@index([ownerProfileId, status])
   @@map("properties")
+}
+
+/// An image the product stores itself. The bytes live in the row because a
+/// serverless function has no disk that survives the next request, so an
+/// upload has to be as durable as the record it belongs to.
+model ImageAsset {
+  id        String   @id @default(cuid())
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  kind      String
+  mimeType  String
+  sizeBytes Int
+  data      Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([ownerId, createdAt])
+  @@map("image_assets")
 }
 
 model PropertyImage {

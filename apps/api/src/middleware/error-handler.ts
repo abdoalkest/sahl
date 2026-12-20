@@ -33,6 +33,18 @@ export function errorHandler(
     return;
   }
 
+  /* The body parser refuses a body over the limit before any route sees it, and
+     it says so with its own error. That is the uploader's answer, not a fault. */
+  const bodyTooLarge = error instanceof Error && (error as { type?: string }).type === 'entity.too.large';
+  if (bodyTooLarge) {
+    sendError(res, {
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'That file is larger than this upload accepts.',
+      requestId,
+    });
+    return;
+  }
+
   const isValidation = error instanceof Error && error.name === 'ZodError';
   if (isValidation) {
     sendError(res, {

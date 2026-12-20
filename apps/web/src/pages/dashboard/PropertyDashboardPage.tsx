@@ -6,6 +6,7 @@ import { placeLabel } from '../../lib/places';
 import { formatMoney, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { Button, Input, Select, Textarea } from '../../components/ui/primitives';
+import { ImageUpload } from '../../components/ui/ImageUpload';
 import { HOUSING, PROPERTY, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
 
 export function PropertyDashboardPage() {
@@ -369,14 +370,16 @@ function UnitEditor({
         <span>{L('قريبة من الجامعة', 'Near the university')}</span>
       </label>
       <fieldset className="unit__images">
-        <legend>{L('صور الوحدة (لينك صورة)', 'Unit photos (image link)')}</legend>
+        <legend>{L('صور الوحدة', 'Unit photos')}</legend>
         {images.map((url, index) => (
           <div className="unit__imageline" key={index}>
-            <Input
-              aria-label={L(`صورة ${index + 1}`, `Photo ${index + 1}`)}
+            <ImageUpload
+              kind="PROPERTY"
+              label={L(`صورة ${index + 1}`, `Photo ${index + 1}`)}
               value={url}
-              dir="ltr"
-              onChange={(event) => setImages(images.map((item, at) => (at === index ? event.target.value : item)))}
+              compact
+              onChange={(next) => setImages(images.map((item, at) => (at === index ? next : item)))}
+              onError={setError}
             />
             <Button variant="ghost" type="button" onClick={() => setImages(images.filter((_, at) => at !== index))}>
               {L('شيل', 'Remove')}

@@ -4,6 +4,7 @@ import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { assertMayPublish } from '../verification/verification.service.js';
+import { assertOwnImageUrls } from './images.routes.js';
 
 /**
  * The provider side of a listing. Creating one is open to any owner; publishing
@@ -252,6 +253,7 @@ providerRouter.put(
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
     const images = parsed.data.images;
+    await assertOwnImageUrls(prisma, req.auth!.userId, images.map((image) => image.url));
     const saved = await prisma.$transaction(async (tx) => {
       await tx.propertyImage.deleteMany({ where: { propertyId: property.id } });
       for (const [position, image] of images.entries()) {

@@ -5,10 +5,6 @@ feature that is missing, not a fragment of one.
 
 ## Section 9 — functional gaps still open
 
-- **Image management.** Nothing in the product uploads an image yet: cafe
-  logos, offer photos and property photos are URLs set by seed data. Needs an
-  upload route with the same type and size checks the verification documents
-  already use, plus the owner-side picker.
 - **Restaurant tables.** A restaurant can take table bookings but cannot say
   how many tables it has or how big they are; the booking panel reads whatever
   the seed left. Needs a tables editor and a capacity check at booking time.
@@ -16,6 +12,14 @@ feature that is missing, not a fragment of one.
   admin cannot change the terms or the about text without a deploy.
 
 ## Done in section 9
+
+- **Image management.** `POST /provider/images` takes a JPEG, PNG or WebP up to
+  3 MB as the raw body, checks the leading bytes against the declared type, and
+  keeps the bytes in `image_assets` so a deploy cannot lose them;
+  `GET /public/images/:id` serves them back with a year-long cache. An address
+  on this product can only be attached to a record by the account that uploaded
+  it. The unit editor, the shop's logo and cover, and the admin's offer form all
+  upload instead of pasting a link. `apps/api/test/images.mjs` covers 17 cases.
 
 - **Housing management.** An owner edits a unit's words, rent, rooms, features
   and photos and takes it off the catalogue or puts it back

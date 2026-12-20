@@ -41,6 +41,27 @@ import { z } from 'zod';
 import { sensitiveLimit } from '../../lib/rate-limit.js';
 import { catalogSchema, serviceSchema, loadCatalog } from './catalog.js';
 
+/**
+ * The bytes of an uploaded image. Public on purpose: it is a photo of a flat or
+ * a shop, and the id is unguessable. Cached hard because an image never changes.
+ */
+publicRouter.get(
+  '/images/:imageId',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const image = await prisma.imageAsset.findUnique({
+      where: { id: String(req.params.imageId) },
+      select: { data: true, mimeType: true, sizeBytes: true },
+    });
+    if (!image) throw HttpError.notFound('That image does not exist.');
+    res.setHeader('Content-Type', image.mimeType);
+    res.setHeader('Content-Length', String(image.sizeBytes));
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.end(Buffer.from(image.data));
+  }),
+);
+
 publicRouter.get('/catalog/:service{/:id}', asyncHandler(async (req, res) => {
   const service = serviceSchema.safeParse(req.params.service);
   if (!service.success) throw HttpError.notFound();

@@ -52,6 +52,35 @@ export async function catalogRequest<T>(path: string, init?: RequestInit): Promi
   return body.data;
 }
 
+/**
+ * An image goes up as the raw body, with its own media type declared, so the
+ * API can check the bytes against the type before it keeps anything.
+ */
+export async function uploadImage(file: File, kind: 'PROPERTY' | 'RESTAURANT' | 'OFFER'): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}/provider/images?kind=${kind}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { accept: 'application/json', 'content-type': file.type },
+      body: file,
+    });
+  } catch {
+    throw new ApiRequestError('NETWORK', 'The API is not reachable.');
+  }
+  const body = (await response.json().catch(() => null)) as ApiResult<{ image: { url: string } }> | null;
+  if (!response.ok || !body || body.ok === false) {
+    const error = body && body.ok === false ? body.error : null;
+    throw new ApiRequestError(
+      error?.code ?? 'INTERNAL_ERROR',
+      error?.message ?? `Upload failed with status ${response.status}`,
+      response.status,
+      error?.requestId,
+    );
+  }
+  return body.data.image.url;
+}
+
 export type VerificationDocumentView = {
   id: string;
   type: string;

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { assertOwnImageUrls } from '../provider/images.routes.js';
 import { offerInput, offerPatch, shape } from './admin.offers.routes.js';
 import { checkOperating } from './admin.offers.routes.js';
 
@@ -14,7 +15,11 @@ import { checkOperating } from './admin.offers.routes.js';
  */
 export const providerOffersRouter = Router();
 
-providerOffersRouter.use(requireAuth, requireRole('RESTAURANT_OWNER'));
+/* The guard sits on this router's own paths, not on the whole /provider prefix:
+   a use() here would answer for every later /provider route and shut a property
+   owner out of their own screens. */
+providerOffersRouter.use('/offers', requireAuth, requireRole('RESTAURANT_OWNER'));
+providerOffersRouter.use('/restaurant', requireAuth, requireRole('RESTAURANT_OWNER'));
 
 const ownInput = offerInput.extend({ restaurantId: z.string().optional() });
 const ownPatch = offerPatch.extend({ restaurantId: z.string().optional() });
@@ -64,6 +69,8 @@ providerOffersRouter.post(
     const status = input.status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL';
 
     checkOperating(status, input);
+
+    await assertOwnImageUrls(prisma, req.auth!.userId, [input.imageUrl]);
 
     const created = await prisma.$transaction(async (tx) => {
       const row = await tx.offer.create({
@@ -129,6 +136,8 @@ providerOffersRouter.patch(
     const startsAt = input.startsAt ? new Date(input.startsAt) : existing.startsAt;
     const endsAt = input.endsAt ? new Date(input.endsAt) : existing.endsAt;
     if (endsAt <= startsAt) throw new HttpError(409, 'CONFLICT', 'An offer has to end after it starts.');
+
+    await assertOwnImageUrls(prisma, req.auth!.userId, [input.imageUrl]);
 
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.offer.update({
@@ -232,6 +241,7 @@ providerOffersRouter.patch(
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
     const before = await prisma.restaurant.findUniqueOrThrow({ where: { id: restaurant.id }, select: { logoUrl: true, coverImageUrl: true } });
+    await assertOwnImageUrls(prisma, req.auth!.userId, [parsed.data.logoUrl, parsed.data.coverImageUrl]);
     const row = await prisma.$transaction(async (tx) => {
       const updated = await tx.restaurant.update({
         where: { id: restaurant.id },

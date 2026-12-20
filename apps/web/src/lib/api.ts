@@ -351,6 +351,12 @@ export const api = {
         available: boolean;
       }>;
     }>('/me/favorites'),
+  writeReview: (targetType: string, targetId: string, rating: number, comment?: string) =>
+    catalogRequest<{ review: { id: string; rating: number } }>('/me/reviews', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(comment ? { targetType, targetId, rating, comment } : { targetType, targetId, rating }),
+    }),
   saveFavorite: (targetType: string, targetId: string) =>
     catalogRequest<{ saved: boolean }>('/me/favorites', {
       method: 'POST',

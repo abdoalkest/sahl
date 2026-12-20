@@ -811,3 +811,27 @@
 
 /* The two things a cafe card offers: a code, and saving the offer for later. */
 .cafe-card__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+
+/* Reviews: the average on the heading line, then what people wrote. */
+.reviews { display: grid; gap: 0.9rem; margin-block-start: 1.6rem; padding-block-start: 1.2rem; border-block-start: 1px solid var(--line); }
+.reviews__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem 1rem; }
+.reviews__head h2 { font-family: var(--font-display); font-size: 1.15rem; }
+.reviews__avg { color: var(--grey); font-size: var(--text-2xs); }
+.reviews__list { display: grid; gap: 0.9rem; }
+.reviews__row { display: grid; gap: 0.2rem; }
+.reviews__stars { color: #c8892a; letter-spacing: 0.08em; font-size: var(--text-sm); }
+.reviews__dim { color: var(--line); }
+.reviews__text { font-size: var(--text-sm); line-height: 1.7; }
+.reviews__meta { color: var(--grey); font-size: var(--text-2xs); }
+.reviews__form { display: grid; gap: 0.8rem; grid-template-columns: minmax(0, 1fr); }
+.reviews__field { display: grid; gap: 0.35rem; font-size: var(--text-2xs); color: var(--grey); }
+.reviews__field select, .reviews__field textarea {
+  font: inherit; font-size: var(--text-sm); padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink-900, #101a16);
+}
+.reviews__hint { font-size: var(--text-2xs); color: var(--grey); }
+.reviews__notice { font-size: var(--text-2xs); color: var(--green); }
+@media (min-width: 720px) {
+  .reviews__form { grid-template-columns: minmax(0, 180px) minmax(0, 1fr) auto; align-items: end; }
+  .reviews__hint { grid-column: 1 / -1; }
+}

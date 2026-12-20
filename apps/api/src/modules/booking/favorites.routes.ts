@@ -10,7 +10,6 @@ import { requireAuth, requireRole } from '../../middleware/auth.js';
  * at: a saved offer that has since ended says so instead of pretending.
  */
 export const favoritesRouter = Router();
-favoritesRouter.use(requireAuth, requireRole('STUDENT'));
 
 const targetInput = z.object({
   targetType: z.enum(['PROPERTY', 'TRIP', 'STUDY_SPOT', 'OFFER', 'RESTAURANT']),
@@ -123,6 +122,8 @@ async function describe(prisma: NonNullable<ReturnType<typeof getPrisma>>, rows:
 
 favoritesRouter.get(
   '/me/favorites',
+  requireAuth,
+  requireRole('STUDENT'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
@@ -138,6 +139,8 @@ favoritesRouter.get(
 
 favoritesRouter.post(
   '/me/favorites',
+  requireAuth,
+  requireRole('STUDENT'),
   asyncHandler(async (req, res) => {
     const parsed = targetInput.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
@@ -168,6 +171,8 @@ favoritesRouter.post(
 
 favoritesRouter.delete(
   '/me/favorites/:targetType/:targetId',
+  requireAuth,
+  requireRole('STUDENT'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();

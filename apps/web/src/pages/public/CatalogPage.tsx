@@ -8,6 +8,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { formatNumber } from '../../lib/format';
+import { ReviewsBlock } from '../../components/reviews/ReviewsBlock';
 import { countLabel, type CountForms } from '../../lib/plural';
 import { BookingPanel } from '../../components/booking/BookingPanel';
 import { STUDENT_DISCOUNT_PERCENT } from '../../lib/studentDiscount';
@@ -132,6 +133,7 @@ export function CatalogPage({service}:{service:ServiceKey}) {
         {item.hours?.length?<div><h2>{tx(['مواعيد العمل','Opening hours'])}</h2><dl className="catalog__facts">{item.hours.map(x=><div key={x.day}><dt>{pick(DAY_LABELS[x.day]??{ar:x.day,en:x.day})}</dt><dd dir="auto">{x.isClosed?tx(['مغلق','Closed']):`${minute(x.opensMinute)} – ${minute(x.closesMinute)}`}</dd></div>)}</dl></div>:null}
         {item.coordinates&&<a className="service-card__link" href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(item.coordinates[0])}&mlon=${encodeURIComponent(item.coordinates[1])}`} target="_blank" rel="noreferrer">{tx(['اعرض موقع المكان على الخريطة','Open location on the map'])}</a>}
         <p>{item.rating?tx([`${item.rating.average.toFixed(1)} من ٥ · ${item.rating.count} تقييم`,`${item.rating.average.toFixed(1)} out of 5 · ${item.rating.count} ratings`]):tx(['مفيش تقييمات منشورة لسه','No published ratings yet'])}</p>
+        {id&&<ReviewsBlock service={service} targetId={id}/>}
         {service==='housing'&&<p>{tx(['بيانات التواصل مش عامة. هتظهر للطالب بعد توثيق الموبايل وإرسال طلب على العقار ده.','Contact details are private. A student can see them only after phone verification and sending a request for this property.'])}</p>}
         {service==='offers'&&item.kind==='FOOD'&&item.extras.bookable===true&&item.extras.restaurantId&&<BookingPanel
           mode="reserve"

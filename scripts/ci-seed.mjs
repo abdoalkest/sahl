@@ -67,7 +67,7 @@ const koshary = await shop(kitchenOwner.id, 'kishari-el-nil', 'كشري الني
 
 /** An offer that is live right now, on the shop it belongs to. */
 const offer = (restaurantId, title, price, kind, businessType, extra = {}) => prisma.offer.upsert({
-  where: { id: `seed-${businessType}-${title.replace(/\s+/g, '-')}` },
+  where: { id: `seed${businessType === 'CAFE' ? 'cafe' : 'food'}offer01` },
   update: {
     status: 'APPROVED',
     approvedAt: now,
@@ -78,7 +78,7 @@ const offer = (restaurantId, title, price, kind, businessType, extra = {}) => pr
     quantityAvailable: 50,
   },
   create: {
-    id: `seed-${businessType}-${title.replace(/\s+/g, '-')}`,
+    id: `seed${businessType === 'CAFE' ? 'cafe' : 'food'}offer01`,
     restaurantId,
     title,
     description: `${title} — عرض تجريبي لبيئة الاختبار.`,
@@ -86,6 +86,9 @@ const offer = (restaurantId, title, price, kind, businessType, extra = {}) => pr
     businessType,
     area: 'طنطا',
     price,
+    /* A real discount, so the catalog has a "was" price to show. */
+    discountType: 'PERCENTAGE',
+    discountValue: '25.00',
     quantityAvailable: 50,
     preparationMinutes: 20,
     pickupEnabled: true,
@@ -106,9 +109,9 @@ await offer(koshary.id, 'طبق كشري وسط', '45.00', 'FOOD', 'RESTAURANT')
 /* A driver who may publish: verified by the desk, with a confirmed mobile, an
    approved car, and a ride on the board for the next few days. */
 await prisma.verificationRequest.upsert({
-  where: { id: `seed-driver-${driver.id}` },
+  where: { id: 'seeddriver0001' },
   update: { status: 'VERIFIED', decidedAt: now },
-  create: { id: `seed-driver-${driver.id}`, userId: driver.id, role: 'DRIVER', status: 'VERIFIED', decidedAt: now },
+  create: { id: 'seeddriver0001', userId: driver.id, role: 'DRIVER', status: 'VERIFIED', decidedAt: now },
 });
 const driverProfile = await prisma.driverProfile.upsert({
   where: { userId: driver.id },
@@ -121,10 +124,10 @@ const car = await prisma.vehicle.upsert({
   create: { driverProfileId: driverProfile.id, make: 'تويوتا', model: 'كورولا', year: 2019, plateNumber: 'SEED-1234', color: 'WHITE', seats: 4, status: 'VERIFIED' },
 });
 await prisma.rideTrip.upsert({
-  where: { id: 'seed-trip-tanta-alex' },
+  where: { id: 'seedtrip0001' },
   update: { status: 'PUBLISHED', publishedAt: now, departAt: new Date(now.getTime() + 48 * hour), seatsBooked: 0 },
   create: {
-    id: 'seed-trip-tanta-alex',
+    id: 'seedtrip0001',
     driverProfileId: driverProfile.id,
     vehicleId: car.id,
     originLabel: 'طنطا',
@@ -140,9 +143,9 @@ await prisma.rideTrip.upsert({
 
 /* A flat on the board, from an owner the desk has approved. */
 await prisma.verificationRequest.upsert({
-  where: { id: `seed-owner-${landlord.id}` },
+  where: { id: 'seedowner0001' },
   update: { status: 'VERIFIED', decidedAt: now },
-  create: { id: `seed-owner-${landlord.id}`, userId: landlord.id, role: 'PROPERTY_OWNER', status: 'VERIFIED', decidedAt: now },
+  create: { id: 'seedowner0001', userId: landlord.id, role: 'PROPERTY_OWNER', status: 'VERIFIED', decidedAt: now },
 });
 const landlordProfile = await prisma.propertyOwnerProfile.upsert({
   where: { userId: landlord.id },
@@ -150,10 +153,10 @@ const landlordProfile = await prisma.propertyOwnerProfile.upsert({
   create: { userId: landlord.id },
 });
 await prisma.property.upsert({
-  where: { id: 'seed-flat-tanta' },
+  where: { id: 'seedflat0001' },
   update: { status: 'AVAILABLE', publishedAt: now },
   create: {
-    id: 'seed-flat-tanta',
+    id: 'seedflat0001',
     ownerProfileId: landlordProfile.id,
     title: 'شقة قريبة من الجامعة',
     description: 'شقة تجريبية لبيئة الاختبار، غرفتين ومطبخ.',

@@ -5,7 +5,8 @@
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
-const email = process.env.ADMIN_EMAIL ?? 'abdoalkest1@gmail.com';
+/* CI seeds its own admin; a real address never belongs in the repository. */
+const email = process.env.ADMIN_EMAIL ?? 'admin@example.invalid';
 
 await prisma.user.upsert({
   where: { email },

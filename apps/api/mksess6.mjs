@@ -10,7 +10,7 @@ const mk = async (userId) => {
   return { token, sessionId: row.id };
 };
 const out = {};
-for (const [key, email] of [['owner','hala.mansour@sahl.eg'],['restaurant','ahmed.fathy@sahl.eg'],['driver','mahmoud.elsayed@sahl.eg'],['admin','abdoalkest1@gmail.com']]) {
+for (const [key, email] of [['owner','hala.mansour@sahl.eg'],['restaurant','ahmed.fathy@sahl.eg'],['driver','mahmoud.elsayed@sahl.eg'],['admin', process.env.ADMIN_EMAIL ?? 'admin@example.invalid']]) {
   const u = await p.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
   out[key] = await mk(u.id);
 }

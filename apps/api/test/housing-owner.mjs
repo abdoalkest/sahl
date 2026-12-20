@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import { ADMIN_EMAIL } from './admin-email.mjs';
 
 /* A test reads the same database the API uses: from the environment in CI,
    from the gitignored .env on a machine. */
@@ -51,7 +52,7 @@ const tag = randomUUID().slice(0, 8);
 const made = { users: [], properties: [] };
 
 try {
-  const verified = await prisma.user.findFirstOrThrow({ where: { email: 'abdoalkest1@gmail.com' }, select: { id: true } });
+  const verified = await prisma.user.findFirstOrThrow({ where: { email: ADMIN_EMAIL }, select: { id: true } });
   const ownerA = (await prisma.user.create({ data: { email: `hown-a-${tag}@example.invalid`, phone: `+2012${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب سكن أ', role: 'PROPERTY_OWNER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() }, select: { id: true } })).id;
   const ownerB = (await prisma.user.create({ data: { email: `hown-b-${tag}@example.invalid`, phone: `+2010${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'صاحب سكن ب', role: 'PROPERTY_OWNER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() }, select: { id: true } })).id;
   const student = (await prisma.user.create({ data: { email: `hown-s-${tag}@example.invalid`, phone: `+2011${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT', status: 'ACTIVE' }, select: { id: true } })).id;

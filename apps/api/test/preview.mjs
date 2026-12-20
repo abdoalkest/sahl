@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import { ADMIN_EMAIL } from './admin-email.mjs';
 
 /* A test reads the same database the API uses: from the environment in CI,
    from the gitignored .env on a machine. */
@@ -26,7 +27,7 @@ const check = (name, ok, extra = '') => {
   else { console.log(`  FAIL ${name} ${extra}`); process.exitCode = 1; }
 };
 
-const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'abdoalkest1@gmail.com' }, select: { id: true } });
+const admin = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL }, select: { id: true } });
 const token = randomBytes(32).toString('base64url');
 const session = await prisma.userSession.create({
   data: { userId: admin.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 3600_000), ipAddress: '127.0.0.1' },

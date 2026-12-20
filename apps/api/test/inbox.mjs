@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import { ADMIN_EMAIL } from './admin-email.mjs';
 
 /* A test reads the same database the API uses: from the environment in CI,
    from the gitignored .env on a machine. */
@@ -52,7 +53,7 @@ try {
   });
   made.messages.push(message.id);
 
-  const admin = await prisma.user.findFirstOrThrow({ where: { email: 'abdoalkest1@gmail.com' }, select: { id: true } });
+  const admin = await prisma.user.findFirstOrThrow({ where: { email: ADMIN_EMAIL }, select: { id: true } });
   const student = (await prisma.user.create({ data: { email: `inbox-${tag}@example.invalid`, phone: `+2013${Math.floor(Math.random() * 100000000)}`, passwordHash: 'x', fullName: 'طالب', role: 'STUDENT' }, select: { id: true } })).id;
   made.users.push(student);
   const adminToken = await sessionFor(admin.id);

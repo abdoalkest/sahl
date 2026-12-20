@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import { ADMIN_EMAIL } from './admin-email.mjs';
 
 /* A test reads the same database the API uses: from the environment in CI,
    from the gitignored .env on a machine. */
@@ -43,7 +44,7 @@ async function call(token, path, init = {}) {
 }
 
 const owner = await prisma.restaurant.findFirstOrThrow({ where: { slug: 'kishari-el-nil' }, select: { id: true } }).catch(() => prisma.restaurant.findFirstOrThrow({ where: { businessType: 'RESTAURANT' }, select: { id: true } }));
-const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'abdoalkest1@gmail.com' }, select: { id: true } });
+const admin = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL }, select: { id: true } });
 const students = [];
 const offerIds = [];
 const orderIds = [];

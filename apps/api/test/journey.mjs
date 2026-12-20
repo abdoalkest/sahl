@@ -120,10 +120,9 @@ try {
   check('a reset code is asked for', forgot.status === 202 || forgot.status === 200, JSON.stringify(forgot.body));
   const resetCode = await prisma.verificationCode.findFirst({ where: { userId, purpose: 'PASSWORD_RESET' }, orderBy: { createdAt: 'desc' } });
   check('the reset code is stored for the account', Boolean(resetCode));
-  if (resetCode) {
-    const code = readFileSync(new URL('../.env', import.meta.url), 'utf8');
-    void code;
-  }
+  /* The code is read from the database, not from the environment file: a CI
+     runner has no .env at all. */
+  if (resetCode) check('the reset code has an expiry', resetCode.expiresAt.getTime() > Date.now());
 } finally {
   if (userId) {
     await prisma.cafeCode.deleteMany({ where: { studentId: userId } });

@@ -34,12 +34,16 @@ const session = await prisma.userSession.create({
   select: { id: true },
 });
 
-const jar = new Map([['sahl_session', token]]);
+const jar = new Map([['sahl_session', token], ['sahl_csrf', 'test-csrf']]);
 const cookie = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+/* A browser reads the CSRF cookie and copies it into the header, so the test
+   does the same: the preview hands back a token of its own and every write
+   during the preview has to carry it. */
+const csrf = () => jar.get('sahl_csrf') ?? 'test-csrf';
 async function call(path, init = {}) {
   const response = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { cookie: `${cookie()}; sahl_csrf=test-csrf`, origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.19', 'x-csrf-token': 'test-csrf', ...(init.headers ?? {}) },
+    headers: { cookie: cookie(), origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.19', 'x-csrf-token': csrf(), ...(init.headers ?? {}) },
   });
   for (const raw of response.headers.getSetCookie?.() ?? []) {
     const [pair] = raw.split(';');

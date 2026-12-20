@@ -156,6 +156,26 @@ export async function decide(
       },
       include: { documents: true },
     });
+    /* One event for every decision, whatever the role and whatever the
+       outcome, so the audit trail reads the same way for a driver, a shop and a
+       landlord (review, 20 Dec 2026 — ADMIN-01). The role-specific events below
+       stay: they say what the decision did to the car or the shop. */
+    await tx.auditLog.create({
+      data: {
+        actorId: adminId,
+        action: 'VERIFICATION_DECIDED',
+        entityType: 'VerificationRequest',
+        entityId: request.id,
+        before: { status: request.status },
+        after: {
+          status,
+          decision,
+          role: request.role,
+          userId: request.userId,
+          reason,
+        },
+      },
+    });
     if (decision === 'APPROVE') {
       await tx.verificationDocument.updateMany({
         where: { verificationRequestId: request.id, status: 'UPLOADED' },

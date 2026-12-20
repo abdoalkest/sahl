@@ -3,6 +3,27 @@
 The things that run on a schedule or on a bad day. Everything here is free: no
 paid service, no dashboard the project does not already have.
 
+## Where tests are allowed to run
+
+The test suite creates accounts, orders, bookings and rides, and some of it
+deletes them again. **It must never point at the database production uses.**
+
+- Local runs go to the Neon branch `test` in the `sahl` project. The branch is
+  a copy of production that anyone can reset; `apps/api/.env` names it, and the
+  connection string is a secret that lives only there and in the Vercel
+  environment, never in a commit, a message or a doc.
+- CI does not touch Neon at all: the workflow starts a throwaway Postgres in the
+  runner, applies the migrations and runs the suite against that.
+- The migration baseline and any experiment that rewrites schema are tried on a
+  disposable copy first (the `test` branch, or a fresh database), never on
+  production.
+- If a run ever does hit production by mistake, the cleanup is the one in
+  `docs/demo-catalog.md`: find the rows by their `@example.invalid` accounts and
+  remove them children-first.
+
+The demo catalog in `docs/demo-catalog.md` is what fills the site afterwards;
+it hangs off real accounts and survives a test run.
+
 ## Audit log and sign-in retention
 
 | What | Kept | Why |

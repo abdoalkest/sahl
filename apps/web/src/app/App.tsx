@@ -12,7 +12,6 @@ import { SimplePage } from '../pages/public/SimplePage';
 
 /** Everything except the landing page and the shells arrives on demand, so the
  *  first screen does not wait for the dashboards and the design page. */
-const HomePage = lazy(() => import('../pages/public/HomePage').then((m) => ({ default: m.HomePage })));
 const SignInPage = lazy(() => import('../pages/auth/SignInPage').then((m) => ({ default: m.SignInPage })));
 const RegisterPage = lazy(() => import('../pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const VerifyPage = lazy(() => import('../pages/auth/VerifyPage').then((m) => ({ default: m.VerifyPage })));
@@ -53,7 +52,6 @@ export function App() {
         <Suspense fallback={<div className="route-loading"><Spinner label="Loading" /></div>}>
         <Routes>
           <Route path="/" element={<HomeV6 />} />
-          <Route path="/v5" element={<HomePage />} />
           <Route path="/search" element={<PublicShell><SearchPage /></PublicShell>} />
           <Route path="/assistant" element={<AssistantPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />

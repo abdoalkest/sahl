@@ -99,7 +99,13 @@ try {
     });
     made.requests.push(request.id);
 
-    const decided = await call(adminToken, `/admin/verifications/${request.id}/decision`, 'POST', { decision, reason });
+    /* The API takes `reason` as an optional string, not as null: omit it. */
+    const decided = await call(
+      adminToken,
+      `/admin/verifications/${request.id}/decision`,
+      'POST',
+      reason ? { decision, reason } : { decision },
+    );
     check(`${role}: the decision is accepted`, decided.status === 200, `${decided.status} ${JSON.stringify(decided.body).slice(0, 120)}`);
 
     const event = await prisma.auditLog.findFirst({

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
@@ -39,18 +40,40 @@ accountRouter.get(
         prisma.favorite.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
         prisma.cafeCode.findMany({ where: { studentId: userId }, orderBy: { createdAt: 'desc' } }),
         prisma.complaint.findMany({ where: { reporterId: userId }, orderBy: { createdAt: 'desc' } }),
-        prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 200 }),
+        prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
         prisma.userSession.findMany({ where: { userId }, select: { createdAt: true, expiresAt: true, revokedAt: true, ipAddress: true } }),
         prisma.property.findMany({ where: { ownerProfile: { userId } }, select: { id: true, title: true, status: true, monthlyRent: true, createdAt: true } }),
         prisma.restaurant.findMany({ where: { ownerId: userId }, select: { id: true, name: true, isActive: true, verificationStatus: true, createdAt: true } }),
         prisma.rideTrip.findMany({ where: { driverProfile: { userId } }, select: { id: true, originLabel: true, destinationLabel: true, departAt: true, status: true } }),
       ]);
 
+    /* The audit trail of the account's own actions, and the documents on file
+       by name, type and size: an export that leaves them out is not the whole
+       of what the platform holds (review, 20 Dec 2026 — HIGH-PRIVACY-01). */
+    const [auditTrail, verificationDocuments] = await Promise.all([
+      prisma.auditLog.findMany({ where: { actorId: userId }, orderBy: { createdAt: 'desc' } }),
+      prisma.verificationDocument.findMany({
+        where: { verificationRequest: { userId } },
+        select: {
+          id: true,
+          type: true,
+          mimeType: true,
+          sizeBytes: true,
+          status: true,
+          uploadedAt: true,
+          reviewedAt: true,
+          reviewNote: true,
+          verificationRequest: { select: { id: true, role: true, status: true } },
+        },
+        orderBy: { uploadedAt: 'desc' },
+      }),
+    ]);
+
     res.setHeader('content-disposition', `attachment; filename="sahl-data-${userId}.json"`);
     res.setHeader('cache-control', 'no-store');
     sendData(res, {
       exportedAt: new Date().toISOString(),
-      note: 'This is everything SAHL holds about this account. Verification documents are listed by type and status only; their files are not included.',
+      note: 'This is everything SAHL holds about this account, including the audit trail and the documents on file by name, type and size. The document files themselves are not included.',
       account: {
         id: user.id,
         fullName: user.fullName,
@@ -94,6 +117,27 @@ accountRouter.get(
         restaurants: restaurants.map((row) => ({ id: row.id, name: row.name, isActive: row.isActive, verificationStatus: row.verificationStatus, createdAt: iso(row.createdAt) })),
         trips: trips.map((row) => ({ id: row.id, from: row.originLabel, to: row.destinationLabel, departsAt: iso(row.departAt), status: row.status })),
       },
+      documents: verificationDocuments.map((row) => ({
+        id: row.id,
+        name: `${row.type}-${row.id}.${row.mimeType.split('/')[1] ?? 'bin'}`,
+        type: row.type,
+        mimeType: row.mimeType,
+        sizeBytes: row.sizeBytes,
+        status: row.status,
+        request: row.verificationRequest,
+        uploadedAt: iso(row.uploadedAt),
+        reviewedAt: iso(row.reviewedAt),
+        reviewNote: row.reviewNote,
+      })),
+      auditTrail: auditTrail.map((row) => ({
+        action: row.action,
+        entityType: row.entityType,
+        entityId: row.entityId,
+        before: row.before,
+        after: row.after,
+        ipAddress: row.ipAddress,
+        createdAt: iso(row.createdAt),
+      })),
     });
   }),
 );
@@ -119,13 +163,44 @@ accountRouter.post(
     }
 
     const closedAt = new Date();
+    /* A closed account is erased, not just hidden (review, 20 Dec 2026 —
+       CRITICAL-PRIVACY-02). Everything that names the person goes: the name,
+       the email, the phone, the password, the student details, the pictures,
+       the verification documents, the sessions, the notifications, the
+       favourites and the codes. The financial record stays — orders, bookings,
+       reservations, cafe codes — pointing at a row that no longer says who it
+       was, which is the anonymous reference a tax record needs. */
+    const anonymous = {
+      fullName: 'حساب مغلق',
+      fullNameEn: 'Closed account',
+      email: `closed-${userId}@deleted.invalid`,
+      phone: `+2000${userId.replace(/\D/g, '').padStart(9, '0').slice(-9)}`,
+      passwordHash: `closed:${randomBytes(24).toString('hex')}`,
+      lastLoginAt: null,
+      emailVerifiedAt: null,
+      phoneVerifiedAt: null,
+    };
     const kept = await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: userId },
-        data: { status: 'DEACTIVATED', deletedAt: closedAt },
+        data: { ...anonymous, status: 'DEACTIVATED', deletedAt: closedAt },
       });
-      /* Every session ends now: closing the account cannot leave a way back in. */
-      await tx.userSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: closedAt } });
+      /* The student record and the pictures are personal data, not a record. */
+      await tx.studentProfile.updateMany({
+        where: { userId },
+        data: { avatarUrl: null, studentNumber: `closed-${userId}`, city: null },
+      });
+      await tx.driverProfile.updateMany({ where: { userId }, data: { nationalIdCiphertext: null, city: null } });
+      await tx.imageAsset.deleteMany({ where: { ownerId: userId } });
+      await tx.notification.deleteMany({ where: { userId } });
+      await tx.favorite.deleteMany({ where: { userId } });
+      await tx.verificationCode.deleteMany({ where: { userId } });
+      const documents = await tx.verificationDocument.deleteMany({
+        where: { verificationRequest: { userId } },
+      });
+      /* Every session is removed, not only revoked: the row carries an address
+         and a device, and there is nobody left to sign in with. */
+      await tx.userSession.deleteMany({ where: { userId } });
       /* The public side stops showing the person: their reviews, their listings
          and their rides leave the catalogue, while the rows stay for the record. */
       const reviews = await tx.review.updateMany({ where: { authorId: userId, status: 'PUBLISHED' }, data: { status: 'HIDDEN' } });
@@ -152,7 +227,7 @@ accountRouter.post(
           after: { role: user.role, reviewsHidden: reviews.count, restaurantsClosed: restaurants.count, propertiesHidden: properties.count, tripsCancelled: trips.count },
         },
       });
-      return { reviewsHidden: reviews.count, restaurantsClosed: restaurants.count, propertiesHidden: properties.count, tripsCancelled: trips.count, orders, reservations, rideBookings };
+      return { reviewsHidden: reviews.count, restaurantsClosed: restaurants.count, propertiesHidden: properties.count, tripsCancelled: trips.count, orders, reservations, rideBookings, documents: documents.count };
     });
 
     sendData(res, {
@@ -160,9 +235,10 @@ accountRouter.post(
         status: 'DEACTIVATED',
         closedAt: closedAt.toISOString(),
         signedOut: true,
+        erased: { documents: kept.documents, sessions: true, notifications: true, favorites: true, images: true },
         hidden: { reviews: kept.reviewsHidden, listings: kept.restaurantsClosed + kept.propertiesHidden, rides: kept.tripsCancelled },
         kept: { orders: kept.orders, reservations: kept.reservations, rideBookings: kept.rideBookings },
-        note: 'The account is closed and signed out. Bookings and orders stay as a financial record, without your profile being shown anywhere.',
+        note: 'The account is erased: name, email, phone, password, student details, pictures, documents, sessions and notifications are gone. Orders and bookings stay as a financial record, attached to an anonymous reference.',
       },
     });
   }),

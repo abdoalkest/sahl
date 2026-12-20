@@ -49716,6 +49716,132 @@ init_prisma();
 init_http();
 init_zod();
 
+// apps/api/src/lib/rate-limit.ts
+init_prisma();
+var TABLE = "rate_limit_hits";
+var ENSURE_SQL = `
+  CREATE TABLE IF NOT EXISTS ${TABLE} (
+    key    text        NOT NULL,
+    hit_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS ${TABLE}_key_hit_idx ON ${TABLE} (key, hit_at);
+`;
+var PgRateLimitStore = class {
+  constructor(prisma2) {
+    this.prisma = prisma2;
+  }
+  windowMs = 6e4;
+  ready = null;
+  memory = /* @__PURE__ */ new Map();
+  degraded = false;
+  hitsSinceCleanup = 0;
+  init(options) {
+    this.windowMs = options.windowMs;
+    this.ready = this.ensure();
+  }
+  async ensure() {
+    for (const statement of ENSURE_SQL.split(";")) {
+      const sql = statement.trim();
+      if (sql.length > 0) await this.prisma.$executeRawUnsafe(sql);
+    }
+  }
+  /** Anything at or before this instant is outside the window. */
+  cutoff() {
+    return new Date(Date.now() - this.windowMs);
+  }
+  async increment(key) {
+    try {
+      await this.ready;
+      const now = /* @__PURE__ */ new Date();
+      await this.prisma.$executeRawUnsafe(`INSERT INTO ${TABLE} (key, hit_at) VALUES ($1, $2)`, key, now);
+      const rows = await this.prisma.$queryRawUnsafe(
+        `SELECT count(*)::bigint AS count, min(hit_at) AS first FROM ${TABLE} WHERE key = $1 AND hit_at > $2`,
+        key,
+        this.cutoff()
+      );
+      const count = Number(rows[0]?.count ?? 0);
+      const resetTime = new Date((rows[0]?.first?.getTime() ?? now.getTime()) + this.windowMs);
+      this.hitsSinceCleanup += 1;
+      if (this.hitsSinceCleanup >= 500) {
+        this.hitsSinceCleanup = 0;
+        void this.cleanup();
+      }
+      return { totalHits: count, resetTime };
+    } catch (error62) {
+      if (!this.degraded) {
+        this.degraded = true;
+        logger.warn("rate limit table unavailable; counting in memory for this instance", {
+          error: error62 instanceof Error ? error62.message : String(error62)
+        });
+      }
+      return this.memoryIncrement(key);
+    }
+  }
+  async decrement(key) {
+    try {
+      await this.ready;
+      await this.prisma.$executeRawUnsafe(
+        `DELETE FROM ${TABLE} WHERE ctid IN (SELECT ctid FROM ${TABLE} WHERE key = $1 AND hit_at > $2 ORDER BY hit_at DESC LIMIT 1)`,
+        key,
+        this.cutoff()
+      );
+    } catch {
+      const row = this.memory.get(key);
+      if (row && row.count > 0) row.count -= 1;
+    }
+  }
+  async resetKey(key) {
+    try {
+      await this.ready;
+      await this.prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE key = $1`, key);
+    } catch {
+      this.memory.delete(key);
+    }
+  }
+  /** Rows older than the window are dead weight; drop them now and then. */
+  async cleanup() {
+    try {
+      await this.ready;
+      await this.prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE hit_at <= $1`, this.cutoff());
+    } catch {
+    }
+  }
+  memoryIncrement(key) {
+    const now = Date.now();
+    const row = this.memory.get(key);
+    if (!row || row.resetTime <= now) {
+      this.memory.set(key, { count: 1, resetTime: now + this.windowMs });
+      return { totalHits: 1, resetTime: new Date(now + this.windowMs) };
+    }
+    row.count += 1;
+    return { totalHits: row.count, resetTime: new Date(row.resetTime) };
+  }
+};
+var sharedStore = null;
+function sensitiveLimit(options) {
+  return rate_limit_default({
+    windowMs: options.windowMs,
+    limit: options.limit,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const user = req.auth?.userId ?? "anon";
+      const ip = req.ip ?? "unknown";
+      return `${options.name}:${ip}:${user}`;
+    },
+    store: storeFor()
+  });
+}
+function storeFor() {
+  const prisma2 = getPrisma();
+  if (!prisma2) {
+    return void 0;
+  }
+  if (process.env.RATE_LIMIT_MEMORY === "1") return void 0;
+  if (!sharedStore) sharedStore = new PgRateLimitStore(prisma2);
+  return sharedStore;
+}
+
 // apps/api/src/modules/public/catalog.ts
 var import_client2 = require("@prisma/client");
 init_zod();
@@ -49891,7 +50017,7 @@ publicRouter.get(
   })
 );
 var contactSchema = external_exports.object({ fullName: external_exports.string().trim().min(2).max(100), email: external_exports.email().max(254), topic: external_exports.enum(["GENERAL", "SUPPORT", "PARTNERSHIP", "PRIVACY"]), message: external_exports.string().trim().min(10).max(2e3), website: external_exports.literal("").optional() }).strict();
-publicRouter.post("/contact", rate_limit_default({ windowMs: 60 * 60 * 1e3, limit: 3, standardHeaders: "draft-7", legacyHeaders: false }), asyncHandler(async (req, res) => {
+publicRouter.post("/contact", sensitiveLimit({ windowMs: 60 * 6e4, limit: 3, name: "contact" }), asyncHandler(async (req, res) => {
   if (req.get("sec-fetch-site") === "cross-site") throw new HttpError(403, "FORBIDDEN", "Cross-site requests are not permitted.");
   if (!req.is("application/json")) throw HttpError.validation(null);
   const { website: _website, ...data } = contactSchema.parse(req.body);
@@ -50567,7 +50693,7 @@ var registerSchema = external_exports.discriminatedUnion("role", [
 ]);
 authRouter.post(
   "/register",
-  rate_limit_default({ windowMs: 60 * 6e4, limit: 12, standardHeaders: "draft-7", legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 60 * 6e4, limit: 12, name: "register" }),
   asyncHandler(async (req, res) => {
     const input2 = registerSchema.parse(req.body);
     const prisma2 = prismaOr503();
@@ -50614,7 +50740,7 @@ authRouter.post(
 );
 authRouter.post(
   "/login",
-  rate_limit_default({ windowMs: 15 * 6e4, limit: 20, standardHeaders: "draft-7", legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 15 * 6e4, limit: 20, name: "login" }),
   asyncHandler(async (req, res) => {
     const body = external_exports.object({ email: emailSchema, password: external_exports.string().min(1).max(200) }).parse(req.body);
     const prisma2 = prismaOr503();
@@ -50657,7 +50783,7 @@ authRouter.get(
 authRouter.post(
   "/verification/resend",
   requireAuth,
-  rate_limit_default({ windowMs: 15 * 6e4, limit: 5, standardHeaders: "draft-7", legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 15 * 6e4, limit: 5, name: "password-reset" }),
   asyncHandler(async (req, res) => {
     const { purpose } = external_exports.object({ purpose: external_exports.enum(["EMAIL_VERIFICATION", "PHONE_VERIFICATION"]) }).parse(req.body);
     const prisma2 = prismaOr503();
@@ -50668,7 +50794,7 @@ authRouter.post(
 authRouter.post(
   "/verification/confirm",
   requireAuth,
-  rate_limit_default({ windowMs: 15 * 6e4, limit: 15, standardHeaders: "draft-7", legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 15 * 6e4, limit: 15, name: "code-send" }),
   asyncHandler(async (req, res) => {
     const { purpose, code } = external_exports.object({
       purpose: external_exports.enum(["EMAIL_VERIFICATION", "PHONE_VERIFICATION"]),
@@ -50681,7 +50807,7 @@ authRouter.post(
 );
 authRouter.post(
   "/password/forgot",
-  rate_limit_default({ windowMs: 60 * 6e4, limit: 5, standardHeaders: "draft-7", legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 60 * 6e4, limit: 5, name: "code-resend" }),
   asyncHandler(async (req, res) => {
     const { email: email3 } = external_exports.object({ email: emailSchema }).parse(req.body);
     const prisma2 = prismaOr503();
@@ -50691,7 +50817,7 @@ authRouter.post(
 );
 authRouter.post(
   "/password/reset",
-  rate_limit_default({ windowMs: 60 * 6e4, limit: 10, standardHeaders: "draft-7", legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 60 * 6e4, limit: 10, name: "auth-misc" }),
   asyncHandler(async (req, res) => {
     const body = external_exports.object({
       email: emailSchema,
@@ -54052,7 +54178,7 @@ var complaintRouter = (0, import_express16.Router)();
 complaintRouter.use(requireAuth);
 complaintRouter.post(
   "/me/complaints",
-  rate_limit_default({ windowMs: 60 * 6e4, limit: 10, standardHeaders: "draft-7", legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 60 * 6e4, limit: 10, name: "complaint" }),
   asyncHandler(async (req, res) => {
     const prisma2 = getPrisma();
     if (!prisma2) throw HttpError.databaseNotConfigured();

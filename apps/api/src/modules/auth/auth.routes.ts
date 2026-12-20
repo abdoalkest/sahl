@@ -1,5 +1,5 @@
 import { Router, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { sensitiveLimit } from '../../lib/rate-limit.js';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { env } from '../../env.js';
@@ -103,7 +103,7 @@ const registerSchema = z.discriminatedUnion('role', [
 
 authRouter.post(
   '/register',
-  rateLimit({ windowMs: 60 * 60_000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 60 * 60_000, limit: 12, name: 'register' }),
   asyncHandler(async (req, res) => {
     const input = registerSchema.parse(req.body);
     const prisma = prismaOr503();
@@ -157,7 +157,7 @@ authRouter.post(
 
 authRouter.post(
   '/login',
-  rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 15 * 60_000, limit: 20, name: 'login' }),
   asyncHandler(async (req, res) => {
     const body = z
       .object({ email: emailSchema, password: z.string().min(1).max(200) })
@@ -211,7 +211,7 @@ authRouter.get(
 authRouter.post(
   '/verification/resend',
   requireAuth,
-  rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 15 * 60_000, limit: 5, name: 'password-reset' }),
   asyncHandler(async (req, res) => {
     const { purpose } = z
       .object({ purpose: z.enum(['EMAIL_VERIFICATION', 'PHONE_VERIFICATION']) })
@@ -225,7 +225,7 @@ authRouter.post(
 authRouter.post(
   '/verification/confirm',
   requireAuth,
-  rateLimit({ windowMs: 15 * 60_000, limit: 15, standardHeaders: 'draft-7', legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 15 * 60_000, limit: 15, name: 'code-send' }),
   asyncHandler(async (req, res) => {
     const { purpose, code } = z
       .object({
@@ -241,7 +241,7 @@ authRouter.post(
 
 authRouter.post(
   '/password/forgot',
-  rateLimit({ windowMs: 60 * 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 60 * 60_000, limit: 5, name: 'code-resend' }),
   asyncHandler(async (req, res) => {
     const { email } = z.object({ email: emailSchema }).parse(req.body);
     const prisma = prismaOr503();
@@ -252,7 +252,7 @@ authRouter.post(
 
 authRouter.post(
   '/password/reset',
-  rateLimit({ windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 60 * 60_000, limit: 10, name: 'auth-misc' }),
   asyncHandler(async (req, res) => {
     const body = z
       .object({

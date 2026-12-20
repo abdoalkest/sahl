@@ -38,7 +38,7 @@ publicRouter.get(
 );
 
 import { z } from 'zod';
-import rateLimit from 'express-rate-limit';
+import { sensitiveLimit } from '../../lib/rate-limit.js';
 import { catalogSchema, serviceSchema, loadCatalog } from './catalog.js';
 
 publicRouter.get('/catalog/:service{/:id}', asyncHandler(async (req, res) => {
@@ -84,7 +84,7 @@ publicRouter.get(
 );
 
 const contactSchema = z.object({fullName:z.string().trim().min(2).max(100),email:z.email().max(254),topic:z.enum(['GENERAL','SUPPORT','PARTNERSHIP','PRIVACY']),message:z.string().trim().min(10).max(2000),website:z.literal('').optional()}).strict();
-publicRouter.post('/contact', rateLimit({windowMs:60*60*1000,limit:3,standardHeaders:'draft-7',legacyHeaders:false}), asyncHandler(async (req,res) => {
+publicRouter.post('/contact', sensitiveLimit({ windowMs: 60 * 60_000, limit: 3, name: 'contact' }), asyncHandler(async (req,res) => {
   if (req.get('sec-fetch-site') === 'cross-site') throw new HttpError(403,'FORBIDDEN','Cross-site requests are not permitted.');
   if (!req.is('application/json')) throw HttpError.validation(null);
   const {website: _website,...data}=contactSchema.parse(req.body);

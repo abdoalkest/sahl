@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { sensitiveLimit } from '../../lib/rate-limit.js';
 import { randomBytes } from 'node:crypto';
 import { ComplaintStatus, type Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -42,7 +42,7 @@ complaintRouter.use(requireAuth);
 
 complaintRouter.post(
   '/me/complaints',
-  rateLimit({ windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }),
+  sensitiveLimit({ windowMs: 60 * 60_000, limit: 10, name: 'complaint' }),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();

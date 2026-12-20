@@ -47,6 +47,8 @@ const CITIES: Record<string, string> = {
   'el mahalla el kubra': 'المحلة الكبرى',
 };
 
+import { AREA } from './opsText';
+
 const titleCase = (value: string) => value.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 
 /**
@@ -62,14 +64,19 @@ for (const [latin, arabic] of Object.entries(CITIES)) {
 }
 
 function one(part: string): string {
-  const key = part.trim().toLowerCase().replace(/\s+/g, ' ');
-  return DISTRICTS[key] ?? part.trim();
+  const trimmed = part.trim();
+  const code = AREA[trimmed.toUpperCase().replace(/[\s-]+/g, '_')];
+  if (code) return code[0];
+  const key = trimmed.toLowerCase().replace(/\s+/g, ' ');
+  return DISTRICTS[key] ?? trimmed;
 }
 
 /** The label for an area, district or address, in the language on screen. */
 export function placeLabel(value: string | null | undefined, locale: string): string {
   if (!value) return '';
   if (locale !== 'ar') {
+    const code = AREA[value.trim().toUpperCase().replace(/[\s-]+/g, '_')];
+    if (code) return code[1];
     return value
       .split(',')
       .map((part) => ARABIC_TO_LATIN[part.trim()] ?? part.trim())

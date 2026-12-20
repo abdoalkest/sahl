@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/primitives';
 import { OpsSection } from '../../components/layout/OpsShell';
 import { catalogRequest, ApiRequestError } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
+import { OFFER, word } from '../../lib/opsText';
 
 /**
  * The admin's offer desk. Offers belong to a restaurant, so the admin picks the
@@ -226,7 +227,7 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
             <div className="ops__rowmain">
               <b>{offer.title}</b>
               <small>
-                {offer.restaurantName ?? '—'} · {offer.status} ·{' '}
+                {offer.restaurantName ?? '—'} · {word(OFFER, offer.status, locale)} ·{' '}
                 {offer.discountType === 'NONE'
                   ? L('بدون خصم', 'no discount')
                   : `${offer.discountType === 'PERCENTAGE' ? `${offer.discountValue}%` : formatMoney(offer.discountValue, locale)} ${L('خصم', 'off')}`}

@@ -121,6 +121,45 @@ export const DOCUMENT: Record<string, Pair> = {
   TAX_CARD: ['البطاقة الضريبية', 'Tax card'],
 };
 
+/** The words for a housing unit's own fields, kept here with the statuses. */
+export const PROPERTY_TYPE: Record<string, Pair> = {
+  FULL_APARTMENT: ['شقة كاملة', 'Whole flat'],
+  ROOM: ['أوضة', 'A room'],
+  SHARED_HOUSING: ['سكن مشترك', 'Shared housing'],
+};
+
+export const FURNISHING: Record<string, Pair> = {
+  FURNISHED: ['مفروشة', 'Furnished'],
+  SEMI_FURNISHED: ['نصف مفروشة', 'Semi furnished'],
+  UNFURNISHED: ['من غير فرش', 'Unfurnished'],
+};
+
+export const BUSINESS_TYPE: Record<string, Pair> = {
+  RESTAURANT: ['مطعم', 'Restaurant'],
+  CAFE: ['كافيه', 'Cafe'],
+  JUICE: ['عصير', 'Juice bar'],
+  BAKERY: ['مخبز', 'Bakery'],
+  OTHER: ['حاجة تانية', 'Something else'],
+};
+
+/**
+ * Area codes and the English spellings owners type, in one place. A code that
+ * reaches a screen without a word here would print raw, so the codes the
+ * catalogue filters with are all listed.
+ */
+export const AREA: Record<string, Pair> = {
+  CENTER: ['وسط طنطا', 'Central Tanta'],
+  EL_GEISH: ['شارع الجيش', 'El Geish'],
+  EL_BAHR: ['شارع البحر', 'El Bahr'],
+  SAEED: ['شارع سعيد', 'Saeed'],
+  SIDI_ABDEL_RAHMAN: ['سيدي عبد الرحمن', 'Sidi Abdel Rahman'],
+  EL_MAHATTA: ['المحطة', 'El Mahatta'],
+  EL_HADBA: ['الهدبة', 'El Hadba'],
+  EL_MOTAMAYEZ: ['المتميز', 'El Motamayez'],
+  KAFR_ESSAM: ['كفر عصام', 'Kafr Essam'],
+  TANTA_UNIVERSITY: ['جامعة طنطا', 'Tanta University'],
+};
+
 export function word(map: Record<string, Pair>, key: string, locale: Locale): string {
   return map[key]?.[locale === 'ar' ? 0 : 1] ?? key;
 }

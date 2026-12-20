@@ -29,7 +29,9 @@ export default defineConfig({
     {
       command: 'npm run -w apps/api dev',
       url: 'http://127.0.0.1:4000/api/v1/health/live',
-      reuseExistingServer: !process.env.CI,
+      /* The unit suite already leaves the API running in CI, and locally you
+         usually have it up too. Either way, use what is there. */
+      reuseExistingServer: true,
       timeout: 120_000,
       stdout: 'pipe',
       stderr: 'pipe',
@@ -37,7 +39,9 @@ export default defineConfig({
     {
       command: 'npm run -w apps/web dev',
       url: 'http://127.0.0.1:5173',
-      reuseExistingServer: !process.env.CI,
+      /* The unit suite already leaves the API running in CI, and locally you
+         usually have it up too. Either way, use what is there. */
+      reuseExistingServer: true,
       timeout: 120_000,
       stdout: 'pipe',
       stderr: 'pipe',

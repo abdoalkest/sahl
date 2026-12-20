@@ -399,9 +399,41 @@ export type FinanceReport = {
   platform: { currency: string; revenue: string; redeemedCodes: number; issuedCodes: number };
 };
 
+
+export type StudySpotRow = {
+  id: string;
+  name: string;
+  nameEn: string | null;
+  category: string;
+  area: string;
+  addressLine: string;
+  priceFrom: string | null;
+  priceNote: string | null;
+  amenities: string[];
+  images: string[];
+  status: string;
+};
+
+export type StudySpotInput = {
+  name: string;
+  nameEn?: string | null;
+  category: string;
+  description?: string | null;
+  area: string;
+  addressLine: string;
+  priceFrom?: string | null;
+  priceNote?: string | null;
+  amenities?: string[];
+  images?: string[];
+};
+
 export const api = {
   bookRide: (body: { tripId: string; seats: number; note?: string }) =>
     postJson<{ booking: { id: string; reference: string; status: string; seats: number; totalAmount: string } }>('/me/ride-bookings', body),
+  studySpots: () => catalogRequest<{ spots: StudySpotRow[] }>('/provider/study-spots'),
+  addStudySpot: (body: StudySpotInput) => postJson<{ spot: StudySpotRow }>('/provider/study-spots', body),
+  updateStudySpot: (id: string, body: Partial<StudySpotInput>) =>
+    patchJson<{ spot: StudySpotRow }>(`/provider/study-spots/${id}`, body),
   finance: (from: string, to: string) =>
     catalogRequest<{ report: FinanceReport }>(`/admin/reports/finance?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   vehicles: () => catalogRequest<{ vehicles: VehicleRow[] }>('/provider/vehicles'),

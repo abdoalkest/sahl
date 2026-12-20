@@ -118,7 +118,7 @@ export function CafesPage() {
               <b>{cafes.length}</b> {countLabel(cafes.length, CAFE_FORMS, locale)}
             </p>
             <div className="catalog__cards">
-              {cafes.map((cafe, index) => (
+              {cafes.map((cafe) => (
                 <article className="catalog__tile result-card" key={cafe.id}>
                   {cafe.logoUrl ? (
                     <img {...imageProps(cafe.logoUrl)} alt={cafeName(cafe)} loading="lazy" decoding="async" className="result-card__media" />

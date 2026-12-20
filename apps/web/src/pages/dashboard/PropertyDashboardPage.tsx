@@ -7,6 +7,7 @@ import { formatMoney, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { Button, Input, Select, Textarea } from '../../components/ui/primitives';
 import { ImageUpload } from '../../components/ui/ImageUpload';
+import { StudySpotsPanel } from './StudySpotsPanel';
 import { HOUSING, PROPERTY, VERIFICATION, dayLine, today, waited, word } from '../../lib/opsText';
 
 export function PropertyDashboardPage() {
@@ -192,6 +193,13 @@ export function PropertyDashboardPage() {
 
           <div className="ops__main">
             <OpsSection
+        title={L('أماكن المذاكرة', 'Study places')}
+        note={L('المكان اللي بتملكه، بسعره ومميزاته. النشر قرار الإدارة.', 'The place you own, with its price and features. Publishing is the admin’s call.')}
+      >
+        <StudySpotsPanel />
+      </OpsSection>
+
+      <OpsSection
               title={L('طلبات السكن', 'Housing requests')}
               note={L('الأحدث الأول', 'newest first')}
             >

@@ -463,3 +463,163 @@ providerRouter.post(
     sendData(res, { property: { id: updated.id, status: updated.status } });
   }),
 );
+
+/**
+ * A study place belongs to the provider who runs it. They create it, they edit
+ * its price, its pictures and its features, and the list they see is only their
+ * own: the filter is on the server, not in the screen. Publishing is the admin's
+ * decision, so a provider can save a place but cannot put it on the site.
+ */
+const studySpotInput = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    nameEn: z.string().trim().max(120).nullish(),
+    category: z.enum(['LIBRARY', 'QUIET_CAFE', 'COWORKING', 'STUDY_SPACE']),
+    description: z.string().trim().max(2000).nullish(),
+    addressLine: z.string().trim().min(4).max(200),
+    area: z.string().trim().min(2).max(80),
+    priceFrom: z
+      .string()
+      .regex(/^\d{1,6}(\.\d{1,2})?$/)
+      .nullish(),
+    priceNote: z.string().trim().max(120).nullish(),
+    amenities: z.array(z.string().trim().min(1).max(30)).max(20).optional(),
+    images: z.array(z.string().trim().min(1).max(300)).max(8).optional(),
+  })
+  .strict();
+
+const slugFor = (name: string) =>
+  `${name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40)}-${Math.random().toString(36).slice(2, 8)}`;
+
+providerRouter.get(
+  '/study-spots',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const spots = await prisma.studySpot.findMany({
+      where: { ownerId: req.auth!.userId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, name: true, nameEn: true, category: true, area: true, addressLine: true,
+        priceFrom: true, priceNote: true, amenities: true, status: true,
+        images: { orderBy: { position: 'asc' }, select: { url: true } },
+      },
+    });
+    sendData(res, {
+      spots: spots.map((spot) => ({
+        ...spot,
+        priceFrom: spot.priceFrom ? spot.priceFrom.toFixed(2) : null,
+        images: spot.images.map((image) => image.url),
+      })),
+    });
+  }),
+);
+
+providerRouter.post(
+  '/study-spots',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = studySpotInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const input = parsed.data;
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    await assertOwnImageUrls(prisma, req.auth!.userId, input.images ?? []);
+    const spot = await prisma.studySpot.create({
+      data: {
+        slug: slugFor(input.nameEn ?? input.name),
+        ownerId: req.auth!.userId,
+        name: input.name,
+        nameEn: input.nameEn ?? null,
+        category: input.category,
+        description: input.description ?? null,
+        addressLine: input.addressLine,
+        area: input.area,
+        priceFrom: input.priceFrom ?? null,
+        priceNote: input.priceNote ?? null,
+        amenities: input.amenities ?? [],
+        status: 'DRAFT',
+        images: { create: (input.images ?? []).map((url, position) => ({ url, position })) },
+      },
+      select: { id: true, name: true, status: true },
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.auth!.userId,
+        action: 'STUDY_SPOT_CREATED',
+        entityType: 'StudySpot',
+        entityId: spot.id,
+        after: { name: spot.name, status: spot.status },
+      },
+    });
+    sendData(res, { spot }, 201);
+  }),
+);
+
+providerRouter.patch(
+  '/study-spots/:spotId',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = studySpotInput.partial().safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    if (Object.keys(parsed.data).length === 0) throw HttpError.validation([]);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const input = parsed.data;
+    const current = await prisma.studySpot.findFirst({
+      where: { id: String(req.params.spotId), ownerId: req.auth!.userId },
+      select: { id: true, name: true, priceFrom: true },
+    });
+    if (!current) throw new HttpError(404, 'NOT_FOUND', 'That place is not on your account.');
+    await assertOwnImageUrls(prisma, req.auth!.userId, input.images ?? []);
+
+    const spot = await prisma.$transaction(async (tx) => {
+      if (input.images) {
+        await tx.studySpotImage.deleteMany({ where: { studySpotId: current.id } });
+        await tx.studySpotImage.createMany({
+          data: input.images.map((url, position) => ({ studySpotId: current.id, url, position })),
+        });
+      }
+      return tx.studySpot.update({
+        where: { id: current.id },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.nameEn !== undefined ? { nameEn: input.nameEn ?? null } : {}),
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.description !== undefined ? { description: input.description ?? null } : {}),
+          ...(input.addressLine !== undefined ? { addressLine: input.addressLine } : {}),
+          ...(input.area !== undefined ? { area: input.area } : {}),
+          ...(input.priceFrom !== undefined ? { priceFrom: input.priceFrom ?? null } : {}),
+          ...(input.priceNote !== undefined ? { priceNote: input.priceNote ?? null } : {}),
+          ...(input.amenities !== undefined ? { amenities: input.amenities } : {}),
+        },
+        select: {
+          id: true, name: true, nameEn: true, category: true, area: true, addressLine: true,
+          priceFrom: true, priceNote: true, amenities: true, status: true,
+          images: { orderBy: { position: 'asc' }, select: { url: true } },
+        },
+      });
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.auth!.userId,
+        action: 'STUDY_SPOT_UPDATED',
+        entityType: 'StudySpot',
+        entityId: spot.id,
+        before: { name: current.name, priceFrom: current.priceFrom?.toFixed(2) ?? null },
+        after: { name: spot.name, priceFrom: spot.priceFrom?.toFixed(2) ?? null },
+      },
+    });
+    sendData(res, {
+      spot: { ...spot, priceFrom: spot.priceFrom ? spot.priceFrom.toFixed(2) : null, images: spot.images.map((image) => image.url) },
+    });
+  }),
+);

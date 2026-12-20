@@ -95,6 +95,7 @@ model User {
 
   @@index([role, status])
   @@map("users")
+  studySpots     StudySpot[]        @relation("StudySpotOwner")
 }
 
 /// Permission catalogue, so staff permissions are data rather than code (11.15).
@@ -601,6 +602,9 @@ enum StudySpotStatus {
 model StudySpot {
   id             String            @id @default(cuid())
   slug           String            @unique
+  /// The provider who owns this place. Null for the places the platform
+  /// seeded itself, which no provider may edit.
+  ownerId        String?
   name           String
   /// The same name in English, so the English page reads English rather than
   /// an Arabic name inside an English layout.
@@ -622,10 +626,12 @@ model StudySpot {
   createdAt      DateTime          @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime          @updatedAt @db.Timestamptz(6)
 
+  owner        User?             @relation("StudySpotOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   images       StudySpotImage[]
   openingHours OpeningHours[]
 
   @@index([status, area])
+  @@index([ownerId])
   @@map("study_spots")
 }
 

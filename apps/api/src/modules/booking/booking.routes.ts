@@ -55,11 +55,31 @@ bookingRouter.post(
 
     const trip = await prisma.rideTrip.findUnique({
       where: { id: input.tripId },
-      include: { driverProfile: true },
+      include: { driverProfile: true, vehicle: { select: { status: true } } },
     });
-    if (!trip || trip.status !== 'PUBLISHED') throw HttpError.notFound('That ride is not open for booking.');
+    if (!trip || trip.status !== 'PUBLISHED' || trip.publishedAt === null || trip.publishedAt.getTime() > Date.now()) {
+      throw HttpError.notFound('That ride is not open for booking.');
+    }
     if (trip.departAt.getTime() <= Date.now()) {
       throw new HttpError(409, 'CONFLICT', 'That ride has already left.');
+    }
+    /* The catalog only lists rides whose car and driver are approved. The
+       booking has to ask the same question, or a ride that was taken down can
+       still be booked from an old link. */
+    if (trip.vehicle.status !== 'VERIFIED') {
+      throw new HttpError(409, 'CONFLICT', 'That car is not approved for rides yet.');
+    }
+    const approvedDriver = await prisma.user.findFirst({
+      where: {
+        id: trip.driverProfile.userId,
+        status: 'ACTIVE',
+        deletedAt: null,
+        verificationRequests: { some: { status: 'VERIFIED', role: 'DRIVER' }, none: { status: 'SUSPENDED', role: 'DRIVER' } },
+      },
+      select: { id: true },
+    });
+    if (!approvedDriver) {
+      throw new HttpError(409, 'CONFLICT', 'That driver is not approved to take bookings yet.');
     }
     if (trip.seatsTotal - trip.seatsBooked < input.seats) {
       throw new HttpError(409, 'CONFLICT', 'There are not enough seats left on that ride.');
@@ -156,7 +176,26 @@ bookingRouter.post(
       where: { id: input.propertyId },
       include: { ownerProfile: true },
     });
-    if (!property || property.status !== 'AVAILABLE') throw HttpError.notFound('That property is not open.');
+    if (!property || property.status !== 'AVAILABLE' || property.publishedAt === null || property.publishedAt.getTime() > Date.now()) {
+      throw HttpError.notFound('That property is not open.');
+    }
+    /* Same rule as the housing catalog: an unpublished unit or a suspended
+       owner is not open for requests. */
+    const approvedOwner = await prisma.user.findFirst({
+      where: {
+        id: property.ownerProfile.userId,
+        status: 'ACTIVE',
+        deletedAt: null,
+        verificationRequests: {
+          some: { status: 'VERIFIED', role: 'PROPERTY_OWNER' },
+          none: { status: 'SUSPENDED', role: 'PROPERTY_OWNER' },
+        },
+      },
+      select: { id: true },
+    });
+    if (!approvedOwner) {
+      throw new HttpError(409, 'CONFLICT', 'That owner is not approved to take requests yet.');
+    }
     const existing = await prisma.housingRequest.findFirst({
       where: { propertyId: property.id, studentId, status: { in: ['SUBMITTED', 'VIEWED', 'ACCEPTED'] } },
     });
@@ -243,11 +282,21 @@ bookingRouter.post(
 
     const offer = await prisma.offer.findUnique({
       where: { id: input.offerId },
-      include: { restaurant: true },
+      include: { restaurant: { include: { owner: { select: { status: true, deletedAt: true } } } } },
     });
-    if (!offer || offer.status !== 'APPROVED') throw HttpError.notFound('That offer is not available.');
+    if (!offer || offer.status !== 'APPROVED' || offer.approvedAt === null) {
+      throw HttpError.notFound('That offer is not available.');
+    }
     if (offer.kind !== 'FOOD' || !offer.restaurant) {
       throw new HttpError(409, 'CONFLICT', 'That offer is not something you can order.');
+    }
+    /* The catalog hides a kitchen that is closed, unverified or run by a
+       suspended account. An order from an old link gets the same answer. */
+    if (!offer.restaurant.isActive || offer.restaurant.verificationStatus !== 'VERIFIED') {
+      throw new HttpError(409, 'CONFLICT', 'That kitchen is not taking orders right now.');
+    }
+    if (offer.restaurant.owner.status !== 'ACTIVE' || offer.restaurant.owner.deletedAt !== null) {
+      throw new HttpError(409, 'CONFLICT', 'That kitchen is not taking orders right now.');
     }
     if (offer.endsAt.getTime() <= Date.now()) throw new HttpError(409, 'CONFLICT', 'That offer has ended.');
     if (offer.quantityAvailable !== null && offer.quantityAvailable < input.quantity) {
@@ -469,10 +518,12 @@ bookingRouter.post(
         data: { bookingId: booking.id, fromStatus: booking.status, toStatus: 'CANCELLED_BY_STUDENT', actorId: studentId },
       });
       if (wasAccepted) {
-        await tx.rideTrip.update({
-          where: { id: booking.tripId },
-          data: { seatsBooked: { decrement: booking.seats } },
-        });
+        /* Never below zero, whatever the row says. */
+        await tx.$executeRaw`
+          UPDATE "ride_trips"
+             SET "seatsBooked" = GREATEST("seatsBooked" - ${booking.seats}, 0)
+           WHERE id = ${booking.tripId}
+        `;
       }
       if (trip) {
         await notifyUser(

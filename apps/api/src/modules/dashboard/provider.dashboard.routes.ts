@@ -212,10 +212,26 @@ providerDashboardRouter.post(
         data: { bookingId: booking.id, fromStatus: booking.status, toStatus, actorId: userId, reason: reason || null },
       });
       if (toStatus === 'ACCEPTED') {
-        await tx.rideTrip.update({ where: { id: booking.tripId }, data: { seatsBooked: { increment: booking.seats } } });
+        /* The seat is claimed by one statement that cannot go over the car:
+           two requests accepted at the same moment both used to read the same
+           seatsBooked and both add, and the ride sold more seats than it has.
+           The database decides, and the loser is told the ride is full. */
+        const claimed = await tx.$executeRaw`
+          UPDATE "ride_trips"
+             SET "seatsBooked" = "seatsBooked" + ${booking.seats}
+           WHERE id = ${booking.tripId}
+             AND "seatsBooked" + ${booking.seats} <= "seatsTotal"
+        `;
+        if (claimed === 0) {
+          throw new HttpError(409, 'CONFLICT', 'There are no seats left on that ride.');
+        }
       }
       if (toStatus === 'CANCELLED_BY_DRIVER') {
-        await tx.rideTrip.update({ where: { id: booking.tripId }, data: { seatsBooked: { decrement: booking.seats } } });
+        await tx.$executeRaw`
+          UPDATE "ride_trips"
+             SET "seatsBooked" = GREATEST("seatsBooked" - ${booking.seats}, 0)
+           WHERE id = ${booking.tripId}
+        `;
       }
       const words = RIDE_WORDS[toStatus]!;
       await notifyUser(tx as unknown as PrismaClient, booking.studentId, 'RIDE', words.ar, words.en, {

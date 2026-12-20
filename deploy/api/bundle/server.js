@@ -52448,10 +52448,22 @@ providerDashboardRouter.post(
         data: { bookingId: booking.id, fromStatus: booking.status, toStatus, actorId: userId, reason: reason || null }
       });
       if (toStatus === "ACCEPTED") {
-        await tx.rideTrip.update({ where: { id: booking.tripId }, data: { seatsBooked: { increment: booking.seats } } });
+        const claimed = await tx.$executeRaw`
+          UPDATE "ride_trips"
+             SET "seatsBooked" = "seatsBooked" + ${booking.seats}
+           WHERE id = ${booking.tripId}
+             AND "seatsBooked" + ${booking.seats} <= "seatsTotal"
+        `;
+        if (claimed === 0) {
+          throw new HttpError(409, "CONFLICT", "There are no seats left on that ride.");
+        }
       }
       if (toStatus === "CANCELLED_BY_DRIVER") {
-        await tx.rideTrip.update({ where: { id: booking.tripId }, data: { seatsBooked: { decrement: booking.seats } } });
+        await tx.$executeRaw`
+          UPDATE "ride_trips"
+             SET "seatsBooked" = GREATEST("seatsBooked" - ${booking.seats}, 0)
+           WHERE id = ${booking.tripId}
+        `;
       }
       const words = RIDE_WORDS[toStatus];
       await notifyUser(tx, booking.studentId, "RIDE", words.ar, words.en, {
@@ -54323,11 +54335,28 @@ bookingRouter.post(
     const studentId = req.auth.userId;
     const trip = await prisma2.rideTrip.findUnique({
       where: { id: input2.tripId },
-      include: { driverProfile: true }
+      include: { driverProfile: true, vehicle: { select: { status: true } } }
     });
-    if (!trip || trip.status !== "PUBLISHED") throw HttpError.notFound("That ride is not open for booking.");
+    if (!trip || trip.status !== "PUBLISHED" || trip.publishedAt === null || trip.publishedAt.getTime() > Date.now()) {
+      throw HttpError.notFound("That ride is not open for booking.");
+    }
     if (trip.departAt.getTime() <= Date.now()) {
       throw new HttpError(409, "CONFLICT", "That ride has already left.");
+    }
+    if (trip.vehicle.status !== "VERIFIED") {
+      throw new HttpError(409, "CONFLICT", "That car is not approved for rides yet.");
+    }
+    const approvedDriver = await prisma2.user.findFirst({
+      where: {
+        id: trip.driverProfile.userId,
+        status: "ACTIVE",
+        deletedAt: null,
+        verificationRequests: { some: { status: "VERIFIED", role: "DRIVER" }, none: { status: "SUSPENDED", role: "DRIVER" } }
+      },
+      select: { id: true }
+    });
+    if (!approvedDriver) {
+      throw new HttpError(409, "CONFLICT", "That driver is not approved to take bookings yet.");
     }
     if (trip.seatsTotal - trip.seatsBooked < input2.seats) {
       throw new HttpError(409, "CONFLICT", "There are not enough seats left on that ride.");
@@ -54413,7 +54442,24 @@ bookingRouter.post(
       where: { id: input2.propertyId },
       include: { ownerProfile: true }
     });
-    if (!property || property.status !== "AVAILABLE") throw HttpError.notFound("That property is not open.");
+    if (!property || property.status !== "AVAILABLE" || property.publishedAt === null || property.publishedAt.getTime() > Date.now()) {
+      throw HttpError.notFound("That property is not open.");
+    }
+    const approvedOwner = await prisma2.user.findFirst({
+      where: {
+        id: property.ownerProfile.userId,
+        status: "ACTIVE",
+        deletedAt: null,
+        verificationRequests: {
+          some: { status: "VERIFIED", role: "PROPERTY_OWNER" },
+          none: { status: "SUSPENDED", role: "PROPERTY_OWNER" }
+        }
+      },
+      select: { id: true }
+    });
+    if (!approvedOwner) {
+      throw new HttpError(409, "CONFLICT", "That owner is not approved to take requests yet.");
+    }
     const existing = await prisma2.housingRequest.findFirst({
       where: { propertyId: property.id, studentId, status: { in: ["SUBMITTED", "VIEWED", "ACCEPTED"] } }
     });
@@ -54489,11 +54535,19 @@ bookingRouter.post(
     const studentId = req.auth.userId;
     const offer = await prisma2.offer.findUnique({
       where: { id: input2.offerId },
-      include: { restaurant: true }
+      include: { restaurant: { include: { owner: { select: { status: true, deletedAt: true } } } } }
     });
-    if (!offer || offer.status !== "APPROVED") throw HttpError.notFound("That offer is not available.");
+    if (!offer || offer.status !== "APPROVED" || offer.approvedAt === null) {
+      throw HttpError.notFound("That offer is not available.");
+    }
     if (offer.kind !== "FOOD" || !offer.restaurant) {
       throw new HttpError(409, "CONFLICT", "That offer is not something you can order.");
+    }
+    if (!offer.restaurant.isActive || offer.restaurant.verificationStatus !== "VERIFIED") {
+      throw new HttpError(409, "CONFLICT", "That kitchen is not taking orders right now.");
+    }
+    if (offer.restaurant.owner.status !== "ACTIVE" || offer.restaurant.owner.deletedAt !== null) {
+      throw new HttpError(409, "CONFLICT", "That kitchen is not taking orders right now.");
     }
     if (offer.endsAt.getTime() <= Date.now()) throw new HttpError(409, "CONFLICT", "That offer has ended.");
     if (offer.quantityAvailable !== null && offer.quantityAvailable < input2.quantity) {
@@ -54700,10 +54754,11 @@ bookingRouter.post(
         data: { bookingId: booking.id, fromStatus: booking.status, toStatus: "CANCELLED_BY_STUDENT", actorId: studentId }
       });
       if (wasAccepted) {
-        await tx.rideTrip.update({
-          where: { id: booking.tripId },
-          data: { seatsBooked: { decrement: booking.seats } }
-        });
+        await tx.$executeRaw`
+          UPDATE "ride_trips"
+             SET "seatsBooked" = GREATEST("seatsBooked" - ${booking.seats}, 0)
+           WHERE id = ${booking.tripId}
+        `;
       }
       if (trip) {
         await notifyUser(

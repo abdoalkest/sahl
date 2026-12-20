@@ -12,7 +12,9 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const testDir = path.join(root, 'apps', 'api', 'test');
 const PORT = Number(process.env.PORT ?? 4000);
-const HEALTH = `http://127.0.0.1:${PORT}/api/v1/health`;
+/* The readiness endpoint, not the legacy one: it answers 503 when the database
+   does not, so a green check here means the API can actually serve. */
+const HEALTH = `http://127.0.0.1:${PORT}/api/v1/health/ready`;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

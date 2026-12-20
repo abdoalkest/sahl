@@ -5,6 +5,16 @@ feature that is missing, not a fragment of one.
 
 ## Section 9 — functional gaps still open
 
+Nothing in the product is half-built: every service has its pages, its
+provider dashboard and its rules.
+
+## Operations gaps still open
+
+- **Branch protection (GIT-01).** `main` accepts direct pushes. Protecting it
+  with "require status checks" — and leaving direct pushes allowed — closes the
+  audit item without breaking the way this repository is worked on. It is a
+  GitHub setting, so it needs the owner, not a commit.
+
 
 ## Done in section 9
 

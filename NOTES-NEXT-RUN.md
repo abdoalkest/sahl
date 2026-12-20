@@ -15,7 +15,8 @@
 
 ## What the code does now
 
-- `npm test` runs 31 files through `scripts/test-all.mjs` (API + web typecheck, lint, build).
+- `npm test` runs 38 files through `scripts/test-all.mjs` (API and web typecheck, API build, web lint and build).
+  `npm run test:e2e` runs the Playwright journey separately, and CI runs both.
 - CI (`.github/workflows/ci.yml`) is green on `main`. It seeds a fresh database with
   `scripts/ci-seed.mjs`: an admin, two verified shops with live offers, a verified driver with a
   published ride, and a published flat. Every write there is an upsert, so a rerun changes nothing.
@@ -56,8 +57,12 @@ nothing was written to `.env`.
    (production skipped, previews built). The fix lives on branch `preview/api-host` (commit
    `df1cb32`) and is **not** on `main`.
    Preview URLs sit behind Vercel Authentication, so a plain `curl` gets a 302; test from a
-   signed-in browser session.
+   signed-in browser session. The branch itself was merged into `main` in `66b0a8d`; what is
+   still missing is a preview deployment to look at.
 2. **Deploy.** Not done, by instruction. When it happens: point the API project's root at
    `apps/api`, then check `/api/v1/public/cafes` (200) and `/api/v1/nothing-here` (404).
-3. `docs/audit-coverage.md` holds the final numbers: 72 items — 61 fixed, 4 closed by the owner's
-   decision, 1 that needs a lawyer, 6 not applicable, none partial, none open.
+3. **GIT-01, branch protection.** The one item still open across both reports. It is a GitHub
+   setting, not code: protecting `main` with "require status checks" (without forbidding direct
+   pushes) keeps the current workflow and satisfies the audit.
+4. `docs/audit-coverage.md` holds the final numbers: 104 items across both reports — 89 fixed,
+   7 closed by the owner's decision, 1 that needs a lawyer, 6 not applicable, 1 open (GIT-01).

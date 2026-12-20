@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import { generalStore } from './lib/rate-limit.js';
 import { env } from './env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
@@ -47,6 +48,8 @@ export function createApp(): Express {
   app.use(express.json({ limit: '256kb' }));
   app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
+  /* The general limit is counted in Postgres like the sensitive ones: a limit
+     that lives in one process is no limit at all once there are several. */
   app.use(
     '/api/v1',
     rateLimit({
@@ -55,6 +58,8 @@ export function createApp(): Express {
       standardHeaders: 'draft-7',
       legacyHeaders: false,
       message: { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
+      keyGenerator: (req) => `general:${req.ip ?? 'unknown'}`,
+      store: generalStore(),
     }),
   );
 

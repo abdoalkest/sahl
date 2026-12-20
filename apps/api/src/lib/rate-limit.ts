@@ -144,6 +144,11 @@ export function sensitiveLimit(options: { windowMs: number; limit: number; name:
   });
 }
 
+/** The store the general limit uses; the memory fallback when there is no database. */
+export function generalStore(): Store {
+  return storeFor();
+}
+
 function storeFor(): Store {
   const prisma = getPrisma();
   if (!prisma) {

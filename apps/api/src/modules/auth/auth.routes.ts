@@ -149,6 +149,7 @@ authRouter.post(
       {
         user: toSessionUser(result.user),
         ...(devCodeDelivery ? { devCodes: result.devCodes } : {}),
+        delivered: result.delivered,
       },
       201,
     );
@@ -217,8 +218,15 @@ authRouter.post(
       .object({ purpose: z.enum(['EMAIL_VERIFICATION', 'PHONE_VERIFICATION']) })
       .parse(req.body);
     const prisma = prismaOr503();
-    const code = await resendCode(prisma, req.auth!.userId, purpose);
-    sendData(res, { sent: true, ...(devCodeDelivery ? { devCode: code } : {}) });
+    const result = await resendCode(prisma, req.auth!.userId, purpose);
+    /* `sent` says the code was issued; `delivered` says a message actually left
+       the building. No mail or SMS provider is connected in this build, so the
+       second one is false and the page tells the student to ask an admin. */
+    sendData(res, {
+      sent: true,
+      delivered: result.delivered,
+      ...(devCodeDelivery ? { devCode: result.code } : {}),
+    });
   }),
 );
 

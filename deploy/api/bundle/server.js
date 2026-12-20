@@ -47670,6 +47670,37 @@ ${issues.join("\n")}`);
   }
 });
 
+// apps/api/src/db/prisma.ts
+function getPrisma() {
+  if (!isDatabaseConfigured) return null;
+  if (!client) {
+    client = new import_client.PrismaClient({
+      datasources: { db: { url: env2.databaseUrl } },
+      log: []
+    });
+  }
+  return client;
+}
+async function pingDatabase() {
+  const prisma2 = getPrisma();
+  if (!prisma2) return "not_configured";
+  try {
+    await prisma2.$queryRaw`SELECT 1`;
+    return "connected";
+  } catch {
+    return "unavailable";
+  }
+}
+var import_client, client;
+var init_prisma = __esm({
+  "apps/api/src/db/prisma.ts"() {
+    "use strict";
+    import_client = require("@prisma/client");
+    init_env();
+    client = null;
+  }
+});
+
 // apps/api/src/lib/http.ts
 function requestIdOf(res) {
   return String(res.locals.requestId ?? "unknown");
@@ -47745,37 +47776,6 @@ var init_http = __esm({
         return new _HttpError(503, "DATABASE_UNAVAILABLE", "The database is not reachable right now.");
       }
     };
-  }
-});
-
-// apps/api/src/db/prisma.ts
-function getPrisma() {
-  if (!isDatabaseConfigured) return null;
-  if (!client) {
-    client = new import_client.PrismaClient({
-      datasources: { db: { url: env2.databaseUrl } },
-      log: []
-    });
-  }
-  return client;
-}
-async function pingDatabase() {
-  const prisma2 = getPrisma();
-  if (!prisma2) return "not_configured";
-  try {
-    await prisma2.$queryRaw`SELECT 1`;
-    return "connected";
-  } catch {
-    return "unavailable";
-  }
-}
-var import_client, client;
-var init_prisma = __esm({
-  "apps/api/src/db/prisma.ts"() {
-    "use strict";
-    import_client = require("@prisma/client");
-    init_env();
-    client = null;
   }
 });
 
@@ -49440,11 +49440,8 @@ var rateLimit = (passedOptions) => {
 };
 var rate_limit_default = rateLimit;
 
-// apps/api/src/app.ts
-init_env();
-
-// apps/api/src/middleware/error-handler.ts
-init_http();
+// apps/api/src/lib/rate-limit.ts
+init_prisma();
 
 // apps/api/src/lib/logger.ts
 var order = { debug: 10, info: 20, warn: 30, error: 40 };
@@ -49469,7 +49466,139 @@ var logger = {
   error: (event, fields) => write("error", event, fields)
 };
 
+// apps/api/src/lib/rate-limit.ts
+var TABLE = "rate_limit_hits";
+var ENSURE_SQL = `
+  CREATE TABLE IF NOT EXISTS ${TABLE} (
+    key    text        NOT NULL,
+    hit_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS ${TABLE}_key_hit_idx ON ${TABLE} (key, hit_at);
+`;
+var PgRateLimitStore = class {
+  constructor(prisma2) {
+    this.prisma = prisma2;
+  }
+  windowMs = 6e4;
+  ready = null;
+  memory = /* @__PURE__ */ new Map();
+  degraded = false;
+  hitsSinceCleanup = 0;
+  init(options) {
+    this.windowMs = options.windowMs;
+    this.ready = this.ensure();
+  }
+  async ensure() {
+    for (const statement of ENSURE_SQL.split(";")) {
+      const sql = statement.trim();
+      if (sql.length > 0) await this.prisma.$executeRawUnsafe(sql);
+    }
+  }
+  /** Anything at or before this instant is outside the window. */
+  cutoff() {
+    return new Date(Date.now() - this.windowMs);
+  }
+  async increment(key) {
+    try {
+      await this.ready;
+      const now = /* @__PURE__ */ new Date();
+      await this.prisma.$executeRawUnsafe(`INSERT INTO ${TABLE} (key, hit_at) VALUES ($1, $2)`, key, now);
+      const rows = await this.prisma.$queryRawUnsafe(
+        `SELECT count(*)::bigint AS count, min(hit_at) AS first FROM ${TABLE} WHERE key = $1 AND hit_at > $2`,
+        key,
+        this.cutoff()
+      );
+      const count = Number(rows[0]?.count ?? 0);
+      const resetTime = new Date((rows[0]?.first?.getTime() ?? now.getTime()) + this.windowMs);
+      this.hitsSinceCleanup += 1;
+      if (this.hitsSinceCleanup >= 500) {
+        this.hitsSinceCleanup = 0;
+        void this.cleanup();
+      }
+      return { totalHits: count, resetTime };
+    } catch (error62) {
+      if (!this.degraded) {
+        this.degraded = true;
+        logger.warn("rate limit table unavailable; counting in memory for this instance", {
+          error: error62 instanceof Error ? error62.message : String(error62)
+        });
+      }
+      return this.memoryIncrement(key);
+    }
+  }
+  async decrement(key) {
+    try {
+      await this.ready;
+      await this.prisma.$executeRawUnsafe(
+        `DELETE FROM ${TABLE} WHERE ctid IN (SELECT ctid FROM ${TABLE} WHERE key = $1 AND hit_at > $2 ORDER BY hit_at DESC LIMIT 1)`,
+        key,
+        this.cutoff()
+      );
+    } catch {
+      const row = this.memory.get(key);
+      if (row && row.count > 0) row.count -= 1;
+    }
+  }
+  async resetKey(key) {
+    try {
+      await this.ready;
+      await this.prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE key = $1`, key);
+    } catch {
+      this.memory.delete(key);
+    }
+  }
+  /** Rows older than the window are dead weight; drop them now and then. */
+  async cleanup() {
+    try {
+      await this.ready;
+      await this.prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE hit_at <= $1`, this.cutoff());
+    } catch {
+    }
+  }
+  memoryIncrement(key) {
+    const now = Date.now();
+    const row = this.memory.get(key);
+    if (!row || row.resetTime <= now) {
+      this.memory.set(key, { count: 1, resetTime: now + this.windowMs });
+      return { totalHits: 1, resetTime: new Date(now + this.windowMs) };
+    }
+    row.count += 1;
+    return { totalHits: row.count, resetTime: new Date(row.resetTime) };
+  }
+};
+var sharedStore = null;
+function sensitiveLimit(options) {
+  return rate_limit_default({
+    windowMs: options.windowMs,
+    limit: options.limit,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const user = req.auth?.userId ?? "anon";
+      const ip = req.ip ?? "unknown";
+      return `${options.name}:${ip}:${user}`;
+    },
+    store: storeFor()
+  });
+}
+function generalStore() {
+  return storeFor();
+}
+function storeFor() {
+  const prisma2 = getPrisma();
+  if (!prisma2) {
+    return void 0;
+  }
+  if (process.env.RATE_LIMIT_MEMORY === "1") return void 0;
+  if (!sharedStore) sharedStore = new PgRateLimitStore(prisma2);
+  return sharedStore;
+}
+
+// apps/api/src/app.ts
+init_env();
+
 // apps/api/src/middleware/error-handler.ts
+init_http();
 function notFoundHandler(req, res) {
   sendError(res, {
     code: "NOT_FOUND",
@@ -49724,132 +49853,6 @@ async function loadPublicHome(prisma2) {
 init_prisma();
 init_http();
 init_zod();
-
-// apps/api/src/lib/rate-limit.ts
-init_prisma();
-var TABLE = "rate_limit_hits";
-var ENSURE_SQL = `
-  CREATE TABLE IF NOT EXISTS ${TABLE} (
-    key    text        NOT NULL,
-    hit_at timestamptz NOT NULL DEFAULT now()
-  );
-  CREATE INDEX IF NOT EXISTS ${TABLE}_key_hit_idx ON ${TABLE} (key, hit_at);
-`;
-var PgRateLimitStore = class {
-  constructor(prisma2) {
-    this.prisma = prisma2;
-  }
-  windowMs = 6e4;
-  ready = null;
-  memory = /* @__PURE__ */ new Map();
-  degraded = false;
-  hitsSinceCleanup = 0;
-  init(options) {
-    this.windowMs = options.windowMs;
-    this.ready = this.ensure();
-  }
-  async ensure() {
-    for (const statement of ENSURE_SQL.split(";")) {
-      const sql = statement.trim();
-      if (sql.length > 0) await this.prisma.$executeRawUnsafe(sql);
-    }
-  }
-  /** Anything at or before this instant is outside the window. */
-  cutoff() {
-    return new Date(Date.now() - this.windowMs);
-  }
-  async increment(key) {
-    try {
-      await this.ready;
-      const now = /* @__PURE__ */ new Date();
-      await this.prisma.$executeRawUnsafe(`INSERT INTO ${TABLE} (key, hit_at) VALUES ($1, $2)`, key, now);
-      const rows = await this.prisma.$queryRawUnsafe(
-        `SELECT count(*)::bigint AS count, min(hit_at) AS first FROM ${TABLE} WHERE key = $1 AND hit_at > $2`,
-        key,
-        this.cutoff()
-      );
-      const count = Number(rows[0]?.count ?? 0);
-      const resetTime = new Date((rows[0]?.first?.getTime() ?? now.getTime()) + this.windowMs);
-      this.hitsSinceCleanup += 1;
-      if (this.hitsSinceCleanup >= 500) {
-        this.hitsSinceCleanup = 0;
-        void this.cleanup();
-      }
-      return { totalHits: count, resetTime };
-    } catch (error62) {
-      if (!this.degraded) {
-        this.degraded = true;
-        logger.warn("rate limit table unavailable; counting in memory for this instance", {
-          error: error62 instanceof Error ? error62.message : String(error62)
-        });
-      }
-      return this.memoryIncrement(key);
-    }
-  }
-  async decrement(key) {
-    try {
-      await this.ready;
-      await this.prisma.$executeRawUnsafe(
-        `DELETE FROM ${TABLE} WHERE ctid IN (SELECT ctid FROM ${TABLE} WHERE key = $1 AND hit_at > $2 ORDER BY hit_at DESC LIMIT 1)`,
-        key,
-        this.cutoff()
-      );
-    } catch {
-      const row = this.memory.get(key);
-      if (row && row.count > 0) row.count -= 1;
-    }
-  }
-  async resetKey(key) {
-    try {
-      await this.ready;
-      await this.prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE key = $1`, key);
-    } catch {
-      this.memory.delete(key);
-    }
-  }
-  /** Rows older than the window are dead weight; drop them now and then. */
-  async cleanup() {
-    try {
-      await this.ready;
-      await this.prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE hit_at <= $1`, this.cutoff());
-    } catch {
-    }
-  }
-  memoryIncrement(key) {
-    const now = Date.now();
-    const row = this.memory.get(key);
-    if (!row || row.resetTime <= now) {
-      this.memory.set(key, { count: 1, resetTime: now + this.windowMs });
-      return { totalHits: 1, resetTime: new Date(now + this.windowMs) };
-    }
-    row.count += 1;
-    return { totalHits: row.count, resetTime: new Date(row.resetTime) };
-  }
-};
-var sharedStore = null;
-function sensitiveLimit(options) {
-  return rate_limit_default({
-    windowMs: options.windowMs,
-    limit: options.limit,
-    standardHeaders: "draft-7",
-    legacyHeaders: false,
-    keyGenerator: (req) => {
-      const user = req.auth?.userId ?? "anon";
-      const ip = req.ip ?? "unknown";
-      return `${options.name}:${ip}:${user}`;
-    },
-    store: storeFor()
-  });
-}
-function storeFor() {
-  const prisma2 = getPrisma();
-  if (!prisma2) {
-    return void 0;
-  }
-  if (process.env.RATE_LIMIT_MEMORY === "1") return void 0;
-  if (!sharedStore) sharedStore = new PgRateLimitStore(prisma2);
-  return sharedStore;
-}
 
 // apps/api/src/modules/public/catalog.ts
 var import_client2 = require("@prisma/client");
@@ -50395,18 +50398,18 @@ async function issueCode(prisma2, user, purpose) {
   ]);
   if (devCodeDelivery) {
     logger.info("verification_code_issued", { userId: user.id, purpose, target, code });
-    return code;
+    return { code, delivered: true };
   }
   if (purpose !== "PHONE_VERIFICATION" && mailConfigured) {
     const sent = await sendCodeEmail(user.email, code, purpose);
-    if (sent) return code;
+    if (sent) return { code, delivered: true };
   }
   logger.warn("verification_code_not_delivered", {
     userId: user.id,
     purpose,
     reason: purpose === "PHONE_VERIFICATION" ? "no sms provider configured" : "mail delivery failed or not configured"
   });
-  return code;
+  return { code, delivered: false };
 }
 async function consumeCode(prisma2, user, purpose, code) {
   const record2 = await prisma2.verificationCode.findFirst({
@@ -50498,12 +50501,15 @@ async function register(prisma2, input2, meta3) {
     }
     throw error62;
   }
-  const devCodes = {
-    email: await issueCode(prisma2, user, "EMAIL_VERIFICATION"),
-    phone: await issueCode(prisma2, user, "PHONE_VERIFICATION")
-  };
+  const emailCode = await issueCode(prisma2, user, "EMAIL_VERIFICATION");
+  const phoneCode = await issueCode(prisma2, user, "PHONE_VERIFICATION");
   const { token } = await createSession(prisma2, user.id, meta3);
-  return { user, token, devCodes };
+  return {
+    user,
+    token,
+    devCodes: { email: emailCode.code, phone: phoneCode.code },
+    delivered: { email: emailCode.delivered, phone: phoneCode.delivered }
+  };
 }
 var failures = /* @__PURE__ */ new Map();
 var FAILURE_WINDOW = 15 * 6e4;
@@ -50611,6 +50617,12 @@ async function resendCode(prisma2, userId, purpose) {
     throw new HttpError(409, "CONFLICT", "Your mobile number is already confirmed.");
   }
   return issueCode(prisma2, user, purpose);
+}
+async function issueCodeForAdmin(prisma2, userId, purpose) {
+  const user = await prisma2.user.findUnique({ where: { id: userId } });
+  if (!user) throw new HttpError(404, "NOT_FOUND", "That account does not exist.");
+  const issued = await issueCode(prisma2, user, purpose);
+  return { code: issued.code };
 }
 async function verifyCode(prisma2, userId, purpose, code) {
   const user = await prisma2.user.findUnique({ where: { id: userId } });
@@ -50765,7 +50777,8 @@ authRouter.post(
       res,
       {
         user: toSessionUser(result.user),
-        ...devCodeDelivery ? { devCodes: result.devCodes } : {}
+        ...devCodeDelivery ? { devCodes: result.devCodes } : {},
+        delivered: result.delivered
       },
       201
     );
@@ -50820,8 +50833,12 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const { purpose } = external_exports.object({ purpose: external_exports.enum(["EMAIL_VERIFICATION", "PHONE_VERIFICATION"]) }).parse(req.body);
     const prisma2 = prismaOr503();
-    const code = await resendCode(prisma2, req.auth.userId, purpose);
-    sendData(res, { sent: true, ...devCodeDelivery ? { devCode: code } : {} });
+    const result = await resendCode(prisma2, req.auth.userId, purpose);
+    sendData(res, {
+      sent: true,
+      delivered: result.delivered,
+      ...devCodeDelivery ? { devCode: result.code } : {}
+    });
   })
 );
 authRouter.post(
@@ -52673,6 +52690,42 @@ adminPhoneRouter.post(
       user: { id: updated.id, phone: updated.phone, phoneVerified: Boolean(updated.phoneVerifiedAt) },
       verifiedAt: updated.phoneVerifiedAt,
       by: req.auth.userId
+    });
+  })
+);
+adminPhoneRouter.post(
+  "/codes/:userId",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    const userId = String(req.params.userId);
+    const purpose = req.body?.purpose === "PHONE_VERIFICATION" ? "PHONE_VERIFICATION" : "EMAIL_VERIFICATION";
+    const user = await prisma2.user.findUnique({
+      where: { id: userId },
+      select: { id: true, fullName: true, email: true, phone: true, emailVerifiedAt: true, phoneVerifiedAt: true }
+    });
+    if (!user) throw HttpError.notFound("That account does not exist.");
+    if (purpose === "EMAIL_VERIFICATION" && user.emailVerifiedAt) {
+      throw new HttpError(409, "CONFLICT", "That email is already confirmed.");
+    }
+    if (purpose === "PHONE_VERIFICATION" && user.phoneVerifiedAt) {
+      throw new HttpError(409, "CONFLICT", "That mobile number is already confirmed.");
+    }
+    const issued = await issueCodeForAdmin(prisma2, user.id, purpose);
+    await prisma2.auditLog.create({
+      data: {
+        actorId: req.auth.userId,
+        action: "VERIFICATION_CODE_ISSUED_BY_ADMIN",
+        entityType: "USER",
+        entityId: user.id,
+        after: { purpose }
+      }
+    });
+    sendData(res, {
+      code: issued.code,
+      purpose,
+      target: purpose === "PHONE_VERIFICATION" ? user.phone : user.email,
+      note: "Shown once. Pass it to the account holder; it expires in ten minutes."
     });
   })
 );
@@ -55604,7 +55657,9 @@ function createApp() {
       limit: 120,
       standardHeaders: "draft-7",
       legacyHeaders: false,
-      message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests" } }
+      message: { ok: false, error: { code: "RATE_LIMITED", message: "Too many requests" } },
+      keyGenerator: (req) => `general:${req.ip ?? "unknown"}`,
+      store: generalStore()
     })
   );
   app2.use("/api/v1", sameOriginOnly);

@@ -1,0 +1,26 @@
+name: Uptime
+
+# A free check-in: if the API stops answering, the job fails and GitHub sends
+# the owner an email. No external monitoring service, no card.
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The API answers and the database is reachable
+        run: |
+          body=$(curl -sS --max-time 20 -w '\n%{http_code}' https://sahl-api-v2.vercel.app/api/v1/health)
+          code=$(printf '%s' "$body" | tail -n1)
+          payload=$(printf '%s' "$body" | head -n -1)
+          echo "$payload"
+          test "$code" = "200" || { echo "health answered $code"; exit 1; }
+          printf '%s' "$payload" | grep -q '"database":"configured"' || { echo "database is not configured"; exit 1; }
+
+      - name: The web app serves its page
+        run: |
+          code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://sahl-ashen.vercel.app/)
+          test "$code" = "200" || { echo "the web app answered $code"; exit 1; }

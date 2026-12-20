@@ -70,7 +70,7 @@ async function issueCode(
   prisma: PrismaClient,
   user: User,
   purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET',
-): Promise<string> {
+): Promise<{ code: string; delivered: boolean }> {
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   const target = purpose === 'PHONE_VERIFICATION' ? user.phone : user.email;
   await prisma.$transaction([
@@ -90,18 +90,18 @@ async function issueCode(
   ]);
   if (devCodeDelivery) {
     logger.info('verification_code_issued', { userId: user.id, purpose, target, code });
-    return code;
+    return { code, delivered: true };
   }
   if (purpose !== 'PHONE_VERIFICATION' && mailConfigured) {
     const sent = await sendCodeEmail(user.email, code, purpose);
-    if (sent) return code;
+    if (sent) return { code, delivered: true };
   }
   logger.warn('verification_code_not_delivered', {
     userId: user.id,
     purpose,
     reason: purpose === 'PHONE_VERIFICATION' ? 'no sms provider configured' : 'mail delivery failed or not configured',
   });
-  return code;
+  return { code, delivered: false };
 }
 
 async function consumeCode(
@@ -172,7 +172,12 @@ export async function register(
   prisma: PrismaClient,
   input: RegisterInput,
   meta: SessionMeta,
-): Promise<{ user: User; token: string; devCodes: { email: string; phone: string } }> {
+): Promise<{
+  user: User;
+  token: string;
+  devCodes: { email: string; phone: string };
+  delivered: { email: boolean; phone: boolean };
+}> {
   const passwordHash = await hashPassword(input.password);
   let user: User;
   try {
@@ -240,12 +245,15 @@ export async function register(
     throw error;
   }
 
-  const devCodes = {
-    email: await issueCode(prisma, user, 'EMAIL_VERIFICATION'),
-    phone: await issueCode(prisma, user, 'PHONE_VERIFICATION'),
-  };
+  const emailCode = await issueCode(prisma, user, 'EMAIL_VERIFICATION');
+  const phoneCode = await issueCode(prisma, user, 'PHONE_VERIFICATION');
   const { token } = await createSession(prisma, user.id, meta);
-  return { user, token, devCodes };
+  return {
+    user,
+    token,
+    devCodes: { email: emailCode.code, phone: phoneCode.code },
+    delivered: { email: emailCode.delivered, phone: phoneCode.delivered },
+  };
 }
 
 /** A small in-process guard against password guessing on one account. */
@@ -376,7 +384,7 @@ export async function resendCode(
   prisma: PrismaClient,
   userId: string,
   purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION',
-): Promise<string> {
+): Promise<{ code: string; delivered: boolean }> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
   if (purpose === 'EMAIL_VERIFICATION' && user.emailVerifiedAt) {
@@ -386,6 +394,18 @@ export async function resendCode(
     throw new HttpError(409, 'CONFLICT', 'Your mobile number is already confirmed.');
   }
   return issueCode(prisma, user, purpose);
+}
+
+/** An admin issuing a code to pass on by hand, when no provider is connected. */
+export async function issueCodeForAdmin(
+  prisma: PrismaClient,
+  userId: string,
+  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION',
+): Promise<{ code: string }> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new HttpError(404, 'NOT_FOUND', 'That account does not exist.');
+  const issued = await issueCode(prisma, user, purpose);
+  return { code: issued.code };
 }
 
 export async function verifyCode(

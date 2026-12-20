@@ -1,0 +1,10 @@
+# SAHL — the public pages are open to crawlers; nothing behind a sign-in is.
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /verify
+Disallow: /reset-password
+Disallow: /forgot-password
+
+Sitemap: https://sahl-ashen.vercel.app/sitemap.xml

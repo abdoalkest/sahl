@@ -275,7 +275,8 @@
   font-size: var(--s6-t-2xs);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--s6-grey-2);
+  /* 4.5:1 on white: the small caps label is the first thing a reader sees. */
+  color: #5f6a64;
 }
 .s6__sectiontitle { font-size: clamp(1.5rem, 4.6vw, 2.25rem); line-height: 1.12; max-width: 26ch; }
 .s6__sectionline { font-size: var(--s6-t-md); color: var(--s6-grey); max-width: 56ch; }

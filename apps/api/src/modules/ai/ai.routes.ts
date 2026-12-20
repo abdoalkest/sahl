@@ -1,3 +1,4 @@
+import { sensitiveLimit } from '../../lib/rate-limit.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
@@ -60,6 +61,7 @@ const HOW_TO: { booking: { ar: string; en: string }; verify: { ar: string; en: s
 aiRouter.post(
   '/ai/ask',
   attachAuth,
+  sensitiveLimit({ windowMs: 60_000, limit: 20, name: 'ai-ask' }),
   asyncHandler(async (req, res) => {
     const input = askInput.safeParse(req.body);
     if (!input.success) throw HttpError.validation(input.error.issues);
@@ -69,9 +71,14 @@ aiRouter.post(
     const { message, locale } = input.data;
     const ar = locale === 'ar';
 
+    /* A signed-out visitor has no account, so a null userId would match every
+       other visitor's conversation. Their thread is only the one they hold the
+       id of, and only when it has no owner. */
     const conversation = input.data.conversationId
       ? await prisma.aiConversation.findFirst({
-          where: { id: input.data.conversationId, userId: req.auth?.userId ?? null },
+          where: req.auth?.userId
+            ? { id: input.data.conversationId, userId: req.auth.userId }
+            : { id: input.data.conversationId, userId: null },
         })
       : null;
     const thread =

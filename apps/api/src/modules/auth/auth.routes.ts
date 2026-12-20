@@ -251,7 +251,7 @@ authRouter.post(
 authRouter.post(
   '/verification/confirm',
   requireAuth,
-  sensitiveLimit({ windowMs: 15 * 60_000, limit: 15, name: 'code-send' }),
+  sensitiveLimit({ windowMs: 15 * 60_000, limit: 15, name: 'code-confirm' }),
   asyncHandler(async (req, res) => {
     const { purpose, code } = z
       .object({
@@ -267,7 +267,7 @@ authRouter.post(
 
 authRouter.post(
   '/password/forgot',
-  sensitiveLimit({ windowMs: 60 * 60_000, limit: 5, name: 'code-resend' }),
+  sensitiveLimit({ windowMs: 60 * 60_000, limit: 5, name: 'password-forgot' }),
   asyncHandler(async (req, res) => {
     const { email } = z.object({ email: emailSchema }).parse(req.body);
     const prisma = prismaOr503();
@@ -278,7 +278,7 @@ authRouter.post(
 
 authRouter.post(
   '/password/reset',
-  sensitiveLimit({ windowMs: 60 * 60_000, limit: 10, name: 'auth-misc' }),
+  sensitiveLimit({ windowMs: 60 * 60_000, limit: 10, name: 'password-reset' }),
   asyncHandler(async (req, res) => {
     const body = z
       .object({

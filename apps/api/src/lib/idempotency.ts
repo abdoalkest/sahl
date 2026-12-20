@@ -106,32 +106,32 @@ export function idempotent(operation: string): RequestHandler {
 
     /* The answer is kept only if the request actually succeeded; a failure
        releases the key so the client can try again with the same one. */
+    /* The answer is written to the key before it is sent. Waiting for the
+       response to finish means waiting for a callback that a serverless runtime
+       may freeze first: the key would stay "in progress" and a retry would be
+       told 409 forever. */
     const originalJson = res.json.bind(res);
-    let captured: unknown;
     res.json = ((body: unknown) => {
-      captured = body;
-      return originalJson(body);
-    }) as Response['json'];
-
-    res.on('finish', () => {
-      void (async () => {
+      const answered = (async () => {
         try {
-          if (res.statusCode >= 200 && res.statusCode < 400 && captured !== undefined) {
+          if (res.statusCode >= 200 && res.statusCode < 400) {
             await prisma.$executeRawUnsafe(
               `UPDATE ${TABLE} SET status_code = $3, response = $4::jsonb, completed_at = now() WHERE user_id = $1 AND key = $2`,
               userId,
               key,
               res.statusCode,
-              JSON.stringify(captured),
+              JSON.stringify(body),
             );
-          } else {
-            await prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE user_id = $1 AND key = $2`, userId, key);
+            return;
           }
+          await prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE user_id = $1 AND key = $2`, userId, key);
         } catch {
-          // A key that could not be written back is not worth failing the answer.
+          /* A key that could not be written back is not worth failing the answer. */
         }
       })();
-    });
+      void answered.then(() => originalJson(body));
+      return res;
+    }) as Response['json'];
 
     next();
   });

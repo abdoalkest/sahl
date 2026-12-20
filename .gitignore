@@ -28,3 +28,7 @@ coverage/
 screenshots/*.png
 !screenshots/.gitkeep
 .tmp/
+
+# Uploaded documents and the built function bundle: the build makes them.
+apps/api/var/
+deploy/api/bundle/

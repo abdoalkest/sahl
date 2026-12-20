@@ -33,9 +33,9 @@ async function completedRecord(
   targetType: string,
   targetId: string,
 ): Promise<{ sourceType: string; sourceId: string } | null> {
-  if (targetType === 'TRIP' || targetType === 'RESTAURANT') {
+  if (targetType === 'TRIP') {
     const booking = await prisma.rideBooking.findFirst({
-      where: { studentId, status: 'COMPLETED', ...(targetType === 'TRIP' ? { tripId: targetId } : { trip: { driverProfile: { userId: targetId } } }) },
+      where: { studentId, status: 'COMPLETED', tripId: targetId },
       orderBy: { createdAt: 'desc' },
       select: { id: true },
     });

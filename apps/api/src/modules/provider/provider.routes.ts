@@ -452,6 +452,9 @@ providerRouter.post(
   asyncHandler(async (req, res) => {
     const parsed = z.object({ visible: z.boolean() }).strict().safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    /* Going live is publishing: the same standing the rest of the provider
+       side asks for. */
+    await assertMayPublish(req.auth!.userId, req.auth!.role);
     const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
     if (parsed.data.visible && !property.publishedAt) {
       throw HttpError.validation([

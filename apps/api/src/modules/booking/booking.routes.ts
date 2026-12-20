@@ -590,15 +590,23 @@ bookingRouter.post(
     await prisma.$transaction(async (tx) => {
       /* The conditional update is what keeps one order from giving the stock
          back twice when two cancels arrive together. */
+      /* Conditional on the status that was read, so an order the kitchen has
+         already accepted can still be cancelled by the student, and two cancels
+         arriving together cannot give the stock back twice. */
       const cancelled = await tx.order.updateMany({
-        where: { id: order.id, status: 'NEW' },
+        where: { id: order.id, status: order.status },
         data: { status: 'CANCELLED', cancelledAt: new Date() },
       });
       if (cancelled.count === 0) {
-        throw new HttpError(409, 'CONFLICT', 'That order was already cancelled.');
+        throw new HttpError(409, 'CONFLICT', 'This order changed a moment ago. Reload and try again.');
       }
       await tx.orderStatusEvent.create({
-        data: { orderId: order.id, fromStatus: 'NEW', toStatus: 'CANCELLED', actorId: studentId },
+        data: { orderId: order.id, fromStatus: order.status, toStatus: 'CANCELLED', actorId: studentId },
+      });
+      /* A cancelled order is not owed anything: the payment goes with it. */
+      await tx.payment.updateMany({
+        where: { orderId: order.id, status: 'PENDING' },
+        data: { status: 'CANCELLED' },
       });
       const items = await tx.orderItem.findMany({ where: { orderId: order.id }, select: { offerId: true, quantity: true } });
       for (const item of items) {

@@ -42,12 +42,14 @@ const ORDER: Record<string, string[]> = {
   CANCELLED: [],
 };
 
+/* A table booking, in the words the ReservationStatus enum uses. */
 const RESERVATION: Record<string, string[]> = {
-  REQUESTED: ['ACCEPTED', 'DECLINED', 'CANCELLED'],
-  ACCEPTED: ['SEATED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'],
+  REQUESTED: ['CONFIRMED', 'DECLINED', 'CANCELLED_BY_STUDENT', 'CANCELLED_BY_RESTAURANT'],
+  CONFIRMED: ['SEATED', 'NO_SHOW', 'COMPLETED', 'CANCELLED_BY_STUDENT', 'CANCELLED_BY_RESTAURANT'],
   SEATED: ['COMPLETED'],
   DECLINED: [],
-  CANCELLED: [],
+  CANCELLED_BY_STUDENT: [],
+  CANCELLED_BY_RESTAURANT: [],
   COMPLETED: [],
   NO_SHOW: [],
 };

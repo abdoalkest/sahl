@@ -38,10 +38,13 @@ const decideInput = z.object({
 });
 
 export const complaintRouter = Router();
-complaintRouter.use(requireAuth);
+/* No router-level guard: this router sits on /api/v1, and a guard there answers
+   every unknown path with 401 instead of letting the 404 through. Each route
+   asks for the sign-in itself. */
 
 complaintRouter.post(
   '/me/complaints',
+  requireAuth,
   sensitiveLimit({ windowMs: 60 * 60_000, limit: 10, name: 'complaint' }),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
@@ -79,6 +82,7 @@ complaintRouter.post(
 
 complaintRouter.get(
   '/me/complaints',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();

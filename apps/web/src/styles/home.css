@@ -760,3 +760,40 @@
 .info__faq summary {cursor:pointer;font-weight:600;}
 .info__faq p {margin-block-start:var(--space-3);}
 .page-head .sahl-badge {margin-block-end:var(--space-4);}
+
+/* Card placeholders: same box as the real card, so the list lands without a jump. */
+.result-card--skeleton {
+  pointer-events: none;
+}
+
+.skel {
+  background: linear-gradient(90deg, var(--color-bg-muted), color-mix(in oklab, var(--color-bg-muted) 60%, #fff), var(--color-bg-muted));
+  background-size: 200% 100%;
+  border-radius: 10px;
+  animation: skel-sweep 1.6s ease-in-out infinite;
+}
+
+.skel--title {
+  block-size: 16px;
+  inline-size: 72%;
+  margin-block-end: 10px;
+}
+
+.skel--line {
+  block-size: 12px;
+  inline-size: 92%;
+  margin-block-end: 8px;
+}
+
+.skel--short {
+  inline-size: 48%;
+}
+
+@keyframes skel-sweep {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skel { animation: none; }
+}

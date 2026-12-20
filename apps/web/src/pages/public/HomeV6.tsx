@@ -264,14 +264,6 @@ export function HomeV6() {
 
       <main id="main">
       <section className="s6__hero">
-        <link
-          rel="preload"
-          as="image"
-          href={IMG.light}
-          imageSrcSet={`/img/home/arch-calm-640.webp 640w, ${IMG.light} 1280w`}
-          imageSizes="100vw"
-          fetchPriority="high"
-        />
         <div className="s6__heroimg">
           <img {...imageProps(IMG.light, CARD_WIDTHS, '100vw')} alt={L('شباك بنور الشمس على حيطة فاضية', 'A window with sunlight across an empty wall')} fetchPriority="high" decoding="async" />
         </div>

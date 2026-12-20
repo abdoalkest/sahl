@@ -1,35 +1,40 @@
+import { Suspense, lazy } from 'react';
 import { useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { ROLE_HOME_PATH, type Role } from '@sahl/shared';
 import { AuthProvider, useAuth } from '../auth/AuthContext';
-import { SignInPage } from '../pages/auth/SignInPage';
-import { RegisterPage } from '../pages/auth/RegisterPage';
-import { VerifyPage } from '../pages/auth/VerifyPage';
-import { ForgotPasswordPage, ResetPasswordPage } from '../pages/auth/PasswordPages';
 import { Spinner } from '../components/ui/primitives';
-import { CatalogPage } from '../pages/public/CatalogPage';
-import { Information } from '../pages/public/Information';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { PublicShell } from '../components/layout/Shell';
-import { HomePage } from '../pages/public/HomePage';
 import { HomeV6 } from '../pages/public/HomeV6';
 import { SimplePage } from '../pages/public/SimplePage';
-import { SearchPage } from '../pages/public/SearchPage';
-import { AssistantPage } from '../pages/public/AssistantPage';
-import { NotificationsPage } from '../pages/app/NotificationsPage';
-import { SettingsPage } from '../pages/app/SettingsPage';
-import { DesignSystemPage } from '../pages/design/DesignSystemPage';
-import { VerificationPage } from '../pages/dashboard/VerificationPage';
-import { AdminQueuePage } from '../pages/admin/AdminQueuePage';
-import { StudentDayPage } from '../pages/dashboard/StudentDayPage';
-import { AccountPage } from '../pages/dashboard/AccountPage';
-import { DriverDashboardPage } from '../pages/dashboard/DriverDashboardPage';
-import { PropertyDashboardPage } from '../pages/dashboard/PropertyDashboardPage';
-import { RestaurantDashboardPage } from '../pages/dashboard/RestaurantDashboardPage';
-import { AdminOverviewPage } from '../pages/admin/AdminOverviewPage';
-import { CafesPage } from '../pages/public/CafesPage';
-import { ComplaintsPage } from '../pages/app/ComplaintsPage';
+
+/** Everything except the landing page and the shells arrives on demand, so the
+ *  first screen does not wait for the dashboards and the design page. */
+const HomePage = lazy(() => import('../pages/public/HomePage').then((m) => ({ default: m.HomePage })));
+const SignInPage = lazy(() => import('../pages/auth/SignInPage').then((m) => ({ default: m.SignInPage })));
+const RegisterPage = lazy(() => import('../pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })));
+const VerifyPage = lazy(() => import('../pages/auth/VerifyPage').then((m) => ({ default: m.VerifyPage })));
+const ForgotPasswordPage = lazy(() => import('../pages/auth/PasswordPages').then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import('../pages/auth/PasswordPages').then((m) => ({ default: m.ResetPasswordPage })));
+const CatalogPage = lazy(() => import('../pages/public/CatalogPage').then((m) => ({ default: m.CatalogPage })));
+const Information = lazy(() => import('../pages/public/Information').then((m) => ({ default: m.Information })));
+const SearchPage = lazy(() => import('../pages/public/SearchPage').then((m) => ({ default: m.SearchPage })));
+const AssistantPage = lazy(() => import('../pages/public/AssistantPage').then((m) => ({ default: m.AssistantPage })));
+const NotificationsPage = lazy(() => import('../pages/app/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const SettingsPage = lazy(() => import('../pages/app/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const ComplaintsPage = lazy(() => import('../pages/app/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage })));
+const DesignSystemPage = lazy(() => import('../pages/design/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage })));
+const VerificationPage = lazy(() => import('../pages/dashboard/VerificationPage').then((m) => ({ default: m.VerificationPage })));
+const AdminQueuePage = lazy(() => import('../pages/admin/AdminQueuePage').then((m) => ({ default: m.AdminQueuePage })));
+const StudentDayPage = lazy(() => import('../pages/dashboard/StudentDayPage').then((m) => ({ default: m.StudentDayPage })));
+const AccountPage = lazy(() => import('../pages/dashboard/AccountPage').then((m) => ({ default: m.AccountPage })));
+const DriverDashboardPage = lazy(() => import('../pages/dashboard/DriverDashboardPage').then((m) => ({ default: m.DriverDashboardPage })));
+const PropertyDashboardPage = lazy(() => import('../pages/dashboard/PropertyDashboardPage').then((m) => ({ default: m.PropertyDashboardPage })));
+const RestaurantDashboardPage = lazy(() => import('../pages/dashboard/RestaurantDashboardPage').then((m) => ({ default: m.RestaurantDashboardPage })));
+const AdminOverviewPage = lazy(() => import('../pages/admin/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage })));
+const CafesPage = lazy(() => import('../pages/public/CafesPage').then((m) => ({ default: m.CafesPage })));
 
 type Localized = readonly [string, string];
 
@@ -45,6 +50,7 @@ export function App() {
       <AuthProvider>
       <BrowserRouter>
         <ScrollLocation />
+        <Suspense fallback={<div className="route-loading"><Spinner label="Loading" /></div>}>
         <Routes>
           <Route path="/" element={<HomeV6 />} />
           <Route path="/v5" element={<HomePage />} />
@@ -105,6 +111,7 @@ export function App() {
             }
           />
         </Routes>
+        </Suspense>
       </BrowserRouter>
       </AuthProvider>
     </LocaleProvider>

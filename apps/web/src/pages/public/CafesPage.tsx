@@ -8,7 +8,7 @@ import { placeLabel } from '../../lib/places';
 import { imageProps } from '../../lib/image';
 import { CAFE_FORMS, countLabel } from '../../lib/plural';
 import { Button } from '../../components/ui/primitives';
-import { EmptyState, ErrorState, LoadingState } from '../../components/ui/patterns';
+import { CardSkeletons, EmptyState, ErrorState } from '../../components/ui/patterns';
 
 /**
  * The cafes that take a SAHL code. Every card is a real cafe with a real offer:
@@ -88,7 +88,7 @@ export function CafesPage() {
         </div>
       </header>
       <div className="container page-body">
-        {!cafes && !error && <LoadingState label={L('بنجهز الكافيهات', 'Loading the cafes')} />}
+        {!cafes && !error && <CardSkeletons count={6} label={L('بنجهز الكافيهات', 'Loading the cafes')} />}
         {error && <ErrorState title={L('حصلت مشكلة', 'Something went wrong')} body={error} retryLabel={L('جرّب تاني', 'Try again')} />}
         {cafes && cafes.length === 0 && (
           <EmptyState
@@ -102,7 +102,7 @@ export function CafesPage() {
               <b>{cafes.length}</b> {countLabel(cafes.length, CAFE_FORMS, locale)}
             </p>
             <div className="catalog__cards">
-              {cafes.map((cafe) => (
+              {cafes.map((cafe, index) => (
                 <article className="catalog__tile result-card" key={cafe.id}>
                   {cafe.logoUrl ? (
                     <img {...imageProps(cafe.logoUrl)} alt={cafe.name} loading="lazy" decoding="async" className="result-card__media" />

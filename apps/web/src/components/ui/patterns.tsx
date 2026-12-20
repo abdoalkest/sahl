@@ -292,6 +292,31 @@ export function EmptyState({
   );
 }
 
+/**
+ * Card placeholders that hold the exact height of the real grid, so a list that
+ * arrives a moment later does not push the page around. Screen readers hear one
+ * status line instead of a pile of empty boxes.
+ */
+export function CardSkeletons({ count = 6, label }: { count?: number; label: string }) {
+  return (
+    <div className="catalog__cards" aria-busy="true">
+      <p className="sr-only" role="status" aria-live="polite">
+        {label}
+      </p>
+      {Array.from({ length: count }).map((_, index) => (
+        <div className="result-card result-card--skeleton" key={index} aria-hidden="true">
+          <div className="result-card__media skel" />
+          <div className="result-card__body">
+            <div className="skel skel--title" />
+            <div className="skel skel--line" />
+            <div className="skel skel--line skel--short" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function LoadingState({ label, lines = 3 }: { label: string; lines?: number }) {
   return (
     <div className="sahl-loading" role="status" aria-live="polite">

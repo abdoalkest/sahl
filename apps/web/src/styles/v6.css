@@ -420,7 +420,7 @@
 .s6__footerin { padding-block: var(--s6-7) var(--s6-5); display: grid; gap: var(--s6-6); }
 .s6__footcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6-6) var(--s6-5); }
 .s6__footcol { display: grid; gap: var(--s6-2); align-content: start; }
-.s6__foothead { font-size: var(--s6-t-2xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--s6-grey-2); margin-bottom: var(--s6-1); }
+.s6__foothead { font-size: var(--s6-t-2xs); letter-spacing: 0.12em; text-transform: uppercase; color: #5f6a64; margin-bottom: var(--s6-1); }
 .s6__footcol a { font-size: var(--s6-t-sm); color: var(--s6-ink-2); }
 .s6__footcol a:hover { color: var(--s6-green); }
 .s6__footbottom {
@@ -640,7 +640,7 @@
   margin-top: var(--s6-2, 0.5rem);
   font-size: var(--s6-t-xs);
   line-height: 1.7;
-  opacity: 0.75;
+  color: #5f6a64;
 }
 
 /* ------------------------------------------------------- signed-in quick rail */

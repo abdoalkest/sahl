@@ -11,15 +11,18 @@ import { ROLE_HOME_PATH } from '@sahl/shared';
 import { PreviewBar } from '../../components/layout/Shell';
 import { countLabel } from '../../lib/plural';
 import { placeLabel } from '../../lib/places';
+import { imageProps } from '../../lib/image';
 import '../../styles/v6.css';
 
 const IMG = {
-  light: '/img/home/arch-calm.jpg',
-  room: '/img/home/room-calm.jpg',
-  road: '/img/home/road-calm.jpg',
-  food: '/img/home/food-calm.jpg',
-  desk: '/img/home/desk-calm.jpg',
+  light: '/img/home/arch-calm-1280.webp',
+  room: '/img/home/room-calm-1280.webp',
+  road: '/img/home/road-calm-1280.webp',
+  food: '/img/home/food-calm-1280.webp',
+  desk: '/img/home/desk-calm-1280.webp',
 };
+
+const CARD_WIDTHS = [640, 1280] as const;
 
 function Check() {
   return (
@@ -259,9 +262,18 @@ export function HomeV6() {
         </>
       )}
 
+      <main id="main">
       <section className="s6__hero">
+        <link
+          rel="preload"
+          as="image"
+          href={IMG.light}
+          imageSrcSet={`/img/home/arch-calm-640.webp 640w, ${IMG.light} 1280w`}
+          imageSizes="100vw"
+          fetchPriority="high"
+        />
         <div className="s6__heroimg">
-          <img src={IMG.light} alt={L('شباك بنور الشمس على حيطة فاضية', 'A window with sunlight across an empty wall')} />
+          <img {...imageProps(IMG.light, CARD_WIDTHS, '100vw')} alt={L('شباك بنور الشمس على حيطة فاضية', 'A window with sunlight across an empty wall')} fetchPriority="high" decoding="async" />
         </div>
         <div className="s6__container s6__heroin">
           <p className="s6__heroeyebrow" data-reveal>
@@ -363,7 +375,7 @@ export function HomeV6() {
             {services.map((service, index) => (
               <Link className="s6__card" to={service.href} key={service.key} data-reveal style={{ ['--d' as string]: `${index * 60}ms` }}>
                 <span className="s6__cardimg">
-                  <img src={service.image} alt={service.alt} loading={index > 1 ? 'lazy' : undefined} />
+                  <img {...imageProps(service.image, CARD_WIDTHS)} alt={service.alt} loading={index > 1 ? 'lazy' : undefined} decoding="async" />
                 </span>
                 <span className="s6__cardbody">
                   <span className="s6__cardtype">{service.type}</span>
@@ -635,7 +647,7 @@ export function HomeV6() {
       ) : (
       <section className="s6__band">
         <div className="s6__bandimg">
-          <img src={IMG.room} alt={L('أوضة فاضية بنور النهار على الأرض الخشب', 'An empty room with daylight across a wooden floor')} loading="lazy" />
+          <img {...imageProps(IMG.room, CARD_WIDTHS)} alt={L('أوضة فاضية بنور النهار على الأرض الخشب', 'An empty room with daylight across a wooden floor')} loading="lazy" decoding="async" />
         </div>
         <div className="s6__bandtype">
           <h2 data-reveal>{L('ابدأ من حساب واحد', 'Start from one account')}</h2>
@@ -653,6 +665,8 @@ export function HomeV6() {
         </div>
       </section>
       )}
+
+      </main>
 
       <footer className="s6__footer">
         <div className="s6__container s6__footerin">

@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { ApiRequestError, api, catalogRequest } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 import { placeLabel } from '../../lib/places';
+import { imageProps } from '../../lib/image';
 import { CAFE_FORMS, countLabel } from '../../lib/plural';
 import { Button } from '../../components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/patterns';
@@ -104,7 +105,7 @@ export function CafesPage() {
               {cafes.map((cafe) => (
                 <article className="catalog__tile result-card" key={cafe.id}>
                   {cafe.logoUrl ? (
-                    <img src={cafe.logoUrl} alt={cafe.name} loading="lazy" className="result-card__media" />
+                    <img {...imageProps(cafe.logoUrl)} alt={cafe.name} loading="lazy" decoding="async" className="result-card__media" />
                   ) : null}
                   <div className="result-card__body">
                     <h2 className="result-card__title">{cafe.name}</h2>

@@ -54,7 +54,6 @@ export function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
     <Link
       to="/"
       className={`sahl-logo sahl-logo--${size}`}
-      aria-label={`${t('brand.name')} SAHL`}
     >
       <span className="sahl-logo__mark" aria-hidden="true">
         <svg viewBox="0 0 32 32" width="100%" height="100%" fill="none">

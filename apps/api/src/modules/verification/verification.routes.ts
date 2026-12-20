@@ -19,6 +19,10 @@ import {
   VERIFIABLE_ROLES,
 } from './verification.service.js';
 
+/** Twenty documents and twenty-five megabytes per account per day. */
+const UPLOADS_PER_DAY = 20;
+const UPLOAD_BYTES_PER_DAY = 25 * 1024 * 1024;
+
 export const verificationRouter = Router();
 
 /** Who is asking, for routes that are open to the owner of the request. */
@@ -81,6 +85,31 @@ verificationRouter.put(
       throw new HttpError(422, 'VALIDATION_ERROR', 'The file is not the type it claims to be.', {
         field: 'document',
         declared,
+      });
+    }
+    /* A per-account ceiling on uploads: twenty files and twenty-five megabytes
+       a day. Without it, one account could fill the database with document
+       bytes (review, 20 Dec 2026 — HIGH-SEC-15). */
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const used = await prisma.verificationDocument.aggregate({
+      where: { verificationRequest: { userId }, uploadedAt: { gte: dayAgo } },
+      _count: { _all: true },
+      _sum: { sizeBytes: true },
+    });
+    const filesToday = used._count._all;
+    const bytesToday = used._sum.sizeBytes ?? 0;
+    if (filesToday >= UPLOADS_PER_DAY) {
+      throw new HttpError(429, 'RATE_LIMITED', 'That is too many documents in one day.', {
+        field: 'document',
+        limit: UPLOADS_PER_DAY,
+        used: filesToday,
+      });
+    }
+    if (bytesToday + bytes.length > UPLOAD_BYTES_PER_DAY) {
+      throw new HttpError(429, 'RATE_LIMITED', 'That is too much uploaded in one day.', {
+        field: 'document',
+        limitBytes: UPLOAD_BYTES_PER_DAY,
+        usedBytes: bytesToday,
       });
     }
     const allowedTypes = (await import('./verification.service.js')).requiredDocumentsFor(request.role);

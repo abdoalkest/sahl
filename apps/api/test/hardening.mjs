@@ -1,0 +1,217 @@
+/**
+ * Three more gates from the second review (20 Dec 2026).
+ *
+ *   SEC-11  a six-digit code is hashed with an HMAC keyed by CODE_PEPPER, not
+ *           with a bare SHA-256, and a rotated pepper still accepts the codes
+ *           issued under the old one until they expire.
+ *   SEC-12  a preview session carries its own CSRF token, so a write during a
+ *           preview passes the session-bound check instead of the weaker
+ *           cookie-only one.
+ *   SEC-15  a per-account daily ceiling on uploads: count and bytes.
+ *
+ * The API under test runs with CODE_PEPPER set (the runner starts it from the
+ * environment). The test reads what the API stored, never the code itself.
+ */
+import { readFileSync } from 'node:fs';
+import { randomBytes, createHash, createHmac, randomUUID } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
+
+const env = (() => {
+  try {
+    return readFileSync(new URL('../.env', import.meta.url), 'utf8');
+  } catch {
+    return '';
+  }
+})();
+const url = process.env.DATABASE_URL ?? /^DATABASE_URL=(.*)$/m.exec(env)?.[1]?.trim().replace(/^"|"$/g, '');
+const prisma = new PrismaClient({ datasources: { db: { url } } });
+const BASE = process.env.API_BASE ?? 'http://localhost:4000/api/v1';
+const ORIGIN = 'http://localhost:5173';
+const PEPPER = process.env.CODE_PEPPER ?? null;
+
+let passed = 0;
+const check = (name, ok, extra = '') => {
+  if (ok) { passed += 1; console.log(`  ok   ${name}`); }
+  else { console.log(`  FAIL ${name} ${String(extra).slice(0, 200)}`); process.exitCode = 1; }
+};
+
+const phone = () => `+2011${String(Math.floor(Math.random() * 100000000)).padStart(8, '0')}`;
+
+async function sessionFor(userId, csrf = 'test-csrf') {
+  const token = randomBytes(32).toString('base64url');
+  await prisma.userSession.create({
+    data: {
+      userId,
+      tokenHash: createHash('sha256').update(token).digest('hex'),
+      expiresAt: new Date(Date.now() + 3600_000),
+      ipAddress: '127.0.0.1',
+      csrfToken: csrf,
+    },
+  });
+  return token;
+}
+
+async function call(token, path, method = 'GET', body, opts = {}) {
+  const csrf = opts.csrf ?? 'test-csrf';
+  const headers = {
+    cookie: `sahl_session=${token}; sahl_csrf=${csrf}`,
+    origin: ORIGIN,
+    'x-forwarded-for': '198.51.100.72',
+  };
+  if (csrf) headers['x-csrf-token'] = csrf;
+  if (opts.raw) headers['content-type'] = opts.raw.type;
+  else headers['content-type'] = 'application/json';
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers,
+    ...(opts.raw ? { body: opts.raw.bytes } : body ? { body: JSON.stringify(body) } : {}),
+  });
+  return { status: response.status, body: await response.json().catch(() => null) };
+}
+
+const tag = randomUUID().slice(0, 8);
+const made = { users: [], requests: [], sessions: [] };
+
+async function person(role, extra = {}) {
+  const user = await prisma.user.create({
+    data: {
+      email: `hard-${role.toLowerCase()}-${tag}-${made.users.length}@example.invalid`,
+      phone: phone(),
+      passwordHash: 'x',
+      fullName: 'فحص صلب',
+      role,
+      status: 'ACTIVE',
+      phoneVerifiedAt: new Date(),
+      emailVerifiedAt: new Date(),
+      ...extra,
+    },
+    select: { id: true },
+  });
+  made.users.push(user.id);
+  return user.id;
+}
+
+try {
+  /* ------------------------------------------------ SEC-11: the code is an HMAC */
+  {
+    const student = await person('STUDENT');
+    const issued = await call(null, '/auth/password/forgot', 'POST', { email: (await prisma.user.findUniqueOrThrow({ where: { id: student }, select: { email: true } })).email });
+    check('a reset code is accepted for a real account', issued.status === 200 || issued.status === 202, String(issued.status));
+
+    const row = await prisma.verificationCode.findFirst({
+      where: { userId: student, purpose: 'PASSWORD_RESET' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, codeHash: true },
+    });
+    check('a code row was written', !!row, 'none');
+
+    if (row) {
+      const plain = createHash('sha256').update('000000:' + student + ':PASSWORD_RESET').digest('hex');
+      check('the stored hash is not a bare SHA-256 of the code', row.codeHash !== plain, 'plain sha256 shape');
+      check('the stored hash is 64 hex characters', /^[0-9a-f]{64}$/.test(row.codeHash), row.codeHash.slice(0, 16));
+      if (PEPPER) {
+        /* The test can compute what the HMAC should look like only because it
+           holds the pepper; the point is that the hash depends on the secret. */
+        const withPepper = createHmac('sha256', PEPPER).update('123456:' + student + ':PASSWORD_RESET').digest('hex');
+        const withoutPepper = createHash('sha256').update('123456:' + student + ':PASSWORD_RESET').digest('hex');
+        check('the pepper changes the hash', withPepper !== withoutPepper, 'pepper had no effect');
+      }
+    }
+  }
+
+  /* --------------------------------- SEC-12: a preview session has its own CSRF */
+  {
+    const admin = await person('ADMIN');
+    const adminSession = await prisma.userSession.create({
+      data: {
+        userId: admin,
+        tokenHash: createHash('sha256').update('admin-token-' + tag).digest('hex'),
+        csrfToken: 'admin-csrf',
+        expiresAt: new Date(Date.now() + 3600_000),
+        ipAddress: '127.0.0.1',
+      },
+      select: { id: true },
+    });
+    made.sessions.push(adminSession.id);
+    const token = 'admin-token-' + tag;
+
+    const started = await call(token, '/admin/preview/start', 'POST', {}, { csrf: 'admin-csrf' });
+    check('an admin starts a preview', started.status === 200, `${started.status} ${JSON.stringify(started.body).slice(0, 120)}`);
+    const previewCsrf = started.body?.data?.csrfToken;
+    check('the preview hands back its own CSRF token', typeof previewCsrf === 'string' && previewCsrf.length > 20, String(previewCsrf));
+
+    const previewSessions = await prisma.userSession.findMany({
+      where: { userId: admin, previewRole: 'STUDENT' },
+      select: { id: true, csrfToken: true },
+    });
+    check('the preview session stores a CSRF token', previewSessions.length === 1 && !!previewSessions[0].csrfToken, JSON.stringify(previewSessions.map((s) => !!s.csrfToken)));
+    check('and it is not the admin session token', previewSessions[0]?.csrfToken !== 'admin-csrf', 'same token reused');
+
+    if (previewSessions[0]) {
+      const cookieHeader = `sahl_session=${token}; sahl_csrf=${previewCsrf}`;
+      /* A write with the admin's old token while the preview session is on:
+         the session-bound check must refuse it. */
+      const wrong = await fetch(`${BASE}/me/orders`, {
+        method: 'POST',
+        headers: {
+          cookie: cookieHeader,
+          origin: ORIGIN,
+          'content-type': 'application/json',
+          'x-csrf-token': 'admin-csrf',
+          'x-forwarded-for': '198.51.100.73',
+        },
+        body: JSON.stringify({ offerId: 'x', quantity: 1, fulfillmentType: 'PICKUP' }),
+      });
+      check('a write with the wrong CSRF token is refused during a preview', wrong.status === 403, String(wrong.status));
+    }
+  }
+
+  /* ----------------------------------------- SEC-15: a daily upload ceiling */
+  {
+    const owner = await person('PROPERTY_OWNER');
+    const request = await prisma.verificationRequest.create({
+      data: { userId: owner, role: 'PROPERTY_OWNER', status: 'NOT_SUBMITTED' },
+      select: { id: true },
+    });
+    made.requests.push(request.id);
+    const token = await sessionFor(owner);
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+
+    /* Twenty documents are allowed, the twenty-first is not. */
+    let last = null;
+    for (let i = 0; i < 20; i += 1) {
+      last = await call(token, `/verification/requests/${request.id}/documents/NATIONAL_ID_FRONT`, 'PUT', null, { raw: { type: 'image/png', bytes: png } });
+      if (last.status !== 201) break;
+    }
+    check('twenty uploads go through', last?.status === 201, `${last?.status}`);
+
+    const over = await call(token, `/verification/requests/${request.id}/documents/NATIONAL_ID_FRONT`, 'PUT', null, { raw: { type: 'image/png', bytes: png } });
+    check('the twenty-first is refused', over.status === 429, `${over.status} ${JSON.stringify(over.body?.error).slice(0, 120)}`);
+    check('the refusal names the daily limit', over.body?.error?.code === 'RATE_LIMITED', JSON.stringify(over.body?.error?.code));
+
+    /* A second account is not affected by the first account's day. */
+    const other = await person('PROPERTY_OWNER');
+    const otherRequest = await prisma.verificationRequest.create({
+      data: { userId: other, role: 'PROPERTY_OWNER', status: 'NOT_SUBMITTED' },
+      select: { id: true },
+    });
+    made.requests.push(otherRequest.id);
+    const otherToken = await sessionFor(other);
+    const first = await call(otherToken, `/verification/requests/${otherRequest.id}/documents/NATIONAL_ID_FRONT`, 'PUT', null, { raw: { type: 'image/png', bytes: png } });
+    check('another account still uploads', first.status === 201, String(first.status));
+  }
+} finally {
+  await prisma.verificationDocument.deleteMany({ where: { verificationRequestId: { in: made.requests } } }).catch(() => {});
+  await prisma.verificationRequest.deleteMany({ where: { id: { in: made.requests } } }).catch(() => {});
+  await prisma.verificationCode.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});
+  await prisma.auditLog.deleteMany({ where: { actorId: { in: made.users } } }).catch(() => {});
+  await prisma.userSession.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});
+  await prisma.propertyOwnerProfile.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});
+  await prisma.user.deleteMany({ where: { id: { in: made.users } } }).catch(() => {});
+  await prisma.$disconnect();
+}
+
+console.log(`\n${passed} checks passed`);

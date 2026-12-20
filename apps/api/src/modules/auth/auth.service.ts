@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { Prisma, type PrismaClient, type User } from '@prisma/client';
 import type { AuthMe, AuthSession, Role, SessionUser } from '@sahl/shared';
 import { env } from '../../env.js';
@@ -66,8 +66,36 @@ export async function createSession(
   return { token, csrfToken, expiresAt };
 }
 
+/**
+ * A six-digit code is only six digits: a plain SHA-256 of it is a lookup table
+ * away from being read back. The hash is an HMAC keyed by CODE_PEPPER, which
+ * lives in the environment and never in the database, so a dump of the table
+ * alone cannot recover a live code. Rotating the pepper is a two-key move: the
+ * new one in CODE_PEPPER, the old one in CODE_PEPPER_PREVIOUS until the last
+ * code issued under it has expired.
+ */
+function codeHashWith(pepper: string | null, code: string, userId: string, purpose: string): string {
+  const material = `${code}:${userId}:${purpose}`;
+  return pepper
+    ? createHmac('sha256', pepper).update(material).digest('hex')
+    : createHash('sha256').update(material).digest('hex');
+}
+
 function codeHash(code: string, userId: string, purpose: string): string {
-  return createHash('sha256').update(`${code}:${userId}:${purpose}`).digest('hex');
+  return codeHashWith(env.codePepper, code, userId, purpose);
+}
+
+/** True when the stored hash matches under the current pepper or the previous one. */
+function codeMatches(stored: string, code: string, userId: string, purpose: string): boolean {
+  const candidates = [codeHash(code, userId, purpose)];
+  if (env.codePepperPrevious) {
+    candidates.push(codeHashWith(env.codePepperPrevious, code, userId, purpose));
+  }
+  return candidates.some((candidate) => {
+    const left = Buffer.from(candidate, 'hex');
+    const right = Buffer.from(stored, 'hex');
+    return left.length === right.length && timingSafeEqual(left, right);
+  });
 }
 
 /**
@@ -140,7 +168,7 @@ async function consumeCode(
   if (record.attempts >= CODE_ATTEMPTS) {
     throw new HttpError(429, 'RATE_LIMITED', 'Too many wrong attempts. Ask for a new code.');
   }
-  if (record.codeHash !== codeHash(code.trim(), user.id, purpose)) {
+  if (!codeMatches(record.codeHash, code.trim(), user.id, purpose)) {
     await prisma.verificationCode.update({
       where: { id: record.id },
       data: { attempts: { increment: 1 } },

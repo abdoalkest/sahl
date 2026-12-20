@@ -16,6 +16,11 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   EMAIL_API_KEY: z.string().trim().optional(),
   EMAIL_FROM: z.string().trim().optional(),
+  /* The secret that turns a six-digit code into an HMAC. It never goes in the
+     database, and rotating it means setting the new one here and the old one in
+     CODE_PEPPER_PREVIOUS until every outstanding code has expired. */
+  CODE_PEPPER: z.string().trim().min(16).optional(),
+  CODE_PEPPER_PREVIOUS: z.string().trim().min(16).optional(),
   /* Codes go back in the API response only when this is set on purpose. */
   ALLOW_CODE_ECHO: z.enum(['true', 'false']).optional(),
   /* Requests a minute from one address. Raised only for a test run, where one
@@ -39,6 +44,8 @@ export const env = {
   corsOrigins: parsed.data.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
+  codePepper: parsed.data.CODE_PEPPER ?? null,
+  codePepperPrevious: parsed.data.CODE_PEPPER_PREVIOUS ?? null,
   emailApiKey: parsed.data.EMAIL_API_KEY ?? null,
   emailFrom: parsed.data.EMAIL_FROM ?? null,
   allowCodeEcho: parsed.data.ALLOW_CODE_ECHO === 'true',

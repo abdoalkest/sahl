@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole, SESSION_COOKIE, hashToken, readCookie } from '../../middleware/auth.js';
+import { CSRF_COOKIE } from '../auth/auth.routes.js';
 
 /**
  * The admin's look at the platform as a student.
@@ -44,10 +45,15 @@ previewRouter.post(
 
     const expiresAt = new Date(Date.now() + PREVIEW_HOURS * 60 * 60 * 1000);
     const token = randomBytes(32).toString('base64url');
+    /* The preview is a session of its own, so it carries its own CSRF token:
+       without one, every write during a preview fell back to the weaker
+       cookie-only check (review, 20 Dec 2026 — HIGH-SEC-12). */
+    const csrfToken = randomBytes(32).toString('base64url');
     const session = await prisma.userSession.create({
       data: {
         userId: req.auth!.userId,
         tokenHash: hashToken(token),
+        csrfToken,
         previewRole: 'STUDENT',
         ipAddress: req.ip ?? null,
         userAgent: req.get('user-agent') ?? null,
@@ -69,7 +75,8 @@ previewRouter.post(
 
     res.cookie(RETURN_COOKIE, current, cookieOptions(expiresAt));
     res.cookie(SESSION_COOKIE, token, cookieOptions(expiresAt));
-    sendData(res, { preview: true, role: 'STUDENT' });
+    res.cookie(CSRF_COOKIE, csrfToken, { ...cookieOptions(expiresAt), httpOnly: false });
+    sendData(res, { preview: true, role: 'STUDENT', csrfToken });
   }),
 );
 
@@ -84,7 +91,7 @@ previewRouter.post(
 
     const original = await prisma.userSession.findUnique({
       where: { tokenHash: hashToken(parked) },
-      select: { id: true, userId: true, revokedAt: true, expiresAt: true, previewRole: true },
+      select: { id: true, userId: true, revokedAt: true, expiresAt: true, previewRole: true, csrfToken: true },
     });
     if (!original || original.revokedAt || original.expiresAt.getTime() <= Date.now() || original.userId !== req.auth!.userId) {
       throw new HttpError(409, 'CONFLICT', 'The admin session behind this preview has ended. Sign in again.');
@@ -107,6 +114,11 @@ previewRouter.post(
     });
 
     res.cookie(SESSION_COOKIE, parked, cookieOptions(original.expiresAt));
+    /* Hand the admin's own CSRF token back with their session, so the next
+       write after leaving the preview passes the session-bound check. */
+    if (original.csrfToken) {
+      res.cookie(CSRF_COOKIE, original.csrfToken, { ...cookieOptions(original.expiresAt), httpOnly: false });
+    }
     res.clearCookie(RETURN_COOKIE, { path: '/' });
     sendData(res, { preview: false, role: 'ADMIN' });
   }),

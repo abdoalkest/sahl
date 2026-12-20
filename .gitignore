@@ -29,6 +29,5 @@ screenshots/*.png
 !screenshots/.gitkeep
 .tmp/
 
-# Uploaded documents and the built function bundle: the build makes them.
+# Uploaded documents: the build and the API make them at runtime.
 apps/api/var/
-deploy/api/bundle/

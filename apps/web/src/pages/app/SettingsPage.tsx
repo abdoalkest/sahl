@@ -96,9 +96,13 @@ function Settings() {
                 <dt>{ar ? 'حالة التوثيق' : 'Verification'}</dt>
                 <dd>
                   {state.profile.emailVerified && (state.profile.role === 'STUDENT' || state.profile.phoneVerified)
-                    ? ar
-                      ? 'البريد والموبايل مؤكدين'
-                      : 'Email and mobile confirmed'
+                    ? state.profile.role === 'STUDENT'
+                      ? ar
+                        ? 'البريد مؤكد'
+                        : 'Email confirmed'
+                      : ar
+                        ? 'البريد والموبايل مؤكدين'
+                        : 'Email and mobile confirmed'
                     : ar
                       ? 'فيه بيانات لسه مش مؤكدة'
                       : 'Something is not confirmed yet'}

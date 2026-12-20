@@ -252,8 +252,8 @@ providerDashboardRouter.get(
       prisma.property.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        take: 4,
-        include: { _count: { select: { requests: true } } },
+        take: 20,
+        include: { _count: { select: { requests: true } }, images: { orderBy: { position: 'asc' } } },
       }),
       prisma.housingRequest.findMany({
         where: { status: { in: ['SUBMITTED', 'VIEWED'] }, property: where },
@@ -300,6 +300,16 @@ providerDashboardRouter.get(
         status: property.status,
         requests: property._count.requests,
         createdAt: property.createdAt.toISOString(),
+        published: property.publishedAt !== null,
+        description: property.description,
+        addressLine: property.addressLine,
+        propertyType: property.propertyType,
+        rooms: property.rooms,
+        bathrooms: property.bathrooms,
+        furnishing: property.furnishing,
+        amenities: property.amenities,
+        nearUniversity: property.nearUniversity,
+        images: property.images.map(({ id, url, alt }) => ({ id, url, alt })),
       })),
     });
   }),

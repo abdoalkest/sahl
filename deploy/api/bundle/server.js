@@ -51314,6 +51314,87 @@ providerRouter.post(
     sendData(res, { trip: published });
   })
 );
+var propertyEditInput = external_exports.object({
+  title: external_exports.string().trim().min(6).max(120).optional(),
+  description: external_exports.string().trim().min(20).max(4e3).optional(),
+  addressLine: external_exports.string().trim().min(4).max(200).optional(),
+  area: external_exports.string().trim().min(2).max(80).optional(),
+  monthlyRent: external_exports.string().regex(/^\d{1,7}(\.\d{1,2})?$/).optional(),
+  rooms: external_exports.coerce.number().int().min(1).max(20).optional(),
+  bathrooms: external_exports.coerce.number().int().min(1).max(10).optional(),
+  furnishing: external_exports.enum(["FURNISHED", "SEMI_FURNISHED", "UNFURNISHED"]).optional(),
+  amenities: external_exports.array(external_exports.string().trim().min(1).max(40)).max(20).optional(),
+  nearUniversity: external_exports.boolean().optional()
+});
+var imagesInput = external_exports.object({
+  images: external_exports.array(
+    external_exports.object({
+      url: external_exports.string().trim().url().max(500),
+      alt: external_exports.string().trim().max(120).optional()
+    })
+  ).max(8)
+});
+async function ownedProperty(req, propertyId) {
+  const prisma2 = getPrisma();
+  if (!prisma2) throw HttpError.databaseNotConfigured();
+  const profile = await prisma2.propertyOwnerProfile.findUnique({ where: { userId: req.auth.userId } });
+  const property = profile ? await prisma2.property.findFirst({ where: { id: propertyId, ownerProfileId: profile.id } }) : null;
+  if (!property) throw HttpError.notFound("That listing does not exist.");
+  return { prisma: prisma2, property };
+}
+providerRouter.patch(
+  "/properties/:propertyId",
+  requireAuth,
+  requireRole("PROPERTY_OWNER"),
+  asyncHandler(async (req, res) => {
+    const parsed2 = propertyEditInput.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const { prisma: prisma2, property } = await ownedProperty(req, String(req.params.propertyId));
+    const updated = await prisma2.property.update({ where: { id: property.id }, data: parsed2.data });
+    sendData(res, {
+      property: { id: updated.id, title: updated.title, monthlyRent: updated.monthlyRent.toFixed(2), status: updated.status }
+    });
+  })
+);
+providerRouter.put(
+  "/properties/:propertyId/images",
+  requireAuth,
+  requireRole("PROPERTY_OWNER"),
+  asyncHandler(async (req, res) => {
+    const parsed2 = imagesInput.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const { prisma: prisma2, property } = await ownedProperty(req, String(req.params.propertyId));
+    const images = parsed2.data.images;
+    const saved = await prisma2.$transaction(async (tx) => {
+      await tx.propertyImage.deleteMany({ where: { propertyId: property.id } });
+      for (const [position, image] of images.entries()) {
+        await tx.propertyImage.create({
+          data: { propertyId: property.id, url: image.url, alt: image.alt ?? null, position }
+        });
+      }
+      return tx.propertyImage.findMany({ where: { propertyId: property.id }, orderBy: { position: "asc" } });
+    });
+    sendData(res, { images: saved.map(({ id: id2, url: url2, alt, position }) => ({ id: id2, url: url2, alt, position })) });
+  })
+);
+providerRouter.post(
+  "/properties/:propertyId/visibility",
+  requireAuth,
+  requireRole("PROPERTY_OWNER"),
+  asyncHandler(async (req, res) => {
+    const parsed2 = external_exports.object({ visible: external_exports.boolean() }).strict().safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const { prisma: prisma2, property } = await ownedProperty(req, String(req.params.propertyId));
+    if (parsed2.data.visible && !property.publishedAt) {
+      throw HttpError.validation([
+        { path: ["visible"], message: "A listing goes live through review first." }
+      ]);
+    }
+    const status = parsed2.data.visible ? "AVAILABLE" : "UNAVAILABLE";
+    const updated = await prisma2.property.update({ where: { id: property.id }, data: { status } });
+    sendData(res, { property: { id: updated.id, status: updated.status } });
+  })
+);
 
 // apps/api/src/modules/dashboard/dashboard.routes.ts
 var import_express6 = __toESM(require_express2(), 1);
@@ -51755,8 +51836,8 @@ providerDashboardRouter.get(
       prisma2.property.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        take: 4,
-        include: { _count: { select: { requests: true } } }
+        take: 20,
+        include: { _count: { select: { requests: true } }, images: { orderBy: { position: "asc" } } }
       }),
       prisma2.housingRequest.findMany({
         where: { status: { in: ["SUBMITTED", "VIEWED"] }, property: where },
@@ -51801,7 +51882,17 @@ providerDashboardRouter.get(
         monthlyRent: money3(property.monthlyRent),
         status: property.status,
         requests: property._count.requests,
-        createdAt: property.createdAt.toISOString()
+        createdAt: property.createdAt.toISOString(),
+        published: property.publishedAt !== null,
+        description: property.description,
+        addressLine: property.addressLine,
+        propertyType: property.propertyType,
+        rooms: property.rooms,
+        bathrooms: property.bathrooms,
+        furnishing: property.furnishing,
+        amenities: property.amenities,
+        nearUniversity: property.nearUniversity,
+        images: property.images.map(({ id: id2, url: url2, alt }) => ({ id: id2, url: url2, alt }))
       }))
     });
   })

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type PropertyDashboard } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { formatMoney, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { Button, Input, Select, Textarea } from '../../components/ui/primitives';
 import { HOUSING, PROPERTY, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
 
 export function PropertyDashboardPage() {
@@ -18,6 +19,7 @@ export function PropertyDashboardPage() {
   }>({ status: 'loading' });
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +50,25 @@ export function PropertyDashboardPage() {
         decision === 'ACCEPT'
           ? L('قبلت الطلب، والطالب هيوصله الرد.', 'Request accepted. The student has the answer.')
           : L('رفضت الطلب.', 'Request declined.'),
+      );
+    } catch (error) {
+      setNotice(error instanceof ApiRequestError ? error.message : L('مقدرتش أنفذ الطلب', 'That did not go through'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function setVisibility(id: string, visible: boolean) {
+    setBusy(`vis-${id}`);
+    setNotice(null);
+    try {
+      await api.setPropertyVisibility(id, visible);
+      const fresh = await api.propertyDashboard();
+      setState({ status: 'ready', data: fresh });
+      setNotice(
+        visible
+          ? L('الوحدة رجعت للكتالوج.', 'The unit is back on the catalogue.')
+          : L('الوحدة اتشالت من الكتالوج، والطلبات القديمة زي ما هي.', 'The unit left the catalogue. Its requests are untouched.'),
       );
     } catch (error) {
       setNotice(error instanceof ApiRequestError ? error.message : L('مقدرتش أنفذ الطلب', 'That did not go through'));
@@ -212,27 +233,59 @@ export function PropertyDashboardPage() {
               ) : (
                 <div className="ops__list">
                   {data.properties.map((property) => (
-                    <article className="ops__row" key={property.id}>
-                      <p className="ops__rowwhen">
-                        {placeLabel(property.area, locale)}، {placeLabel(property.city, locale)}
-                      </p>
-                      <div>
-                        <p className="ops__rowtitle">{property.title}</p>
-                        <p className="ops__rowmeta">
-                          {formatMoney(property.monthlyRent, locale)}
-                          {' · '}
-                          {L(
-                            `${property.requests} طلب`,
-                            `${property.requests} request${property.requests === 1 ? '' : 's'}`,
-                          )}
-                          {' · '}
-                          {L('اتضافت', 'added')} {dayLine(property.createdAt, locale)}
+                    <div key={property.id}>
+                      <article className="ops__row">
+                        <p className="ops__rowwhen">
+                          {placeLabel(property.area, locale)}، {placeLabel(property.city, locale)}
                         </p>
-                      </div>
-                      <div className="ops__rowend">
-                        <span className="ops__pill ops__pill--quiet">{word(PROPERTY, property.status, locale)}</span>
-                      </div>
-                    </article>
+                        <div>
+                          <p className="ops__rowtitle">{property.title}</p>
+                          <p className="ops__rowmeta">
+                            {formatMoney(property.monthlyRent, locale)}
+                            {' · '}
+                            {L(
+                              `${property.requests} طلب`,
+                              `${property.requests} request${property.requests === 1 ? '' : 's'}`,
+                            )}
+                            {' · '}
+                            {L('اتضافت', 'added')} {dayLine(property.createdAt, locale)}
+                          </p>
+                          <div className="cluster unit__acts">
+                            <Button variant="secondary" onClick={() => setEditing(editing === property.id ? null : property.id)}>
+                              {editing === property.id ? L('اقفل التعديل', 'Close the editor') : L('عدّل الوحدة', 'Edit this unit')}
+                            </Button>
+                            {property.published ? (
+                              <Button
+                                variant="ghost"
+                                loading={busy === `vis-${property.id}`}
+                                onClick={() => void setVisibility(property.id, property.status !== 'AVAILABLE')}
+                              >
+                                {property.status === 'AVAILABLE'
+                                  ? L('اخفيها من الكتالوج', 'Hide from students')
+                                  : L('رجّعها للكتالوج', 'Show it again')}
+                              </Button>
+                            ) : (
+                              <span className="ops__rowmeta">{L('لسه محتاجة موافقة قبل ما تنشر', 'Still waiting for review')}</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="ops__rowend">
+                          <span className="ops__pill ops__pill--quiet">{word(PROPERTY, property.status, locale)}</span>
+                        </div>
+                      </article>
+                      {editing === property.id && (
+                        <UnitEditor
+                          property={property}
+                          locale={locale}
+                          onSaved={async (message) => {
+                            setEditing(null);
+                            const fresh = await api.propertyDashboard();
+                            setState({ status: 'ready', data: fresh });
+                            setNotice(message);
+                          }}
+                        />
+                      )}
+                    </div>
                   ))}
                 </div>
               )}
@@ -241,5 +294,105 @@ export function PropertyDashboardPage() {
         </div>
       )}
     </OpsShell>
+  );
+}
+
+type Unit = NonNullable<PropertyDashboard['properties']>[number];
+
+/** One unit's editor: the words on the listing, the rent, and its photos. */
+function UnitEditor({
+  property,
+  locale,
+  onSaved,
+}: {
+  property: Unit;
+  locale: string;
+  onSaved: (message: string) => Promise<void>;
+}) {
+  const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [images, setImages] = useState<string[]>(property.images.map((image) => image.url));
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      await api.editProperty(property.id, {
+        title: String(form.get('title') ?? ''),
+        description: String(form.get('description') ?? ''),
+        addressLine: String(form.get('addressLine') ?? ''),
+        area: String(form.get('area') ?? ''),
+        monthlyRent: String(form.get('monthlyRent') ?? ''),
+        rooms: Number(form.get('rooms') ?? 1),
+        bathrooms: Number(form.get('bathrooms') ?? 1),
+        furnishing: String(form.get('furnishing') ?? 'FURNISHED'),
+        amenities: String(form.get('amenities') ?? '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
+        nearUniversity: form.get('nearUniversity') === 'on',
+      });
+      await api.setPropertyImages(
+        property.id,
+        images.filter((url) => url.trim().length > 0).map((url) => ({ url: url.trim() })),
+      );
+      await onSaved(L('الوحدة اتحدّثت.', 'The unit was updated.'));
+    } catch (caught) {
+      setError(caught instanceof ApiRequestError ? caught.message : L('مقدرتش أحفظ', 'That did not save'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="sahl-card unit__editor" onSubmit={save}>
+      <Input name="title" label={L('عنوان الوحدة', 'Unit title')} defaultValue={property.title} required minLength={6} maxLength={120} />
+      <Input name="monthlyRent" label={L('الإيجار الشهري بالجنيه', 'Monthly rent in pounds')} defaultValue={property.monthlyRent ?? ''} required inputMode="decimal" dir="ltr" />
+      <div className="unit__pair">
+        <Input name="rooms" label={L('أوض', 'Rooms')} type="number" min={1} max={20} defaultValue={String(property.rooms)} required />
+        <Input name="bathrooms" label={L('حمامات', 'Bathrooms')} type="number" min={1} max={10} defaultValue={String(property.bathrooms)} required />
+      </div>
+      <Select name="furnishing" label={L('الفرش', 'Furnishing')} defaultValue={property.furnishing}>
+        <option value="FURNISHED">{L('مفروشة', 'Furnished')}</option>
+        <option value="SEMI_FURNISHED">{L('نصف مفروشة', 'Semi furnished')}</option>
+        <option value="UNFURNISHED">{L('من غير فرش', 'Unfurnished')}</option>
+      </Select>
+      <Input name="area" label={L('المنطقة', 'Area')} defaultValue={property.area} required minLength={2} maxLength={80} />
+      <Input name="addressLine" label={L('العنوان', 'Address')} defaultValue={property.addressLine} required minLength={4} maxLength={200} />
+      <Textarea name="description" label={L('الوصف', 'Description')} defaultValue={property.description} required minLength={20} maxLength={4000} />
+      <Input name="amenities" label={L('المميزات، بينهم فاصلة', 'Features, separated by commas')} defaultValue={property.amenities.join('، ')} />
+      <label className="unit__check">
+        <input type="checkbox" name="nearUniversity" defaultChecked={property.nearUniversity} />
+        <span>{L('قريبة من الجامعة', 'Near the university')}</span>
+      </label>
+      <fieldset className="unit__images">
+        <legend>{L('صور الوحدة (لينك صورة)', 'Unit photos (image link)')}</legend>
+        {images.map((url, index) => (
+          <div className="unit__imageline" key={index}>
+            <Input
+              aria-label={L(`صورة ${index + 1}`, `Photo ${index + 1}`)}
+              value={url}
+              dir="ltr"
+              onChange={(event) => setImages(images.map((item, at) => (at === index ? event.target.value : item)))}
+            />
+            <Button variant="ghost" type="button" onClick={() => setImages(images.filter((_, at) => at !== index))}>
+              {L('شيل', 'Remove')}
+            </Button>
+          </div>
+        ))}
+        {images.length < 8 && (
+          <Button variant="ghost" type="button" onClick={() => setImages([...images, ''])}>
+            {L('ضيف صورة', 'Add a photo')}
+          </Button>
+        )}
+      </fieldset>
+      <div className="cluster">
+        <Button type="submit" loading={busy}>{L('احفظ التعديل', 'Save changes')}</Button>
+      </div>
+      {error && <p className="ops__error">{error}</p>}
+    </form>
   );
 }

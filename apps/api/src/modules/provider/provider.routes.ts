@@ -189,3 +189,101 @@ providerRouter.post(
     sendData(res, { trip: published });
   }),
 );
+
+const propertyEditInput = z.object({
+  title: z.string().trim().min(6).max(120).optional(),
+  description: z.string().trim().min(20).max(4000).optional(),
+  addressLine: z.string().trim().min(4).max(200).optional(),
+  area: z.string().trim().min(2).max(80).optional(),
+  monthlyRent: z.string().regex(/^\d{1,7}(\.\d{1,2})?$/).optional(),
+  rooms: z.coerce.number().int().min(1).max(20).optional(),
+  bathrooms: z.coerce.number().int().min(1).max(10).optional(),
+  furnishing: z.enum(['FURNISHED', 'SEMI_FURNISHED', 'UNFURNISHED']).optional(),
+  amenities: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  nearUniversity: z.boolean().optional(),
+});
+
+const imagesInput = z.object({
+  images: z
+    .array(
+      z.object({
+        url: z.string().trim().url().max(500),
+        alt: z.string().trim().max(120).optional(),
+      }),
+    )
+    .max(8),
+});
+
+/** The listing has to belong to the caller; a stranger's id reads as missing. */
+async function ownedProperty(req: { auth?: { userId: string } }, propertyId: string) {
+  const prisma = getPrisma();
+  if (!prisma) throw HttpError.databaseNotConfigured();
+  const profile = await prisma.propertyOwnerProfile.findUnique({ where: { userId: req.auth!.userId } });
+  const property = profile
+    ? await prisma.property.findFirst({ where: { id: propertyId, ownerProfileId: profile.id } })
+    : null;
+  if (!property) throw HttpError.notFound('That listing does not exist.');
+  return { prisma, property };
+}
+
+providerRouter.patch(
+  '/properties/:propertyId',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = propertyEditInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
+    /* A listing that is already live keeps its status; editing the words on it
+       is not a reason to pull it off the catalogue. */
+    const updated = await prisma.property.update({ where: { id: property.id }, data: parsed.data });
+    sendData(res, {
+      property: { id: updated.id, title: updated.title, monthlyRent: updated.monthlyRent.toFixed(2), status: updated.status },
+    });
+  }),
+);
+
+providerRouter.put(
+  '/properties/:propertyId/images',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = imagesInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
+    const images = parsed.data.images;
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.propertyImage.deleteMany({ where: { propertyId: property.id } });
+      for (const [position, image] of images.entries()) {
+        await tx.propertyImage.create({
+          data: { propertyId: property.id, url: image.url, alt: image.alt ?? null, position },
+        });
+      }
+      return tx.propertyImage.findMany({ where: { propertyId: property.id }, orderBy: { position: 'asc' } });
+    });
+    sendData(res, { images: saved.map(({ id, url, alt, position }) => ({ id, url, alt, position })) });
+  }),
+);
+
+/**
+ * Hide a unit from students, or put it back. Hiding keeps the listing and its
+ * requests; it only leaves the catalogue, and the catalogue asks for AVAILABLE.
+ */
+providerRouter.post(
+  '/properties/:propertyId/visibility',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = z.object({ visible: z.boolean() }).strict().safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
+    if (parsed.data.visible && !property.publishedAt) {
+      throw HttpError.validation([
+        { path: ['visible'], message: 'A listing goes live through review first.' },
+      ]);
+    }
+    const status = parsed.data.visible ? 'AVAILABLE' : 'UNAVAILABLE';
+    const updated = await prisma.property.update({ where: { id: property.id }, data: { status } });
+    sendData(res, { property: { id: updated.id, status: updated.status } });
+  }),
+);

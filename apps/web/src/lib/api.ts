@@ -207,6 +207,16 @@ export type PropertyDashboard = {
     id: string;
     title: string;
     area: string;
+    published: boolean;
+    description: string;
+    addressLine: string;
+    propertyType: string;
+    rooms: number;
+    bathrooms: number;
+    furnishing: string;
+    amenities: string[];
+    nearUniversity: boolean;
+    images: Array<{ id: string; url: string; alt: string | null }>;
     city: string;
     monthlyRent: string | null;
     status: string;
@@ -388,6 +398,28 @@ export const api = {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ decision }),
       },
+    ),
+
+  editProperty: (
+    propertyId: string,
+    body: Record<string, unknown>,
+  ) =>
+    catalogRequest<{ property: { id: string; title: string; monthlyRent: string; status: string } }>(
+      `/provider/properties/${propertyId}`,
+      { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+    ),
+
+  setPropertyVisibility: (propertyId: string, visible: boolean) =>
+    catalogRequest<{ property: { id: string; status: string } }>(`/provider/properties/${propertyId}/visibility`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ visible }),
+    }),
+
+  setPropertyImages: (propertyId: string, images: Array<{ url: string; alt?: string }>) =>
+    catalogRequest<{ images: Array<{ id: string; url: string; alt: string | null; position: number }> }>(
+      `/provider/properties/${propertyId}/images`,
+      { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ images }) },
     ),
 
   restaurantDashboard: () => catalogRequest<RestaurantDashboard>('/provider/dashboard/restaurant'),

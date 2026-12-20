@@ -489,3 +489,53 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 .ops table { inline-size: 100%; border-collapse: collapse; }
 /* A table that cannot fit scrolls inside itself rather than widening the page. */
 .ops__tablewrap { max-inline-size: 100%; overflow-x: auto; }
+
+/* One unit's editor, inside the owner's list. */
+.unit__acts {
+  margin-block-start: 8px;
+  gap: 8px;
+}
+.unit__editor {
+  display: grid;
+  gap: 14px;
+  margin-block: 4px 18px;
+  padding: 20px;
+}
+.unit__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.unit__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.unit__images {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line, #e4e0d8);
+  border-radius: 14px;
+  padding: 14px;
+}
+.unit__images legend {
+  padding-inline: 6px;
+  font-size: 13px;
+  color: var(--ink-soft, #6b6459);
+}
+.unit__imageline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  min-inline-size: 0;
+}
+@media (max-width: 520px) {
+  .unit__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .unit__editor {
+    padding: 16px;
+  }
+}

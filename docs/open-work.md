@@ -5,9 +5,6 @@ feature that is missing, not a fragment of one.
 
 ## Section 9 — functional gaps still open
 
-- **Housing management.** A property owner can publish a flat but cannot edit
-  its photos, change the rent, or take it off the market from the dashboard.
-  The record and the public page exist; the owner's controls do not.
 - **Image management.** Nothing in the product uploads an image yet: cafe
   logos, offer photos and property photos are URLs set by seed data. Needs an
   upload route with the same type and size checks the verification documents
@@ -19,6 +16,14 @@ feature that is missing, not a fragment of one.
   admin cannot change the terms or the about text without a deploy.
 
 ## Done in section 9
+
+- **Housing management.** An owner edits a unit's words, rent, rooms, features
+  and photos and takes it off the catalogue or puts it back
+  (`PATCH /provider/properties/:id`, `PUT /provider/properties/:id/images`,
+  `POST /provider/properties/:id/visibility`), all scoped to the caller's own
+  profile. Hiding sets the unit to `UNAVAILABLE`, which the public catalogue
+  already excludes, so it leaves the list on the next request.
+  `apps/api/test/housing-owner.mjs` covers 19 cases.
 
 - **Contact inbox.** `GET /admin/contact-messages` lists messages and
   `POST /admin/contact-messages/:id/status` answers or closes one, keeping the

@@ -350,10 +350,34 @@ providerRouter.post(
       throw new HttpError(409, 'CONFLICT', 'That departure time has passed.');
     }
     await assertMayPublish(userId, req.auth!.role);
+
+    /* The car behind the trip has to be this driver's and verified *now*.
+       The car can be edited between draft and publish, so this is checked
+       again here and not only when the trip was written (review, 20 Dec 2026). */
     const car = trip.vehicleId
-      ? await prisma.vehicle.findUnique({ where: { id: trip.vehicleId }, select: { seats: true } })
+      ? await prisma.vehicle.findFirst({
+          where: { id: trip.vehicleId, driverProfileId: trip.driverProfileId },
+          select: { id: true, seats: true, status: true },
+        })
       : null;
-    if (car && trip.seatsTotal > car.seats) {
+    if (!car) {
+      throw new HttpError(409, 'CONFLICT', 'This trip has no car of yours behind it.', {
+        field: 'vehicleId',
+      });
+    }
+    if (car.status === 'SUSPENDED') {
+      throw new HttpError(409, 'VERIFICATION_REQUIRED', 'That car is suspended and cannot sell seats.', {
+        field: 'vehicleId',
+        vehicleStatus: car.status,
+      });
+    }
+    if (car.status !== 'VERIFIED') {
+      throw new HttpError(409, 'VERIFICATION_REQUIRED', 'That car is not verified yet.', {
+        field: 'vehicleId',
+        vehicleStatus: car.status,
+      });
+    }
+    if (trip.seatsTotal > car.seats) {
       throw new HttpError(409, 'CONFLICT', 'That car does not have that many seats any more.');
     }
     const published = await prisma.rideTrip.update({

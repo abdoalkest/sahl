@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { SERVICE_CATALOGUE } from '@sahl/shared';
 import { ArrowForwardIcon, SERVICE_ICONS } from '../../components/icons';
@@ -7,7 +7,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
 
 type Text = readonly [string,string];
-type Info = 'about'|'services'|'faq'|'contact'|'privacy'|'terms'|'transport-policy'|'payment-policy'|'ai';
+type Info = 'about'|'services'|'faq'|'contact'|'privacy'|'terms'|'refunds'|'transport-policy'|'payment-policy'|'ai';
 const data:Record<Info,{title:Text;summary:Text;blocks?:Array<readonly [Text,Text]>;sources?:Array<readonly [Text,string]>}>={
   about:{title:['من نحن','About SAHL'],summary:['سهل بيجمع خدمات الحياة الجامعية في مكان واحد، وبيبدأ في طنطا مع طلاب جامعة طنطا.','SAHL brings student services together, starting in Tanta with Tanta University students.'],blocks:[
     [['المشكلة','The problem'],['الطالب بيدوّر بين جروبات وصفحات عشان يلاقي سكن أو توصيلة أو مكان يذاكر فيه، ومش دايمًا بيقدر يتأكد من البيانات.','Students search across groups and pages for a room, a ride or a place to study, and the information can be hard to check.']],
@@ -29,6 +29,10 @@ const data:Record<Info,{title:Text;summary:Text;blocks?:Array<readonly [Text,Tex
     [['الحسابات والنشر','Accounts and publishing'],['بيانات التسجيل لازم تكون صحيحة. موافقة الإدارة تسبق نشر خدمات محتاجة توثيق. يمنع الاحتيال والإعلانات الكاذبة أو مضايقة المستخدمين.','Use accurate account information. Admin approval comes before publishing services that require verification. Fraud, false listings and harassment are prohibited.']],
     [['الطلب والإلغاء','Requests and cancellations'],['اعرض السعر الإجمالي وشروط الإلغاء قبل التأكيد. الطلب مش قبول تلقائي. سياسة كل خدمة وتوقيت الإلغاء والاسترداد لازم يتحددوا قبل فتح التشغيل.','Show the full price and cancellation terms before confirmation. A request does not mean automatic acceptance. Set cancellation and refund rules by service before operations begin.']],
     [['المراجعات والبلاغات','Reviews and reports'],['التقييم مرتبط بتجربة مكتملة في نفس الخدمة. الإدارة تراجع البلاغات وتوثّق القرار.','A review requires a completed transaction on the relevant service. Admins review reports and record their decision.']]]},
+  refunds:{title:['سياسة الاسترجاع والإلغاء','Refund and cancellation policy'],summary:['إمتى تقدر تلغي، وإمتى يترجع لك مبلغ. مسودة للمراجعة قبل الإطلاق.','When you can cancel and when money comes back. Draft for review before launch.'],blocks:[
+    [['قبل تأكيد الطلب','Before a booking is confirmed'],['كل خدمة بتعرض شروط الإلغاء قبل التأكيد. الطلب مش مقبول تلقائي، ولو الطلب اترفض مفيش أي مبلغ مستحق.','Every service shows its cancellation terms before you confirm. A request is not an automatic acceptance, and a declined request costs nothing.']],
+    [['الإلغاء والاسترداد','Cancelling and refunds'],['الدفع الإلكتروني مش شغّال في النسخة دي، والدفع نقدي عند الاستلام أو التوصيل. لما يتفعّل الدفع الإلكتروني هننشر مدة الاسترداد وطريقته قبل أي تشغيل، والاسترداد بيرجع لنفس وسيلة الدفع.','Online payment is not active in this build; payment is cash at pickup or delivery. Before online payment is turned on, we will publish the refund period and route, and a refund goes back to the method that paid.']],
+    [['لو المشكلة من عندنا','When the problem is ours'],['لو الخدمة ما اتنفذتش أو وصلت غلط، بنراجع الطلب وبنرجّع المبلغ كامل لو المشكلة من عند مقدم الخدمة أو من عندنا.','If a service was not delivered or arrived wrong, we review the order and refund it in full when the fault is the provider’s or ours.']]]},
   'transport-policy':{title:['سياسة المواصلات','Transport policy'],summary:['مسودة للمراجعة قبل الإطلاق. مش تصريح تشغيل ولا استشارة قانونية.','Draft for review before launch. Not an operating permit or legal advice.'],blocks:[
     [['شروط التشغيل','Before rides open'],['مافيش نشر أو قبول حجوزات قبل مراجعة السائق والسيارة واستكمال أي تراخيص وتأمينات مطلوبة. يتراجع مع مختص انطباق قواعد النقل البري عبر التطبيقات في مصر على خدمة سهل.','Do not publish rides or accept bookings before checking the driver and vehicle and meeting applicable licensing and insurance requirements. Have a specialist assess how Egyptian app-based road transport rules apply to SAHL.']],
     [['قبل حجز مقعد','Before booking a seat'],['لازم الطالب يشوف المسار والموعد وسعر المقعد وأي رسوم وشروط الإلغاء، ويأكد بنفسه. يتم التأكد من توفر المقعد وقت الطلب. بينكشف الحد الأدنى من البيانات لكل طرف.','Show the route, timing, seat price, fees and cancellation terms before the student confirms. Check seat availability at the point of booking. Share only the details each party needs.']]],sources:[[['منظمة العمل الدولية: قانون رقم ٨٧ لسنة ٢٠١٨','ILO: Egypt Law No. 87 of 2018'],'https://digitallabour.ilo.org/legislation/law-no-87-2018-regulating-road-passenger-transport-services-through-electronic']]},
@@ -38,13 +42,36 @@ const data:Record<Info,{title:Text;summary:Text;blocks?:Array<readonly [Text,Tex
   ai:{title:['مساعد سهل الذكي','SAHL AI'],summary:['ميزة مخططة ولسه مش شغّالة.','Planned feature. It is not active yet.'],blocks:[[['إيه اللي هيساعدك فيه؟','What will it do?'],['يفهم البحث بالعربي أو الإنجليزي ويعرض نتائج من البيانات الفعلية فقط. مش هيأكد طلب أو حجز بدالك.','It will understand searches in Arabic or English, return only real platform results and never confirm an order or booking on your behalf.']]]},
 };
 
+type StoredPage = { key: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string; updatedAt: string };
+
+/** The version the admin wrote, if there is one; the written default otherwise. */
+function useStoredPage(page: string) {
+  const [stored, setStored] = useState<StoredPage | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    catalogRequest<{ page: StoredPage | null }>(`/public/pages/${page}`)
+      .then((result) => !cancelled && setStored(result.page))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [page]);
+  return stored;
+}
+
 export function Information({page}:{page:Info}) {
  const {locale,pick}=useLocale(); const tx=(s:Text)=>s[locale==='ar'?0:1]; const c=data[page];
+ const stored = useStoredPage(page);
+ const storedTitle = stored ? (locale==='ar' ? stored.titleAr : stored.titleEn) : null;
+ const storedBody = stored ? (locale==='ar' ? stored.bodyAr : stored.bodyEn) : null;
  const isPolicy=['privacy','terms','transport-policy','payment-policy'].includes(page);
- return <><header className="page-head"><div className="container container--narrow">{isPolicy&&<Badge tone="warning" dot>{tx(['مسودة للمراجعة','Draft for review'])}</Badge>}<h1 className="page-head__title">{tx(c.title)}</h1><p className="page-head__subtitle">{tx(c.summary)}</p></div></header><div className={`container page-body catalog ${page==='services'?'':'container--narrow'}`}>
+ return <><header className="page-head"><div className="container container--narrow">{isPolicy&&<Badge tone="warning" dot>{tx(['مسودة للمراجعة','Draft for review'])}</Badge>}<h1 className="page-head__title">{storedTitle ?? tx(c.title)}</h1><p className="page-head__subtitle">{storedBody ? '' : tx(c.summary)}</p></div></header><div className={`container page-body catalog ${page==='services'?'':'container--narrow'}`}>
   {page==='services'&&<div className="service-grid">{SERVICE_CATALOGUE.map(s=>{const Icon=SERVICE_ICONS[s.icon];return <article key={s.key} className="service-card"><span className="service-card__icon"><Icon/></span><h2>{pick(s.label)}</h2><p>{pick(s.description)}</p><Button variant="secondary" to={s.path} trailing={<ArrowForwardIcon size={16}/>}>{tx(['افتح الخدمة','Open service'])}</Button></article>;})}</div>}
-  {page==='faq'?<div className="info__faq">{c.blocks?.map(([heading,body])=><details key={heading[1]}><summary>{tx(heading)}</summary><p>{tx(body)}</p></details>)}</div>:c.blocks?.map(([heading,body])=><section className="sahl-card info__block" key={heading[1]}><h2>{tx(heading)}</h2><p>{tx(body)}</p></section>)}
-  {c.sources?.map(([label,url])=><a key={url} className="service-card__link" href={url} target="_blank" rel="noreferrer">{tx(label)}<ArrowForwardIcon size={16}/></a>)}
+  {storedBody?<section className="sahl-card info__block info__stored">{storedBody.split(/\n\s*\n/).filter(Boolean).map((paragraph,index)=><p key={index}>{paragraph}</p>)}</section>:null}
+  {/* A page the admin has written replaces the written default; the two never
+      appear together, or the reader would see the same policy twice. */}
+  {!storedBody && (page==='faq'?<div className="info__faq">{c.blocks?.map(([heading,body])=><details key={heading[1]}><summary>{tx(heading)}</summary><p>{tx(body)}</p></details>)}</div>:c.blocks?.map(([heading,body])=><section className="sahl-card info__block" key={heading[1]}><h2>{tx(heading)}</h2><p>{tx(body)}</p></section>))}
+  {!storedBody && c.sources?.map(([label,url])=><a key={url} className="service-card__link" href={url} target="_blank" rel="noreferrer">{tx(label)}<ArrowForwardIcon size={16}/></a>)}
   {page==='contact'&&<ContactForm/>}
   {isPolicy&&<nav className="cluster"><Button variant="ghost" to="/privacy">{tx(data.privacy.title)}</Button><Button variant="ghost" to="/terms">{tx(data.terms.title)}</Button><Button variant="ghost" to="/transport-policy">{tx(data['transport-policy'].title)}</Button><Button variant="ghost" to="/payment-policy">{tx(data['payment-policy'].title)}</Button></nav>}
  </div></>;

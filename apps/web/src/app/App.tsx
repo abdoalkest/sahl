@@ -88,7 +88,7 @@ export function App() {
             <Route key={service} path={`/${service}`} element={<PublicShell><CatalogPage service={service}/></PublicShell>} />,
             <Route key={`${service}-detail`} path={`/${service}/:id`} element={<PublicShell><CatalogPage service={service}/></PublicShell>} />,
           ])}
-          {(['about','services','faq','contact','privacy','terms','transport-policy','payment-policy','ai'] as const).map(page =>
+          {(['about','services','faq','contact','privacy','terms','refunds','transport-policy','payment-policy','ai'] as const).map(page =>
             <Route key={page} path={`/${page}`} element={<PublicShell><Information page={page}/></PublicShell>} />,
           )}
           <Route path="/cafes" element={<PublicShell><CafesPage /></PublicShell>} />

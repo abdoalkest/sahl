@@ -23,6 +23,7 @@ import { favoritesRouter } from './modules/booking/favorites.routes.js';
 import { adminReviewsRouter, publicReviewsRouter, reviewsRouter } from './modules/booking/reviews.routes.js';
 import { inboxRouter, ownerInboxRouter } from './modules/dashboard/inbox.routes.js';
 import { providerImagesRouter } from './modules/provider/images.routes.js';
+import { adminPagesRouter, publicPagesRouter } from './modules/content/pages.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { adminComplaintRouter, complaintRouter } from './modules/complaints/complaint.routes.js';
 import { attachAuth } from './middleware/auth.js';
@@ -61,6 +62,7 @@ export function createApp(): Express {
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/public', publicRouter);
+  app.use('/api/v1/public', publicPagesRouter);
   app.use('/api/v1/verification', verificationRouter);
   /* The preview router sits first: it owns the way out of a preview, and the
      admin routers below it answer 403 while a preview session is on. */
@@ -80,6 +82,7 @@ export function createApp(): Express {
   app.use('/api/v1/public', publicReviewsRouter);
   app.use('/api/v1/admin', adminReviewsRouter);
   app.use('/api/v1/admin', inboxRouter);
+  app.use('/api/v1/admin', adminPagesRouter);
   app.use('/api/v1/provider', ownerInboxRouter);
   app.use('/api/v1/provider', providerImagesRouter);
   app.use('/api/v1', bookingRouter);

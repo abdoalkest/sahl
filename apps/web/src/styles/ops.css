@@ -618,3 +618,9 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
   .tables__row { grid-template-columns: minmax(0, 1fr) 90px; }
   .tables__remove { grid-column: 1 / -1; padding-block-end: 0; text-align: start; }
 }
+
+.pages__editor { display: grid; gap: 12px; margin-block-start: 16px; padding: 20px; }
+.pages__title { font-size: 18px; margin: 0; }
+.info__stored p { margin-block: 0 14px; line-height: 1.9; }
+.pages__row { display: grid; gap: 3px; min-inline-size: 0; }
+.pages__meta { display: block; font-size: 13px; color: var(--ink-soft, #6b6459); }

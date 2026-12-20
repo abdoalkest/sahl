@@ -5,10 +5,15 @@ feature that is missing, not a fragment of one.
 
 ## Section 9 — functional gaps still open
 
-- **Platform content.** The legal pages are static text in the web app. An
-  admin cannot change the terms or the about text without a deploy.
 
 ## Done in section 9
+
+- **Platform content.** About, terms, privacy, refunds and cancellation,
+  transport and payment are edited by an admin at `/dashboard/admin` and stored
+  in `platform_pages` (`GET /public/pages/:key`, `GET/PUT /admin/pages`), so the
+  words change without a release. A page nobody has written keeps the default
+  the web app ships with, so no page is ever blank, and a written page replaces
+  the default rather than sitting above it. `apps/api/test/pages.mjs`: 11 cases.
 
 - **Restaurant tables.** The owner sets the tables and each one's chairs
   (`GET/PUT /provider/restaurant/tables`), the reservation check reads those

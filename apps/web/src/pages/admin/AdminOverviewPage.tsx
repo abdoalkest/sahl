@@ -6,6 +6,7 @@ import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell
 import { COMPLAINT, COMPLAINT_CATEGORY, DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
 import { AdminOffersPanel } from '../dashboard/AdminOffersPanel';
 import { AdminInboxPanel } from '../dashboard/AdminInboxPanel';
+import { AdminPagesPanel } from '../dashboard/AdminPagesPanel';
 import { CafeFeeField } from '../../components/cafe/CafeFeeField';
 import { Button } from '../../components/ui/primitives';
 
@@ -436,6 +437,7 @@ export function AdminOverviewPage() {
       </OpsSection>
 
       <AdminInboxPanel />
+      <AdminPagesPanel />
       <AdminOffersPanel />
       <CafeFeeField />
     </OpsShell>

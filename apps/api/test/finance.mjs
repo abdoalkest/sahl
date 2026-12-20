@@ -82,7 +82,7 @@ try {
     _sum: { feeAmount: true },
     _count: { _all: true },
   });
-  check('the platform revenue is the fees of the redeemed codes', Number(report?.platform?.revenue) === Number(fees._sum.feeAmount ?? 0), `${report?.platform?.revenue} vs ${fees._sum.feeAmount}`);
+  check('the platform revenue is the fees of the redeemed codes', Number(report?.platform?.feesOwed) === Number(fees._sum.feeAmount ?? 0), `${report?.platform?.feesOwed} vs ${fees._sum.feeAmount}`);
 
   const empty = await (await call(adminToken, '/admin/reports/finance?from=2001-01-01&to=2001-01-31')).json();
   check('a window with no data reports zeros', empty?.data?.report?.orders?.counted === 0 && empty?.data?.report?.orders?.value === '0.00', JSON.stringify(empty?.data?.report?.orders).slice(0, 120));
@@ -95,7 +95,7 @@ try {
   check('the csv is offered as a file', csvResponse.headers.get('content-type')?.startsWith('text/csv') === true, csvResponse.headers.get('content-type'));
   check('the csv is an attachment with a dated name', /attachment; filename="sahl-finance-\d{4}-\d{2}-\d{2}/.test(csvResponse.headers.get('content-disposition') ?? ''), csvResponse.headers.get('content-disposition'));
   check('the csv carries the same counted orders', csv.includes(`"orders","all counted","${report?.orders?.counted}"`), csv.split('\n')[1]);
-  check('the csv carries the platform revenue', csv.includes(`"platform","redeemed codes","${report?.platform?.redeemedCodes}","${report?.platform?.revenue}"`), csv.split('\n').slice(-2).join(' | '));
+  check('the csv carries the platform revenue', csv.includes(`"platform","redeemed codes (fee owed, estimated)","${report?.platform?.redeemedCodes}","${report?.platform?.feesOwed}"`), csv.split('\n').slice(-2).join(' | '));
 } finally {
   if (studentId) {
     await prisma.userSession.deleteMany({ where: { userId: studentId } }).catch(() => {});

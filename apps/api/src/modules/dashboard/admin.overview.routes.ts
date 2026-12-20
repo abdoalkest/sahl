@@ -169,7 +169,12 @@ adminOverviewRouter.get(
       },
       platform: {
         currency: 'EGP',
-        revenue: platformRevenue.toFixed(2),
+        /* The fee a cafe owes for each redeemed code. The platform collects
+           nothing itself — there is no payment provider, and the money moves in
+           the shop — so this figure is what should come in, not what did. It is
+           an estimate until a real settlement exists, and the report says so. */
+        feesOwed: platformRevenue.toFixed(2),
+        feesAreEstimate: true,
         redeemedCodes: fees._count._all,
         issuedCodes: codesIssued,
       },
@@ -181,7 +186,7 @@ adminOverviewRouter.get(
         line(['section', 'key', 'orders', 'amount']),
         line(['orders', 'all counted', orderCount, orderValue.toFixed(2)]),
         ...statuses.map((row) => line(['orders', row.status, row.orders, row.value.toFixed(2)])),
-        line(['platform', 'redeemed codes', fees._count._all, platformRevenue.toFixed(2)]),
+        line(['platform', 'redeemed codes (fee owed, estimated)', fees._count._all, platformRevenue.toFixed(2)]),
         line(['platform', 'issued codes', codesIssued, '']),
       ];
       res.setHeader('content-type', 'text/csv; charset=utf-8');

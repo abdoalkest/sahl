@@ -44,7 +44,7 @@ export function FinancePanel() {
     <OpsSection
       title={L('التقرير المالي', 'The money')}
       note={L(
-        'إجمالي اللي اتصرف في المحلات، وإيراد المنصة من رسوم أكواد الكافيهات — رقمين منفصلين.',
+        'إجمالي اللي اتصرف في المحلات، والرسوم المستحقة للمنصة من أكواد الكافيهات (تقديرية) — رقمين منفصلين.',
         'What students spent in the shops, and what the platform earned from the cafes’ code fees. Two separate figures.',
       )}
     >
@@ -89,8 +89,8 @@ export function FinancePanel() {
               <span>{L('ملغيين', 'cancelled')}</span>
             </span>
             <span className="ops__tallyitem">
-              <b>{formatMoney(report.platform.revenue, locale)}</b>
-              <span>{L('إيراد المنصة', 'platform revenue')}</span>
+              <b>{formatMoney(report.platform.feesOwed, locale)}</b>
+              <span>{L('رسوم مستحقة (تقديرية)', 'fees owed (estimate)')}</span>
             </span>
             <span className="ops__tallyitem">
               <b>{formatNumber(report.platform.redeemedCodes, locale)}</b>
@@ -99,8 +99,8 @@ export function FinancePanel() {
           </div>
           <p className="ops__rowmeta">
             {L(
-              'الإيراد هنا هو رسوم الأكواد اللي الكافيه بيدفعها للمنصة عن كل كود اتستخدم. قيمة الأوردرات فلوس بتتقبض في المحل، والمنصة مش بتستلمها.',
-              'Platform revenue is the fee a cafe pays for each code it accepts. The order value is money taken in the shop; the platform never holds it.',
+              'الرقم ده رسوم الأكواد اللي الكافيه بيدفعها للمنصة عن كل كود اتستخدم — تقديري، لأن المنصة لسه مفيش عندها وسيلة تحصيل وبتتفق مع الكافيه على التحصيل. قيمة الأوردرات فلوس بتتقبض في المحل، والمنصة مش بتستلمها.',
+              'This figure is the fee a cafe owes for each code it accepts. It is an estimate: the platform has no way to collect it yet and settles with the cafe by hand. Order value is money taken in the shop; the platform never holds it.',
             )}
           </p>
         </>

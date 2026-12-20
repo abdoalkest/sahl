@@ -415,7 +415,7 @@ export type FinanceReport = {
     value: string;
     byStatus: { status: string; orders: number; value: string; counted: boolean }[];
   };
-  platform: { currency: string; revenue: string; redeemedCodes: number; issuedCodes: number };
+  platform: { currency: string; feesOwed: string; feesAreEstimate: boolean; redeemedCodes: number; issuedCodes: number };
 };
 
 

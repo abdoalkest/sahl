@@ -477,8 +477,10 @@ providerRouter.post(
     const parsed = z.object({ visible: z.boolean() }).strict().safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     /* Going live is publishing: the same standing the rest of the provider
-       side asks for. */
-    await assertMayPublish(req.auth!.userId, req.auth!.role);
+       side asks for. Going dark is not, and it never waits for a review —
+       an owner who is suspended or unverified must still be able to take
+       their own listing off the site (review, 20 Dec 2026). */
+    if (parsed.data.visible) await assertMayPublish(req.auth!.userId, req.auth!.role);
     const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
     if (parsed.data.visible && !property.publishedAt) {
       throw HttpError.validation([

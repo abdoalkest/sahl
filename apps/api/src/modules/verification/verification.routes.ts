@@ -106,8 +106,14 @@ verificationRouter.put(
         status: 'UPLOADED',
       },
     });
+    /* Superseding has to remove the old bytes, not just relabel the row: the
+       bytes live in the row itself, so the row keeps its place in the history
+       with the data cleared (review, 20 Dec 2026 — CRITICAL-SEC-16). */
     for (const old of previous) {
-      await prisma.verificationDocument.update({ where: { id: old.id }, data: { status: 'SUPERSEDED' } });
+      await prisma.verificationDocument.update({
+        where: { id: old.id },
+        data: { status: 'SUPERSEDED', data: null, sizeBytes: 0 },
+      });
       await deleteDocument(old.fileKey);
     }
     sendData(
@@ -155,7 +161,12 @@ verificationRouter.get(
     const isOwner = request?.userId === userId;
     const isAdmin = req.auth!.role === 'ADMIN';
     if (!isOwner && !isAdmin) throw new HttpError(403, 'FORBIDDEN', 'That document is not yours.');
+    /* A superseded document is history: it is never served again, to anyone. */
+    if (document.status === 'SUPERSEDED') {
+      throw HttpError.notFound('That document is no longer on file.');
+    }
     const bytes = document.data ?? (await readDocument(document.fileKey));
+    if (!bytes || bytes.length === 0) throw HttpError.notFound('That document is no longer on file.');
     res.setHeader('Content-Type', document.mimeType);
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('Cache-Control', 'private, no-store');

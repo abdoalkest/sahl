@@ -298,7 +298,13 @@ bookingRouter.post(
     if (offer.restaurant.owner.status !== 'ACTIVE' || offer.restaurant.owner.deletedAt !== null) {
       throw new HttpError(409, 'CONFLICT', 'That kitchen is not taking orders right now.');
     }
-    if (offer.endsAt.getTime() <= Date.now()) throw new HttpError(409, 'CONFLICT', 'That offer has ended.');
+    /* The window runs both ways: an offer that has not started yet cannot be
+       ordered, and one that has ended cannot either (review, 20 Dec 2026). */
+    const now = Date.now();
+    if (offer.startsAt.getTime() > now) {
+      throw new HttpError(409, 'CONFLICT', 'That offer has not started yet.', { startsAt: offer.startsAt.toISOString() });
+    }
+    if (offer.endsAt.getTime() <= now) throw new HttpError(409, 'CONFLICT', 'That offer has ended.');
     if (offer.quantityAvailable !== null && offer.quantityAvailable < input.quantity) {
       throw new HttpError(409, 'CONFLICT', 'That many are not available right now.');
     }

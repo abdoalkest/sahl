@@ -49,3 +49,7 @@ jobs:
       - run: npm run -w apps/web build
       - name: Tests
         run: npm test
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+      - name: The journey a student takes, in a browser
+        run: npm run test:e2e

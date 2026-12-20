@@ -31,3 +31,8 @@ screenshots/*.png
 
 # Uploaded documents: the build and the API make them at runtime.
 apps/api/var/
+
+# browser test output
+/test-results/
+/playwright-report/
+/playwright/.cache/

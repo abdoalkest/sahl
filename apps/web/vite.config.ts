@@ -15,6 +15,8 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    /* No source maps in the build that ships: they would hand the whole
+       client bundle to anyone who opens devtools. */
+    sourcemap: false,
   },
 });

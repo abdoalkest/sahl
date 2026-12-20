@@ -29,14 +29,34 @@
   `NODE_ENV` defaults to production, and codes come back in a response only with
   `ALLOW_CODE_ECHO=true` (development and tests only).
 
+## Environment variables (Vercel, project `sahl-api-v2`)
+
+Set on the dashboard. Values live only in Vercel; none are written in this repo.
+
+- `EMAIL_API_KEY` — Production **and** Preview. Secret. Rotated 20 Dec 2026; the value exists in
+  Vercel and nowhere else. Brevo account `abdoalkest1@gmail.com`, key name `SAHL`, full access.
+- `EMAIL_FROM` — Production **and** Preview. `abdoalkest1@gmail.com`, the only active sender in
+  the Brevo account (the sender named «سهل» is still inactive, so mail leaves from the
+  `brevosend.com` rewrite of this address).
+- `DATABASE_URL` — Production and Preview.
+- `CORS_ORIGINS` — Production only.
+
+Sending was proved end to end on 20 Dec 2026 17:42 local: a password-reset code went through
+`apps/api` -> `lib/mailer.ts` -> Brevo and landed in `abdoalkest1@gmail.com` (Brevo logged the
+request; the message is in the inbox). The run used the key from the process environment only;
+nothing was written to `.env`.
+
 ## Open
 
-1. **Resend / email key.** The Brevo key could not be read out of the vault (a vault value is
-   never readable), the Brevo key created for this project was deleted, and Resend's sign-up
-   ended at a captcha or at Google's device check ("tap Yes on your phone"). No email has been
-   sent yet. The code path is finished; what is missing is one key in `apps/api/.env` or in the
-   host's environment. The vault has an entry "Resend (SAHL mail)" whose password never took,
-   because that account already existed with a different one.
+1. **Preview deployment.** Blocked by Vercel's free cap of 100 deployments per day
+   (`api-deployments-free-per-day`); it resets after 24h. Everything else is ready: the API
+   project's root is `apps/api`, `apps/api/vercel.json` has `outputDirectory: "public"` with a
+   `public/robots.txt` so `STATIC_BUILD_NO_OUT_DIR` cannot come back, and the Ignored Build Step
+   on all three projects is `if [ "$VERCEL_ENV" = "production" ]; then exit 0; else exit 1; fi`
+   (production skipped, previews built). The fix lives on branch `preview/api-host` (commit
+   `df1cb32`) and is **not** on `main`.
+   Preview URLs sit behind Vercel Authentication, so a plain `curl` gets a 302; test from a
+   signed-in browser session.
 2. **Deploy.** Not done, by instruction. When it happens: point the API project's root at
    `apps/api`, then check `/api/v1/public/cafes` (200) and `/api/v1/nothing-here` (404).
 3. `docs/audit-coverage.md` holds the final numbers: 72 items — 61 fixed, 4 closed by the owner's

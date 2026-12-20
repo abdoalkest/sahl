@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import type { PrismaClient } from '@prisma/client';
+import { idempotent } from '../../lib/idempotency.js';
 import { notifyUser } from '../../lib/notify.js';
 import { assertTransition, requiresReason } from '../../lib/lifecycle.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
@@ -45,6 +46,7 @@ bookingRouter.post(
   requireAuth,
   requireVerified,
   requireRole('STUDENT'),
+  idempotent('RIDE_BOOKING'),
   asyncHandler(async (req, res) => {
     const input = parse(rideInput, req.body);
     const prisma = getPrisma();
@@ -143,6 +145,7 @@ bookingRouter.post(
   requireAuth,
   requireVerified,
   requireRole('STUDENT'),
+  idempotent('HOUSING_REQUEST'),
   asyncHandler(async (req, res) => {
     const input = parse(housingInput, req.body);
     const prisma = getPrisma();
@@ -231,6 +234,7 @@ bookingRouter.post(
   requireAuth,
   requireVerified,
   requireRole('STUDENT'),
+  idempotent('FOOD_ORDER'),
   asyncHandler(async (req, res) => {
     const input = parse(orderInput, req.body);
     const prisma = getPrisma();
@@ -698,6 +702,7 @@ bookingRouter.post(
   requireAuth,
   requireVerified,
   requireRole('STUDENT'),
+  idempotent('TABLE_RESERVATION'),
   asyncHandler(async (req, res) => {
     const input = parse(reservationInput, req.body);
     const prisma = getPrisma();

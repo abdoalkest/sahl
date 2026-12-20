@@ -27,6 +27,7 @@ import { VerificationPage } from '../pages/dashboard/VerificationPage';
 import { AdminQueuePage } from '../pages/admin/AdminQueuePage';
 import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { StudentDayPage } from '../pages/dashboard/StudentDayPage';
+import { AccountPage } from '../pages/dashboard/AccountPage';
 import { DriverDashboardPage } from '../pages/dashboard/DriverDashboardPage';
 import { PropertyDashboardPage } from '../pages/dashboard/PropertyDashboardPage';
 import { RestaurantDashboardPage } from '../pages/dashboard/RestaurantDashboardPage';
@@ -70,6 +71,7 @@ export function App() {
           />
           </>)}
           <Route path="/dashboard/student" element={<RequireRole role="STUDENT"><StudentDayPage /></RequireRole>} />
+          <Route path="/dashboard/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/dashboard/driver" element={<RequireRole role="DRIVER"><DriverDashboardPage /></RequireRole>} />
           <Route path="/dashboard/property" element={<RequireRole role="PROPERTY_OWNER"><PropertyDashboardPage /></RequireRole>} />
           <Route path="/dashboard/restaurant" element={<RequireRole role="RESTAURANT_OWNER"><RestaurantDashboardPage /></RequireRole>} />
@@ -140,6 +142,22 @@ function RequireAnyRole({ roles, children }: { roles: Role[]; children: React.Re
 }
 
 function RequireSignIn({ children }: { children: React.ReactNode }) {
+  const { state } = useAuth();
+  const location = useLocation();
+  if (state.status === 'loading') {
+    return (
+      <div className="auth-loading">
+        <Spinner label="Loading" />
+      </div>
+    );
+  }
+  if (state.status === 'signedOut') {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
+  return <>{children}</>;
+}
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
   const { state } = useAuth();
   const location = useLocation();
   if (state.status === 'loading') {

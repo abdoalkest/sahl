@@ -11,6 +11,7 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { adminVerificationRouter, verificationRouter } from './modules/verification/verification.routes.js';
 import { providerRouter } from './modules/provider/provider.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
+import { accountRouter } from './modules/account/account.routes.js';
 import { providerDashboardRouter } from './modules/dashboard/provider.dashboard.routes.js';
 import { adminOverviewRouter } from './modules/dashboard/admin.overview.routes.js';
 import { adminPhoneRouter } from './modules/dashboard/admin.phone.routes.js';
@@ -90,6 +91,7 @@ export function createApp(): Express {
   app.use('/api/v1', complaintRouter);
   app.use('/api/v1/admin', adminComplaintRouter);
   app.use('/api/v1/me', dashboardRouter);
+  app.use('/api/v1/me', accountRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

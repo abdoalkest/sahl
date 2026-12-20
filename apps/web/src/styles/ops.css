@@ -624,3 +624,6 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 .info__stored p { margin-block: 0 14px; line-height: 1.9; }
 .pages__row { display: grid; gap: 3px; min-inline-size: 0; }
 .pages__meta { display: block; font-size: 13px; color: var(--ink-soft, #6b6459); }
+
+.account__danger { display: grid; gap: 12px; max-inline-size: 420px; }
+.account__closed { display: grid; gap: 8px; }

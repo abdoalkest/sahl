@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { idempotent } from '../../lib/idempotency.js';
 
 /**
  * Cafe codes. A student takes a code for a cafe's offer, the cafe types the code
@@ -81,6 +82,7 @@ cafeStudentRouter.get(
 
 cafeStudentRouter.post(
   '/cafe-codes',
+  idempotent('CAFE_CODE'),
   asyncHandler(async (req, res) => {
     const parsed = z.object({ offerId: z.string().min(1) }).safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);

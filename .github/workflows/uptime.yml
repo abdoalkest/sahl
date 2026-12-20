@@ -2,6 +2,10 @@ name: Uptime
 
 # A free check-in: if the API stops answering, the job fails and GitHub sends
 # the owner an email. No external monitoring service, no card.
+#
+# Readiness is the thing that matters here: `/health/ready` answers 503 when the
+# database does not answer, so a database outage fails this job instead of
+# passing quietly. `/health/live` is only the process saying it is up.
 on:
   schedule:
     - cron: '*/30 * * * *'
@@ -11,14 +15,22 @@ jobs:
   health:
     runs-on: ubuntu-latest
     steps:
-      - name: The API answers and the database is reachable
+      - name: The API is ready to serve, database included
         run: |
-          body=$(curl -sS --max-time 20 -w '\n%{http_code}' https://sahl-api-v2.vercel.app/api/v1/health)
+          body=$(curl -sS --max-time 20 -w '\n%{http_code}' https://sahl-api-v2.vercel.app/api/v1/health/ready)
           code=$(printf '%s' "$body" | tail -n1)
           payload=$(printf '%s' "$body" | head -n -1)
           echo "$payload"
-          test "$code" = "200" || { echo "health answered $code"; exit 1; }
-          printf '%s' "$payload" | grep -q '"database":"configured"' || { echo "database is not configured"; exit 1; }
+          test "$code" = "200" || { echo "ready answered $code"; exit 1; }
+          printf '%s' "$payload" | grep -q '"database":"connected"' || { echo "the database is not connected"; exit 1; }
+          printf '%s' "$payload" | grep -q '"status":"ok"' || { echo "the API reports degraded"; exit 1; }
+
+      - name: The process is alive
+        run: |
+          body=$(curl -sS --max-time 20 -w '\n%{http_code}' https://sahl-api-v2.vercel.app/api/v1/health/live)
+          code=$(printf '%s' "$body" | tail -n1)
+          echo "$(printf '%s' "$body" | head -n -1)"
+          test "$code" = "200" || { echo "live answered $code"; exit 1; }
 
       - name: The web app serves its page
         run: |

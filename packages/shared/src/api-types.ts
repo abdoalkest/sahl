@@ -90,6 +90,14 @@ export type PublicHome = {
   };
 };
 
+export type LivenessReport = {
+  status: 'ok';
+  service: string;
+  version: string;
+  uptimeSeconds: number;
+  time: string;
+};
+
 export type HealthReport = {
   status: 'ok' | 'degraded';
   service: string;

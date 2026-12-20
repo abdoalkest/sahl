@@ -102,6 +102,161 @@ const tripInput = z.object({
  * A driver's trip. Draft first, then published - the same two-step the owner
  * side uses, and the same gate: no verified driver, no live ride.
  */
+/**
+ * The driver's cars. A driver can run more than one, and can correct a plate or
+ * a colour without losing the car. Anything that changes which car it is - the
+ * plate, the make, the model, the seats - sends it back for review, because the
+ * approval was given to a car, not to a name.
+ */
+const vehicleInput = z
+  .object({
+    make: z.string().trim().min(2).max(40),
+    model: z.string().trim().min(1).max(40),
+    year: z.coerce.number().int().min(1980).max(2100).nullish(),
+    plateNumber: z.string().trim().min(3).max(20),
+    color: z.string().trim().max(30).nullish(),
+    seats: z.coerce.number().int().min(1).max(20),
+  })
+  .strict();
+
+const VEHICLE_FIELDS = ['make', 'model', 'year', 'plateNumber', 'seats'] as const;
+
+async function driverProfileId(userId: string): Promise<string> {
+  const prisma = getPrisma();
+  if (!prisma) throw HttpError.databaseNotConfigured();
+  const profile = await prisma.driverProfile.upsert({ where: { userId }, update: {}, create: { userId } });
+  return profile.id;
+}
+
+providerRouter.get(
+  '/vehicles',
+  requireAuth,
+  requireRole('DRIVER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const profileId = await driverProfileId(req.auth!.userId);
+    const vehicles = await prisma.vehicle.findMany({
+      where: { driverProfileId: profileId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true, make: true, model: true, year: true, plateNumber: true, color: true,
+        seats: true, status: true, createdAt: true,
+        _count: { select: { trips: true } },
+      },
+    });
+    sendData(res, {
+      vehicles: vehicles.map(({ _count, ...vehicle }) => ({ ...vehicle, trips: _count.trips })),
+    });
+  }),
+);
+
+providerRouter.post(
+  '/vehicles',
+  requireAuth,
+  requireRole('DRIVER'),
+  asyncHandler(async (req, res) => {
+    const parsed = vehicleInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const input = parsed.data;
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const profileId = await driverProfileId(req.auth!.userId);
+    const taken = await prisma.vehicle.findUnique({ where: { plateNumber: input.plateNumber }, select: { id: true } });
+    if (taken) throw new HttpError(409, 'CONFLICT', 'That plate number is already registered.', { field: 'plateNumber' });
+    const vehicle = await prisma.vehicle.create({
+      data: {
+        driverProfileId: profileId,
+        make: input.make,
+        model: input.model,
+        year: input.year ?? null,
+        plateNumber: input.plateNumber,
+        color: input.color ?? null,
+        seats: input.seats,
+      },
+      select: { id: true, make: true, model: true, year: true, plateNumber: true, color: true, seats: true, status: true },
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.auth!.userId,
+        action: 'VEHICLE_ADDED',
+        entityType: 'Vehicle',
+        entityId: vehicle.id,
+        after: { plateNumber: vehicle.plateNumber, seats: vehicle.seats },
+      },
+    });
+    sendData(res, { vehicle }, 201);
+  }),
+);
+
+providerRouter.patch(
+  '/vehicles/:vehicleId',
+  requireAuth,
+  requireRole('DRIVER'),
+  asyncHandler(async (req, res) => {
+    const parsed = vehicleInput.partial().safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    if (Object.keys(parsed.data).length === 0) throw HttpError.validation([]);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const profileId = await driverProfileId(req.auth!.userId);
+    const current = await prisma.vehicle.findFirst({
+      where: { id: String(req.params.vehicleId), driverProfileId: profileId },
+      select: { id: true, plateNumber: true, seats: true, status: true },
+    });
+    /* Someone else's car is not "forbidden", it simply is not there. */
+    if (!current) throw new HttpError(404, 'NOT_FOUND', 'That car is not on your account.');
+
+    const input = parsed.data;
+    if (input.plateNumber && input.plateNumber !== current.plateNumber) {
+      const taken = await prisma.vehicle.findUnique({ where: { plateNumber: input.plateNumber }, select: { id: true } });
+      if (taken) throw new HttpError(409, 'CONFLICT', 'That plate number is already registered.', { field: 'plateNumber' });
+    }
+
+    /* Seats already sold on a trip that has not left yet are a promise. */
+    const seats = input.seats ?? current.seats;
+    const bookedOnOneTrip = await prisma.rideTrip.findFirst({
+      where: { vehicleId: current.id, departAt: { gt: new Date() }, status: 'PUBLISHED', seatsBooked: { gt: seats } },
+      select: { seatsBooked: true },
+    });
+    if (bookedOnOneTrip) {
+      throw new HttpError(409, 'CONFLICT', 'A published trip in this car already sells more seats than that.', {
+        field: 'seats',
+        seatsBooked: bookedOnOneTrip.seatsBooked,
+      });
+    }
+    const identityChanged = VEHICLE_FIELDS.some(
+      (field) => input[field] !== undefined && String(input[field] ?? '') !== String((current as Record<string, unknown>)[field] ?? ''),
+    );
+    const vehicle = await prisma.vehicle.update({
+      where: { id: current.id },
+      data: {
+        ...(input.make !== undefined ? { make: input.make } : {}),
+        ...(input.model !== undefined ? { model: input.model } : {}),
+        ...(input.year !== undefined ? { year: input.year ?? null } : {}),
+        ...(input.plateNumber !== undefined ? { plateNumber: input.plateNumber } : {}),
+        ...(input.color !== undefined ? { color: input.color ?? null } : {}),
+        ...(input.seats !== undefined ? { seats: input.seats } : {}),
+        ...(identityChanged ? { status: 'PENDING_REVIEW' as const } : {}),
+      },
+      select: { id: true, make: true, model: true, year: true, plateNumber: true, color: true, seats: true, status: true },
+    });
+    if (identityChanged) {
+      await prisma.auditLog.create({
+        data: {
+          actorId: req.auth!.userId,
+          action: 'VEHICLE_UPDATED',
+          entityType: 'Vehicle',
+          entityId: vehicle.id,
+          before: { plateNumber: current.plateNumber, seats: current.seats, status: current.status },
+          after: { plateNumber: vehicle.plateNumber, seats: vehicle.seats, status: vehicle.status },
+        },
+      });
+    }
+    sendData(res, { vehicle });
+  }),
+);
+
 providerRouter.post(
   '/trips',
   requireAuth,

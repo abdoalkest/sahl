@@ -349,6 +349,13 @@ export type Activity = { bookings: ActivityBooking[]; requests: ActivityRequest[
 export type NotificationRow = { id: string; type: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string; readAt: string | null; createdAt: string };
 export type MyProfile = { id: string; fullName: string; email: string; phone: string; role: string; preferredLocale: 'AR' | 'EN'; emailVerified: boolean; phoneVerified: boolean; createdAt: string };
 
+const patchJson = <T>(path: string, body?: unknown) =>
+  catalogRequest<T>(path, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+
 const postJson = <T>(path: string, body?: unknown) =>
   catalogRequest<T>(path, {
     method: 'POST',
@@ -356,9 +363,34 @@ const postJson = <T>(path: string, body?: unknown) =>
     body: JSON.stringify(body ?? {}),
   });
 
+
+export type VehicleRow = {
+  id: string;
+  make: string;
+  model: string;
+  year: number | null;
+  plateNumber: string;
+  color: string | null;
+  seats: number;
+  status: string;
+  trips: number;
+};
+
+export type VehicleInput = {
+  make: string;
+  model: string;
+  year?: number | null;
+  plateNumber: string;
+  color?: string | null;
+  seats: number;
+};
+
 export const api = {
   bookRide: (body: { tripId: string; seats: number; note?: string }) =>
     postJson<{ booking: { id: string; reference: string; status: string; seats: number; totalAmount: string } }>('/me/ride-bookings', body),
+  vehicles: () => catalogRequest<{ vehicles: VehicleRow[] }>('/provider/vehicles'),
+  addVehicle: (body: VehicleInput) => postJson<{ vehicle: VehicleRow }>('/provider/vehicles', body),
+  updateVehicle: (id: string, body: Partial<VehicleInput>) => patchJson<{ vehicle: VehicleRow }>(`/provider/vehicles/${id}`, body),
   cancelRide: (id: string) => postJson<{ booking: { id: string; status: string } }>(`/me/ride-bookings/${id}/cancel`),
   requestHousing: (body: { propertyId: string; message?: string; contactPhone: string; preferredMoveIn?: string }) =>
     postJson<{ request: { id: string; reference: string; status: string } }>('/me/housing-requests', body),

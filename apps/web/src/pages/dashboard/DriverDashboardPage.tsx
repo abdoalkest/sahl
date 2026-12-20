@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type DriverDashboard } from '../../lib/api';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { VehiclesPanel } from './VehiclesPanel';
 import { TRIP, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
 
 export function DriverDashboardPage() {
@@ -161,7 +162,7 @@ export function DriverDashboardPage() {
               <span>
                 <b>{data.driver.vehicle.make} {data.driver.vehicle.model}</b>
                 {' · '}
-                {data.driver.vehicle.plateNumber}
+                <bdi>{data.driver.vehicle.plateNumber}</bdi>
                 {' · '}
                 {L(`${data.driver.vehicle.seats} كرسي`, `${data.driver.vehicle.seats} seats`)}
               </span>
@@ -179,6 +180,16 @@ export function DriverDashboardPage() {
     >
       {state.status === 'loading' && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
+
+      <OpsSection
+        title={L('عربياتك', 'Your cars')}
+        note={L(
+          'عربية واحدة أو أكتر. تعديل بيانات العربية بيرجعها للمراجعة.',
+          'One car or more. Editing a car sends it back for review.',
+        )}
+      >
+        <VehiclesPanel />
+      </OpsSection>
 
       <OpsSection
         title={L('انشر رحلة', 'Publish a ride')}

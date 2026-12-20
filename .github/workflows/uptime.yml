@@ -6,9 +6,14 @@ name: Uptime
 # Readiness is the thing that matters here: `/health/ready` answers 503 when the
 # database does not answer, so a database outage fails this job instead of
 # passing quietly. `/health/live` is only the process saying it is up.
+#
+# The schedule is OFF until production runs the current code (review, 20 Dec
+# 2026). The deployed API predates `/health/ready`, so every half hour this job
+# failed and mailed the owner about a build nobody had shipped yet. Turn the
+# cron back on the moment a deploy succeeds — the job is otherwise ready.
 on:
-  schedule:
-    - cron: '*/30 * * * *'
+  # schedule:
+  #   - cron: '*/30 * * * *'
   workflow_dispatch:
 
 jobs:

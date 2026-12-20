@@ -35,13 +35,17 @@ it hangs off real accounts and survives a test run.
 | `idempotency_keys` | 24 hours | A retry window, not a record. |
 | `rate_limit_hits` | 24 hours | Throttling needs the last few minutes, not the last month. |
 | `ai_usage_logs`, `ai_messages` | 90 days | Enough to see what the assistant was asked, without keeping transcripts forever. |
+| `notifications` | 180 days | A notice is for the person, not the record. |
+| `image_assets` | 30 days, and only when nothing points at the picture | A shop's cover can be a year old and still be its face, so usage decides, not age. |
+| Hidden `reviews` | 1 year | Off the site already, and the author asked to be gone. |
 
     npm run retention:dry    # what would go
     npm run retention        # remove it
 
-The script is `scripts/audit-retention.mjs`, and `apps/api/test/retention.mjs`
-proves both windows on rows the test owns. Nothing else is touched: orders,
-bookings, complaints and the audit trail of who did what are business records.
+The script is `scripts/retention.mjs` — one script, one policy, and the only
+place these windows are written in code. `apps/api/test/retention.mjs` proves the
+audit windows and the image rule on rows the test owns: an image a live listing
+still points at stays even when it is old, and one nothing points at goes.
 
 Run it monthly, or when the log table starts to feel heavy. It is safe to run
 twice.
@@ -80,7 +84,7 @@ enough to plan for:
 | Table | What grows it | What keeps it bounded |
 | --- | --- | --- |
 | `image_assets` | provider uploads (max 3 MB each, capped per account) | a cap per account on uploads, and the retention script removes assets whose owner deleted them |
-| `idempotency_keys` | every write that carries a key | 24 hours, then `scripts/audit-retention.mjs` removes them |
+| `idempotency_keys` | every write that carries a key | 24 hours, then `scripts/retention.mjs` removes them |
 | `ai_usage_logs`, `ai_messages`, `ai_conversations` | assistant use | 90 days in the retention script |
 | `rate_limit_hits` | every throttled request | 24 hours in the retention script |
 | `audit_logs`, `user_sessions`, `verification_codes` | normal traffic | the retention windows at the top of this file |

@@ -22,20 +22,45 @@ const day = 24 * hour;
 const opens = new Date(now.getTime() - 2 * hour);
 const closes = new Date(now.getTime() + 60 * day);
 
-const account = async (email) => {
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) throw new Error(`no account for ${email} — run scripts/ci-seed.mjs or create it first`);
+/** A stable pseudo-random number from a string, so a rerun keeps the same phone. */
+function hash(text) {
+  let value = 0;
+  for (const char of text) value = (value * 31 + char.charCodeAt(0)) % 100000000;
+  return value;
+}
+
+/**
+ * The account a piece of the catalogue hangs off. The seeder makes it if it is
+ * missing, so it runs against any database — a fresh one, the `test` branch, or
+ * production — without anyone having to seed something else first. Every address
+ * is on the project's own domain: nothing here is a real person's mailbox.
+ */
+const account = async (email, role, fullName) => {
+  const user = await prisma.user.upsert({
+    where: { email },
+    update: { role, status: 'ACTIVE', deletedAt: null, emailVerifiedAt: now, phoneVerifiedAt: now },
+    create: {
+      email,
+      phone: `+2010${String(hash(email)).padStart(8, '0')}`,
+      passwordHash: 'demo-catalog-not-a-login',
+      fullName,
+      role,
+      status: 'ACTIVE',
+      emailVerifiedAt: now,
+      phoneVerifiedAt: now,
+    },
+  });
   return user;
 };
 
-const admin = await account('admin@sahl.eg');
-const fathy = await account('ahmed.fathy@sahl.eg');
-const mansour = await account('hala.mansour@sahl.eg');
-const sherif = await account('mahmoud.elsherif@sahl.eg');
-const amr = await account('amr.abdelal@sahl.eg');
-const samia = await account('samia.abdelhamid@sahl.eg');
-const elsayed = await account('mahmoud.elsayed@sahl.eg');
-const landlord = await account('owner@sahl.eg');
+const admin = await account('admin@sahl.eg', 'ADMIN', 'إدارة سهل');
+const fathy = await account('ahmed.fathy@sahl.eg', 'RESTAURANT_OWNER', 'أحمد فتحي');
+const mansour = await account('hala.mansour@sahl.eg', 'RESTAURANT_OWNER', 'هالة منصور');
+const sherif = await account('mahmoud.elsherif@sahl.eg', 'PROPERTY_OWNER', 'محمود الشريف');
+const amr = await account('amr.abdelal@sahl.eg', 'PROPERTY_OWNER', 'عمرو عبد العال');
+const samia = await account('samia.abdelhamid@sahl.eg', 'PROPERTY_OWNER', 'سامية عبد الحميد');
+const elsayed = await account('mahmoud.elsayed@sahl.eg', 'DRIVER', 'محمود السيد');
+const landlord = await account('owner@sahl.eg', 'PROPERTY_OWNER', 'صاحب سكن');
 
 /** A desk approval, so the shop or car is allowed to show up in public lists. */
 const verify = async (user, role) => {
@@ -239,7 +264,6 @@ for (const shop of shops) {
    trips over the next ten days. */
 const drivers = [
   { user: elsayed, city: 'طنطا', cars: [['تويوتا', 'كورولا', 2019, 'س ط د ٤٢٨١', 'WHITE', 4]] },
-  { user: await account('abdoalkest1@gmail.com'), city: 'طنطا', cars: [] },
 ];
 /* A second and third driver, so the board is not one person's calendar. */
 const extraDrivers = [
@@ -247,14 +271,7 @@ const extraDrivers = [
   { email: 'driver.gharbia@sahl.eg', name: 'مصطفى الشريف', phone: '+201009876543', cars: [['شيفروليه', 'لانوس', 2018, 'ر ب ع ٣٥٢٦', 'BLUE', 4]] },
 ];
 for (const extra of extraDrivers) {
-  const user = await prisma.user.upsert({
-    where: { email: extra.email },
-    update: { role: 'DRIVER', status: 'ACTIVE', emailVerifiedAt: now, phoneVerifiedAt: now },
-    create: {
-      email: extra.email, phone: extra.phone, passwordHash: 'demo-catalog-not-a-login',
-      fullName: extra.name, role: 'DRIVER', status: 'ACTIVE', emailVerifiedAt: now, phoneVerifiedAt: now,
-    },
-  });
+  const user = await account(extra.email, 'DRIVER', extra.name);
   await verify(user, 'DRIVER');
   drivers.push({ user, city: 'طنطا', cars: extra.cars });
 }

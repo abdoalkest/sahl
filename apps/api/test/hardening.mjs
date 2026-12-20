@@ -94,27 +94,55 @@ async function person(role, extra = {}) {
 try {
   /* ------------------------------------------------ SEC-11: the code is an HMAC */
   {
-    const student = await person('STUDENT');
-    const issued = await call(null, '/auth/password/forgot', 'POST', { email: (await prisma.user.findUniqueOrThrow({ where: { id: student }, select: { email: true } })).email });
-    check('a reset code is accepted for a real account', issued.status === 200 || issued.status === 202, String(issued.status));
-
-    const row = await prisma.verificationCode.findFirst({
-      where: { userId: student, purpose: 'PASSWORD_RESET' },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, codeHash: true },
+    /* Registering a student is the one path that hands the code back while
+       ALLOW_CODE_ECHO is on, so the test can hold the real six digits and work
+       out what the stored hash must be. Comparing against a made-up code (the
+       old version of this test did) passes whatever the server stores. */
+    const email = `hard-hmac-${tag}@example.invalid`;
+    const signUp = await call(null, '/auth/register', 'POST', {
+      role: 'STUDENT',
+      fullName: 'فحص HMAC',
+      email,
+      phone: phone(),
+      password: 'Hardening2026pass',
+      city: 'طنطا',
+      university: 'جامعة طنطا',
+      faculty: 'حاسبات ومعلومات',
+      academicYear: 'الثانية',
+      studentNumber: `2026${tag.slice(0, 5)}`,
     });
+    check('a student registers and the code comes back', signUp.status === 201, `${signUp.status} ${JSON.stringify(signUp.body).slice(0, 120)}`);
+
+    const issuedCode = signUp.body?.data?.devCodes?.email ?? null;
+    check('the response carries the real email code', /^\d{6}$/.test(String(issuedCode)), String(issuedCode).slice(0, 12));
+
+    const student = signUp.body?.data?.user?.id ?? null;
+    if (student) made.users.push(student);
+
+    const row = student
+      ? await prisma.verificationCode.findFirst({
+          where: { userId: student, purpose: 'EMAIL_VERIFICATION' },
+          orderBy: { createdAt: 'desc' },
+          select: { codeHash: true },
+        })
+      : null;
     check('a code row was written', !!row, 'none');
 
-    if (row) {
-      const plain = createHash('sha256').update('000000:' + student + ':PASSWORD_RESET').digest('hex');
-      check('the stored hash is not a bare SHA-256 of the code', row.codeHash !== plain, 'plain sha256 shape');
-      check('the stored hash is 64 hex characters', /^[0-9a-f]{64}$/.test(row.codeHash), row.codeHash.slice(0, 16));
+    if (row && issuedCode && student) {
+      const material = `${issuedCode}:${student}:EMAIL_VERIFICATION`;
+      const bare = createHash('sha256').update(material).digest('hex');
+
       if (PEPPER) {
-        /* The test can compute what the HMAC should look like only because it
-           holds the pepper; the point is that the hash depends on the secret. */
-        const withPepper = createHmac('sha256', PEPPER).update('123456:' + student + ':PASSWORD_RESET').digest('hex');
-        const withoutPepper = createHash('sha256').update('123456:' + student + ':PASSWORD_RESET').digest('hex');
-        check('the pepper changes the hash', withPepper !== withoutPepper, 'pepper had no effect');
+        check('the stored hash is not a bare SHA-256 of the code', row.codeHash !== bare, 'plain sha256 shape');
+        /* The test holds the pepper because the runner started the API with it;
+           the point is that the stored value is exactly that HMAC — which it can
+           only be if the server used the secret. */
+        const expected = createHmac('sha256', PEPPER).update(material).digest('hex');
+        check('the stored hash is the HMAC under the pepper', row.codeHash === expected, `${row.codeHash.slice(0, 12)} vs ${expected.slice(0, 12)}`);
+        const otherPepper = createHmac('sha256', `${PEPPER}-something-else`).update(material).digest('hex');
+        check('a different pepper produces a different hash', otherPepper !== row.codeHash, 'pepper had no effect');
+      } else {
+        console.log('  ..   CODE_PEPPER is not set for this run, so the HMAC cannot be recomputed');
       }
     }
   }

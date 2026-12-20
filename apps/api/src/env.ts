@@ -35,6 +35,18 @@ if (!parsed.success) {
   throw new Error(`Invalid environment:\n${issues.join('\n')}`);
 }
 
+/* In production the pepper is not optional. Without it a six-digit code is
+   protected by nothing but its own shortness: anyone holding a copy of the
+   database can hash a million candidates and read every live code. A deployment
+   that cannot keep that promise should not start — a silent fall back to a bare
+   hash is the one failure nobody would notice. */
+if (parsed.data.NODE_ENV === 'production' && !parsed.data.CODE_PEPPER) {
+  throw new Error(
+    'CODE_PEPPER is required in production: verification codes are stored as an HMAC keyed by it. ' +
+      'Set it in the environment (16 characters or more) and start again.',
+  );
+}
+
 export const env = {
   nodeEnv: parsed.data.NODE_ENV,
   port: parsed.data.PORT,

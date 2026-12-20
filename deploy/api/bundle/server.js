@@ -21818,11 +21818,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router19;
+    module2.exports = Router20;
     module2.exports.Route = Route;
-    function Router19(options) {
-      if (!(this instanceof Router19)) {
-        return new Router19(options);
+    function Router20(options) {
+      if (!(this instanceof Router20)) {
+        return new Router20(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21836,9 +21836,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router19.prototype = function() {
+    Router20.prototype = function() {
     };
-    Router19.prototype.param = function param(name, fn) {
+    Router20.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21858,7 +21858,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router19.prototype.handle = function handle(req, res, callback) {
+    Router20.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21992,7 +21992,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router19.prototype.use = function use(handler) {
+    Router20.prototype.use = function use(handler) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler !== "function") {
@@ -22025,7 +22025,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router19.prototype.route = function route(path2) {
+    Router20.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -22039,7 +22039,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router19.prototype.listRoutes = function listRoutes() {
+    Router20.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -22059,7 +22059,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router19.prototype[method] = function(path2) {
+      Router20.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22233,7 +22233,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("path").resolve;
     var once = require_once();
-    var Router19 = require_router();
+    var Router20 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
@@ -22249,7 +22249,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router19({
+            router = new Router20({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24922,7 +24922,7 @@ var require_express = __commonJS({
     var EventEmitter = require("events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router19 = require_router();
+    var Router20 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24944,8 +24944,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router19.Route;
-    exports2.Router = Router19;
+    exports2.Route = Router20.Route;
+    exports2.Router = Router20;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -27584,9 +27584,9 @@ function stringifyPrimitive(value) {
     return `"${value}"`;
   return `${value}`;
 }
-function optionalKeys(shape3) {
-  return Object.keys(shape3).filter((k) => {
-    return shape3[k]._zod.optin !== void 0 && shape3[k]._zod.optout === "optional";
+function optionalKeys(shape4) {
+  return Object.keys(shape4).filter((k) => {
+    return shape4[k]._zod.optin !== void 0 && shape4[k]._zod.optout === "optional";
   });
 }
 function pick(schema, mask) {
@@ -27624,33 +27624,33 @@ function omit(schema, mask) {
   mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)).filter((key) => !omitted.has(key)));
   return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
 }
-function extend(schema, shape3) {
-  if (!isPlainObject(shape3)) {
+function extend(schema, shape4) {
+  if (!isPlainObject(shape4)) {
     throw new Error("Invalid input to extend: expected a plain object");
   }
   const checks = schema._zod.def.checks;
   const hasChecks = checks && checks.length > 0;
   if (hasChecks) {
     const existingShape = sourceShape(schema);
-    for (const key of Reflect.ownKeys(shape3)) {
+    for (const key of Reflect.ownKeys(shape4)) {
       if (Object.getOwnPropertyDescriptor(existingShape, key) !== void 0) {
         throw new Error("Cannot overwrite keys on object schemas containing refinements. Use `.safeExtend()` instead.");
       }
     }
   }
-  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape3) }));
+  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape4) }));
 }
-function extended(schema, shape3) {
+function extended(schema, shape4) {
   const newShape = {};
   mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)));
-  mirrorProps(newShape, shape3);
+  mirrorProps(newShape, shape4);
   return newShape;
 }
-function safeExtend(schema, shape3) {
-  if (!isPlainObject(shape3)) {
+function safeExtend(schema, shape4) {
+  if (!isPlainObject(shape4)) {
     throw new Error("Invalid input to safeExtend: expected a plain object");
   }
-  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape3) }));
+  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape4) }));
 }
 function merge(a, b) {
   if (!b?._zod?.def) {
@@ -30648,10 +30648,10 @@ var init_schemas = __esm({
       }
       const _normalized = cached(() => normalizeDef(def));
       defineLazyInternal(inst, "propValues", (zod) => {
-        const shape3 = zod.def.shape;
+        const shape4 = zod.def.shape;
         const propValues = {};
-        for (const key in shape3) {
-          const field = shape3[key]._zod;
+        for (const key in shape4) {
+          const field = shape4[key]._zod;
           if (field.values) {
             if (!Object.prototype.hasOwnProperty.call(propValues, key)) {
               assignProp(propValues, key, /* @__PURE__ */ new Set());
@@ -30683,7 +30683,7 @@ var init_schemas = __esm({
         }
         payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
         const proms = [];
-        const shape3 = value.shape;
+        const shape4 = value.shape;
         const abortEarly = ctx?.abortEarly;
         let seen = payload.issues.length;
         for (const key of value.allKeys) {
@@ -30694,7 +30694,7 @@ var init_schemas = __esm({
           }
           if (key === "__proto__")
             continue;
-          const el = shape3[key];
+          const el = shape4[key];
           const optin = el._zod.optin;
           const optout = el._zod.optout;
           const r = el._zod.run({ value: input2[key], issues: [] }, ctx);
@@ -30715,10 +30715,10 @@ var init_schemas = __esm({
       const superParse = inst._zod.parse;
       const _normalized = cached(() => normalizeDef(def));
       const memo2 = globalConfig.memoizer;
-      const generateFastpass = (shape3) => {
+      const generateFastpass = (shape4) => {
         const normalized = _normalized.value;
         const syms = normalized.symbolKeys;
-        const doc = new Doc(["payload", "ctx"], { shape: shape3, inst, memo: memo2, syms });
+        const doc = new Doc(["payload", "ctx"], { shape: shape4, inst, memo: memo2, syms });
         const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
         const prefixStr = (id2, k) => `
           let ${id2}_ab = false;
@@ -30745,7 +30745,7 @@ var init_schemas = __esm({
           const id2 = ids[key];
           const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
           const isPresent = `${k} in input`;
-          const schema = shape3[key];
+          const schema = shape4[key];
           const optin = schema?._zod?.optin;
           const isOptionalIn = optin !== void 0;
           const isOptionalOut = schema?._zod?.optout === "optional";
@@ -31780,7 +31780,7 @@ function isRecursive(inst, stack, resolve) {
         result = answer;
     }
   };
-  const shape3 = (sh, spread) => {
+  const shape4 = (sh, spread) => {
     let answer = NONE;
     for (const key of Reflect.ownKeys(sh)) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
@@ -31801,7 +31801,7 @@ function isRecursive(inst, stack, resolve) {
   switch (kind) {
     case "object": {
       const raw = rawShape(def);
-      merge2(raw ? shape3(raw, true) : ASSUMED);
+      merge2(raw ? shape4(raw, true) : ASSUMED);
       check2(def.catchall);
       break;
     }
@@ -40453,12 +40453,12 @@ function generatePropertiesChecks(doc, ctx, def, accessor) {
     throw new ZodCompileUnsupportedError(`check with a custom "when" condition`);
   }
   doc.write(`if (${accessor} == null) return INVALID;`);
-  const shape3 = def.shape;
-  for (const key of Reflect.ownKeys(shape3)) {
+  const shape4 = def.shape;
+  for (const key of Reflect.ownKeys(shape4)) {
     const keyExpr = typeof key === "symbol" ? addConstant(ctx, key) : esc(key);
     const inputVar = newVar(ctx);
     doc.write(`const ${inputVar} = ${accessor}[${keyExpr}];`);
-    compileChild(doc, ctx, shape3[key], inputVar, false);
+    compileChild(doc, ctx, shape4[key], inputVar, false);
   }
 }
 function generatePropertyCheck(doc, ctx, def, accessor) {
@@ -40814,13 +40814,13 @@ function generateDateCheck(doc, accessor) {
 function generateObjectCheck(doc, ctx, schema, accessor, buildsValue = true) {
   const def = schema._zod.def;
   doc.write(`if (typeof ${accessor} !== "object" || ${accessor} === null || Array.isArray(${accessor})) return INVALID;`);
-  const shape3 = def.shape;
-  const keys2 = Object.keys(shape3);
-  const symbolKeys = Object.getOwnPropertySymbols(shape3);
+  const shape4 = def.shape;
+  const keys2 = Object.keys(shape4);
+  const symbolKeys = Object.getOwnPropertySymbols(shape4);
   const allKeys = symbolKeys.length ? [...keys2, ...symbolKeys] : keys2;
   const keyExpr = (k) => typeof k === "symbol" ? addConstant(ctx, k) : esc(k);
   const propKey = (k) => typeof k === "symbol" ? `[${keyExpr(k)}]` : esc(k);
-  const propShape = shape3;
+  const propShape = shape4;
   if (keys2.includes("__proto__")) {
     throw new ZodCompileUnsupportedError('object shape key "__proto__"');
   }
@@ -42380,10 +42380,10 @@ function _property(property, schema, params) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _properties(shape3, params) {
+function _properties(shape4, params) {
   return new $ZodCheckProperties({
     check: "properties",
-    shape: shape3,
+    shape: shape4,
     ...normalizeParams(params)
   });
 }
@@ -43784,21 +43784,21 @@ var init_json_schema_processors = __esm({
     objectProcessor = (schema, ctx, _json, params) => {
       const json2 = _json;
       const def = schema._zod.def;
-      const shape3 = def.shape;
-      const symbolKeys = Object.getOwnPropertySymbols(shape3);
+      const shape4 = def.shape;
+      const symbolKeys = Object.getOwnPropertySymbols(shape4);
       if (symbolKeys.length && handleUnrepresentable(schema, ctx, json2, params, "Symbol keys cannot be represented in JSON Schema")) {
         return;
       }
       json2.type = "object";
       json2.properties = {};
-      for (const key in shape3) {
-        assignProp(json2.properties, key, processSchema(shape3[key], ctx, {
+      for (const key in shape4) {
+        assignProp(json2.properties, key, processSchema(shape4[key], ctx, {
           ...params,
           path: [...params.path, "properties", key]
         }));
       }
       const requiredKeys = [];
-      for (const key of Object.keys(shape3)) {
+      for (const key of Object.keys(shape4)) {
         const field = def.shape[key];
         if (ctx.io === "input" ? inputOptin(field) === void 0 : field._zod.optout === void 0) {
           requiredKeys.push(key);
@@ -44986,29 +44986,29 @@ function array(element, params) {
   return _array(ZodArray, element, params);
 }
 function keyof(schema) {
-  const shape3 = schema._zod.def.shape;
-  return _enum2(Object.keys(shape3));
+  const shape4 = schema._zod.def.shape;
+  return _enum2(Object.keys(shape4));
 }
-function object(shape3, params) {
+function object(shape4, params) {
   const def = {
     type: "object",
-    shape: shape3 ?? {},
+    shape: shape4 ?? {},
     ...util_exports.normalizeParams(params)
   };
   return new ZodObject(def);
 }
-function strictObject(shape3, params) {
+function strictObject(shape4, params) {
   return new ZodObject({
     type: "object",
-    shape: shape3,
+    shape: shape4,
     catchall: never(),
     ...util_exports.normalizeParams(params)
   });
 }
-function looseObject(shape3, params) {
+function looseObject(shape4, params) {
   return new ZodObject({
     type: "object",
-    shape: shape3,
+    shape: shape4,
     catchall: unknown(),
     ...util_exports.normalizeParams(params)
   });
@@ -46280,8 +46280,8 @@ var init_schemas2 = __esm({
     ZodInstanceOf = /* @__PURE__ */ $constructor("ZodInstanceOf", (inst, def) => {
       ZodCustom.init(inst, def);
     }, {
-      properties(shape3, params) {
-        return this.check(_properties(shape3, params));
+      properties(shape4, params) {
+        return this.check(_properties(shape4, params));
       }
     });
     stringbool = (...args) => _stringbool({
@@ -46743,13 +46743,13 @@ function convertBaseSchema(schema, ctx) {
       break;
     }
     case "object": {
-      const shape3 = {};
+      const shape4 = {};
       const properties = schema.properties || {};
       const requiredSet = new Set(schema.required || []);
       const additionalSchema = typeof schema.additionalProperties === "object" ? convertSchema(schema.additionalProperties, ctx) : void 0;
       for (const [key, propSchema] of Object.entries(properties)) {
         const propZodSchema = convertSchema(propSchema, ctx);
-        assignProp(shape3, key, requiredSet.has(key) ? propZodSchema : propZodSchema.optional());
+        assignProp(shape4, key, requiredSet.has(key) ? propZodSchema : propZodSchema.optional());
       }
       if (schema.patternProperties) {
         const patternProps = schema.patternProperties;
@@ -46761,8 +46761,8 @@ function convertBaseSchema(schema, ctx) {
           looseRecords.push(z.looseRecord(keySchema, patternValue));
         }
         const schemasToIntersect = [];
-        if (Object.keys(shape3).length > 0) {
-          schemasToIntersect.push(z.object(shape3).passthrough());
+        if (Object.keys(shape4).length > 0) {
+          schemasToIntersect.push(z.object(shape4).passthrough());
         }
         schemasToIntersect.push(...looseRecords);
         if (schemasToIntersect.length === 0) {
@@ -46777,7 +46777,7 @@ function convertBaseSchema(schema, ctx) {
           zodSchema = result;
         }
         if (schema.additionalProperties === false) {
-          const propertyKeys = Object.keys(shape3);
+          const propertyKeys = Object.keys(shape4);
           const patterns = patternKeys.map((p) => new RegExp(p));
           const basePatternSchema = zodSchema;
           zodSchema = zodSchema.check((payload) => {
@@ -46802,7 +46802,7 @@ function convertBaseSchema(schema, ctx) {
           });
         }
       } else {
-        const objectSchema = z.object(shape3);
+        const objectSchema = z.object(shape4);
         if (schema.additionalProperties === false) {
           zodSchema = objectSchema.strict();
         } else if (additionalSchema) {
@@ -47997,7 +47997,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 
 // apps/api/src/app.ts
-var import_express19 = __toESM(require_express2(), 1);
+var import_express20 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // node_modules/helmet/index.mjs
@@ -54338,12 +54338,138 @@ adminReviewsRouter.post(
   })
 );
 
-// apps/api/src/modules/ai/ai.routes.ts
+// apps/api/src/modules/dashboard/inbox.routes.ts
 var import_express17 = __toESM(require_express2(), 1);
 init_zod();
 init_prisma();
 init_http();
-var aiRouter = (0, import_express17.Router)();
+var inboxRouter = (0, import_express17.Router)();
+inboxRouter.use(requireAuth, requireRole("ADMIN"));
+var TABLE2 = "contact_message_events";
+var ENSURE_SQL2 = `
+  CREATE TABLE IF NOT EXISTS ${TABLE2} (
+    id         text        PRIMARY KEY,
+    message_id text        NOT NULL REFERENCES contact_messages(id) ON DELETE CASCADE,
+    status     text        NOT NULL,
+    reply      text,
+    actor_id   text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS ${TABLE2}_message_idx ON ${TABLE2} (message_id, created_at);
+`;
+var ensured = false;
+async function ensure(prisma2) {
+  if (ensured) return;
+  for (const statement of ENSURE_SQL2.split(";")) {
+    const sql = statement.trim();
+    if (sql.length > 0) await prisma2.$executeRawUnsafe(sql);
+  }
+  ensured = true;
+}
+var SELECT_SQL = `
+  SELECT m.id, m."fullName" AS full_name, m.email, m.phone, m.topic, m.message,
+         m."handledAt" AS handled_at, m."createdAt" AS created_at,
+         COALESCE(e.status, 'NEW') AS status, e.reply, e.created_at AS replied_at
+  FROM contact_messages m
+  LEFT JOIN LATERAL (
+    SELECT status, reply, created_at FROM ${TABLE2} ev
+    WHERE ev.message_id = m.id ORDER BY ev.created_at DESC LIMIT 1
+  ) e ON true
+`;
+function shape3(row) {
+  return {
+    id: row.id,
+    fullName: row.full_name,
+    email: row.email,
+    phone: row.phone,
+    topic: row.topic,
+    message: row.message,
+    status: row.status ?? "NEW",
+    reply: row.reply,
+    repliedAt: row.replied_at?.toISOString() ?? null,
+    handledAt: row.handled_at?.toISOString() ?? null,
+    createdAt: row.created_at.toISOString()
+  };
+}
+inboxRouter.get(
+  "/contact-messages",
+  asyncHandler(async (req, res) => {
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    await ensure(prisma2);
+    const status = String(req.query.status ?? "ALL").toUpperCase();
+    const rows = await prisma2.$queryRawUnsafe(
+      `${SELECT_SQL} WHERE ($1 = 'ALL' OR COALESCE(e.status, 'NEW') = $1) ORDER BY m."createdAt" DESC LIMIT 60`,
+      status
+    );
+    const counts = await prisma2.$queryRawUnsafe(
+      `SELECT COALESCE(e.status,'NEW') AS status, count(*)::bigint AS count FROM contact_messages m
+       LEFT JOIN LATERAL (SELECT status FROM ${TABLE2} ev WHERE ev.message_id = m.id ORDER BY ev.created_at DESC LIMIT 1) e ON true
+       GROUP BY 1`
+    );
+    sendData(res, {
+      messages: rows.map(shape3),
+      counts: Object.fromEntries(counts.map((row) => [row.status, Number(row.count)]))
+    });
+  })
+);
+var decideInput = external_exports.object({
+  status: external_exports.enum(["NEW", "REPLIED", "CLOSED"]),
+  reply: external_exports.string().trim().max(2e3).optional()
+});
+inboxRouter.post(
+  "/contact-messages/:messageId/status",
+  asyncHandler(async (req, res) => {
+    const parsed2 = decideInput.safeParse(req.body);
+    if (!parsed2.success) throw HttpError.validation(parsed2.error.issues);
+    const prisma2 = getPrisma();
+    if (!prisma2) throw HttpError.databaseNotConfigured();
+    await ensure(prisma2);
+    const message = await prisma2.contactMessage.findUnique({
+      where: { id: String(req.params.messageId) },
+      select: { id: true, handledAt: true }
+    });
+    if (!message) throw HttpError.notFound("That message does not exist.");
+    const reply = parsed2.data.reply?.trim() ?? "";
+    if (parsed2.data.status === "REPLIED" && reply.length < 2) {
+      throw HttpError.validation([{ path: ["reply"], message: "Write what you answered." }]);
+    }
+    const id2 = `cme_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    await prisma2.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(
+        `INSERT INTO ${TABLE2} (id, message_id, status, reply, actor_id) VALUES ($1, $2, $3, $4, $5)`,
+        id2,
+        message.id,
+        parsed2.data.status,
+        reply.length > 0 ? reply : null,
+        req.auth.userId
+      );
+      await tx.contactMessage.update({
+        where: { id: message.id },
+        data: { handledAt: parsed2.data.status === "NEW" ? null : /* @__PURE__ */ new Date() }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "CONTACT_MESSAGE_STATUS",
+          entityType: "ContactMessage",
+          entityId: message.id,
+          after: { status: parsed2.data.status, reply: reply || null },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get("user-agent") ?? null
+        }
+      });
+    });
+    sendData(res, { message: { id: message.id, status: parsed2.data.status, reply: reply || null } });
+  })
+);
+
+// apps/api/src/modules/ai/ai.routes.ts
+var import_express18 = __toESM(require_express2(), 1);
+init_zod();
+init_prisma();
+init_http();
+var aiRouter = (0, import_express18.Router)();
 var askInput = external_exports.object({
   message: external_exports.string().trim().min(2).max(600),
   locale: external_exports.enum(["ar", "en"]).default("ar"),
@@ -54493,7 +54619,7 @@ function labelOf(service, ar) {
 }
 
 // apps/api/src/modules/complaints/complaint.routes.ts
-var import_express18 = __toESM(require_express2(), 1);
+var import_express19 = __toESM(require_express2(), 1);
 var import_node_crypto10 = require("crypto");
 var import_client4 = require("@prisma/client");
 init_zod();
@@ -54514,11 +54640,11 @@ var createInput = external_exports.object({
   category: external_exports.enum(CATEGORIES),
   description: external_exports.string().trim().min(10).max(1500)
 });
-var decideInput = external_exports.object({
+var decideInput2 = external_exports.object({
   decision: external_exports.enum(DECISIONS),
   resolution: external_exports.string().trim().max(1e3).optional()
 });
-var complaintRouter = (0, import_express18.Router)();
+var complaintRouter = (0, import_express19.Router)();
 complaintRouter.use(requireAuth);
 complaintRouter.post(
   "/me/complaints",
@@ -54592,7 +54718,7 @@ complaintRouter.get(
     });
   })
 );
-var adminComplaintRouter = (0, import_express18.Router)();
+var adminComplaintRouter = (0, import_express19.Router)();
 adminComplaintRouter.use(requireAuth, requireRole("ADMIN"));
 adminComplaintRouter.get(
   "/complaints",
@@ -54646,7 +54772,7 @@ adminComplaintRouter.post(
     const prisma2 = getPrisma();
     if (!prisma2) throw HttpError.databaseNotConfigured();
     const complaintId = String(req.params.complaintId);
-    const input2 = parse4(decideInput, req.body);
+    const input2 = parse4(decideInput2, req.body);
     if (input2.decision !== "IN_REVIEW" && !input2.resolution) {
       throw new HttpError(422, "VALIDATION_ERROR", "Write what was done before closing the complaint.");
     }
@@ -54734,7 +54860,7 @@ function sameOriginOnly(req, _res, next) {
 
 // apps/api/src/app.ts
 function createApp() {
-  const app2 = (0, import_express19.default)();
+  const app2 = (0, import_express20.default)();
   app2.disable("x-powered-by");
   app2.use(requestId);
   app2.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -54744,8 +54870,8 @@ function createApp() {
       credentials: true
     })
   );
-  app2.use(import_express19.default.json({ limit: "256kb" }));
-  app2.use(import_express19.default.urlencoded({ extended: false, limit: "256kb" }));
+  app2.use(import_express20.default.json({ limit: "256kb" }));
+  app2.use(import_express20.default.urlencoded({ extended: false, limit: "256kb" }));
   app2.use(
     "/api/v1",
     rate_limit_default({
@@ -54777,6 +54903,7 @@ function createApp() {
   app2.use("/api/v1", reviewsRouter);
   app2.use("/api/v1/public", publicReviewsRouter);
   app2.use("/api/v1/admin", adminReviewsRouter);
+  app2.use("/api/v1/admin", inboxRouter);
   app2.use("/api/v1", bookingRouter);
   app2.use("/api/v1", aiRouter);
   app2.use("/api/v1", complaintRouter);

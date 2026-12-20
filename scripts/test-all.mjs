@@ -74,6 +74,9 @@ const apiTypecheck = await run('npm', ['run', '-w', 'apps/api', 'typecheck']);
 const apiBuild = await run('npm', ['run', '-w', 'apps/api', 'build']);
 
 console.log('\n— web —');
+/* Static check, no browser needed: every srcSet variant imageProps() will ask
+   for has to exist, or the card renders a broken image. */
+const images = await run(process.execPath, [path.join(root, 'apps', 'web', 'test', 'image-variants.mjs')]);
 const typecheck = await run('npm', ['run', '-w', 'apps/web', 'typecheck']);
 const lint = await run('npm', ['run', '-w', 'apps/web', 'lint']);
 const build = await run('npm', ['run', '-w', 'apps/web', 'build']);
@@ -87,10 +90,11 @@ for (const row of results) {
 }
 console.log(`${apiTypecheck === 0 ? 'ok  ' : 'FAIL'}  api typecheck`);
 console.log(`${apiBuild === 0 ? 'ok  ' : 'FAIL'}  api build`);
+console.log(`${images === 0 ? 'ok  ' : 'FAIL'}  web image variants`);
 console.log(`${typecheck === 0 ? 'ok  ' : 'FAIL'}  web typecheck`);
 console.log(`${lint === 0 ? 'ok  ' : 'FAIL'}  web lint`);
 console.log(`${build === 0 ? 'ok  ' : 'FAIL'}  web build`);
 console.log('──────────────────────────────────────');
 console.log(`${results.length - failed.length}/${results.length} test files passed`);
 
-if (failed.length > 0 || apiTypecheck !== 0 || apiBuild !== 0 || typecheck !== 0 || lint !== 0 || build !== 0) process.exit(1);
+if (failed.length > 0 || apiTypecheck !== 0 || apiBuild !== 0 || images !== 0 || typecheck !== 0 || lint !== 0 || build !== 0) process.exit(1);

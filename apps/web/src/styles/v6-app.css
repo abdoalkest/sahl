@@ -1856,12 +1856,18 @@ textarea.sahl-input,
   will-change: transform, opacity;
 }
 
+/* Revealed by animation, not by a class something has to remember to add.
+   These used to sit at opacity 0 until a script added `.is-in`, and when that
+   script went away with the old home page every catalogue card stayed invisible
+   — the page said "6 units" and showed a blank space. An animation with
+   `both` ends visible on its own. */
+@keyframes sahl-reveal {
+  from { opacity: 0; transform: translate3d(0, 16px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
 [data-motion='full'] [data-reveal] {
-  opacity: 0;
-  transform: translate3d(0, 16px, 0);
-  transition:
-    opacity 0.6s cubic-bezier(0.2, 0.75, 0.2, 1) var(--d, 0ms),
-    transform 0.7s cubic-bezier(0.2, 0.75, 0.2, 1) var(--d, 0ms);
+  animation: sahl-reveal 0.7s cubic-bezier(0.2, 0.75, 0.2, 1) var(--d, 0ms) both;
 }
 
 [data-motion='full'] [data-reveal][data-shown='true'] {
@@ -1873,7 +1879,7 @@ textarea.sahl-input,
   [data-motion='full'] [data-reveal] {
     opacity: 1;
     transform: none;
-    transition: none;
+    animation: none;
   }
 }
 

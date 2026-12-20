@@ -5,9 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+# Two pushes in a row used to mean two runs, and the older one failing sent a
+# "CI failed" email for a commit that was already replaced. One run per branch
+# at a time, the newest wins: the check on the head of main still decides.
+# Nothing about the steps below changed.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    # A hung step used to hold the runner for the full six-hour default.
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16

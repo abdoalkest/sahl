@@ -259,6 +259,54 @@ for (const shop of shops) {
   }
 }
 
+/* ── the student discounts ────────────────────────────────────────────────
+   The "خصومات الطلاب" tab filters on kind = STUDENT_DISCOUNT, and every offer
+   above is FOOD — so the tab was empty and looked broken. These are the
+   discounts a Tanta student actually gets with a faculty card: a percentage
+   off, no price on the plate, no limited quantity. */
+const studentDiscounts = [
+  ['kotob-cafe', 'خصم ٢٠٪ على المشروبات للطلبة', '20% off drinks for students', '20.00', 'KOTOB20', 'بكارنيه الكلية، من ١٠ صباحًا لـ ١٢ بالليل'],
+  ['midan-coffee', 'خصم ٢٥٪ على القهوة قبل ١٢', '25% off coffee before noon', '25.00', 'MIDAN25', 'بكارنيه الكلية، قبل الساعة ١٢ الظهر'],
+  ['bon-coffee', 'خصم ١٥٪ على الفطار', '15% off breakfast', '15.00', null, 'بكارنيه الكلية، من ١٠ لـ ١٢ صباحًا'],
+  ['halawiyat-el-nady', 'خصم ١٥٪ على الحلويات', '15% off sweets', '15.00', 'NADY15', 'بكارنيه الكلية، على أي طلب'],
+];
+
+for (const [slug, title, titleEn, percent, code, terms] of studentDiscounts) {
+  const shop = shops.find((entry) => entry.slug === slug);
+  const restaurantId = shopIds[slug];
+  if (!shop || !restaurantId) continue;
+  await prisma.offer.upsert({
+    where: { id: `demo-student-${slug}` },
+    update: {
+      status: 'APPROVED', approvedAt: now, approvedById: admin.id, startsAt: opens, endsAt: closes,
+      discountValue: percent, terms,
+    },
+    create: {
+      id: `demo-student-${slug}`,
+      restaurantId,
+      kind: 'STUDENT_DISCOUNT',
+      businessType: shop.businessType,
+      title,
+      titleEn,
+      description: `${title} في ${shop.name} — ${terms}.`,
+      descriptionEn: `${titleEn} at ${shop.nameEn} — ${terms}.`,
+      area: shop.area,
+      city: 'Tanta',
+      currency: 'EGP',
+      discountType: 'PERCENTAGE',
+      discountValue: percent,
+      code,
+      terms,
+      imageUrl: shop.cover,
+      startsAt: opens,
+      endsAt: closes,
+      status: 'APPROVED',
+      approvedAt: now,
+      approvedById: admin.id,
+    },
+  });
+}
+
 /* ── the drivers and the rides ─────────────────────────────────────────────
    Three drivers, all verified by the desk with a verified car, and eight
    trips over the next ten days. */

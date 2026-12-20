@@ -51,5 +51,18 @@ jobs:
         run: npm test
       - name: Install the browser
         run: npx playwright install --with-deps chromium
+      - name: Start the API for the browser test
+        run: |
+          npm run -w apps/api dev > api.log 2>&1 &
+          for _ in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:4000/api/v1/health/live > /dev/null 2>&1; then
+              echo "api answered on 4000"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "the api never answered; its log:"
+          cat api.log
+          exit 1
       - name: The journey a student takes, in a browser
         run: npm run test:e2e

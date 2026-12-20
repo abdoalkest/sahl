@@ -32,17 +32,20 @@ export default defineConfig({
       /* The unit suite already leaves the API running in CI, and locally you
          usually have it up too. Either way, use what is there. */
       reuseExistingServer: true,
-      timeout: 120_000,
+      timeout: 180_000,
       stdout: 'pipe',
       stderr: 'pipe',
     },
     {
-      command: 'npm run -w apps/web dev',
+      /* Bound to 127.0.0.1 explicitly: vite otherwise listens on whatever
+         localhost resolves to, which on a CI runner can be ::1 and then the
+         readiness check on 127.0.0.1 never answers. */
+      command: 'npm run -w apps/web dev -- --host 127.0.0.1',
       url: 'http://127.0.0.1:5173',
       /* The unit suite already leaves the API running in CI, and locally you
          usually have it up too. Either way, use what is there. */
       reuseExistingServer: true,
-      timeout: 120_000,
+      timeout: 180_000,
       stdout: 'pipe',
       stderr: 'pipe',
     },

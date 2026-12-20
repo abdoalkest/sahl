@@ -8,12 +8,11 @@ feature that is missing, not a fragment of one.
 Nothing in the product is half-built: every service has its pages, its
 provider dashboard and its rules.
 
-## Operations gaps still open
+## Operations
 
-- **Branch protection (GIT-01).** `main` accepts direct pushes. Protecting it
-  with "require status checks" — and leaving direct pushes allowed — closes the
-  audit item without breaking the way this repository is worked on. It is a
-  GitHub setting, so it needs the owner, not a commit.
+Nothing is open here. `main` requires the CI check to pass before a merge
+(GIT-01), and the only thing still waiting on a person is the legal review of
+the terms and privacy text.
 
 
 ## Done in section 9

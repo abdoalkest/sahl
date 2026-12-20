@@ -61,8 +61,7 @@ nothing was written to `.env`.
    still missing is a preview deployment to look at.
 2. **Deploy.** Not done, by instruction. When it happens: point the API project's root at
    `apps/api`, then check `/api/v1/public/cafes` (200) and `/api/v1/nothing-here` (404).
-3. **GIT-01, branch protection.** The one item still open across both reports. It is a GitHub
-   setting, not code: protecting `main` with "require status checks" (without forbidding direct
-   pushes) keeps the current workflow and satisfies the audit.
-4. `docs/audit-coverage.md` holds the final numbers: 104 items across both reports — 89 fixed,
-   7 closed by the owner's decision, 1 that needs a lawyer, 6 not applicable, 1 open (GIT-01).
+3. **GIT-01, branch protection — done.** `main` now requires the `check` status (GitHub Actions)
+   before merging, with pull requests and bypass left open so direct pushes still work.
+4. `docs/audit-coverage.md` holds the final numbers: 104 items across both reports — 90 fixed,
+   7 closed by the owner's decision, 1 that needs a lawyer, 6 not applicable, none open.

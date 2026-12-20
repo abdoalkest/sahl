@@ -32,6 +32,9 @@ it hangs off real accounts and survives a test run.
 | Sign-in events (`LOGIN*`, `AUTH*`, `SESSION*`, `SIGN_IN*`, `LOGOUT*`) | 90 days | Enough to investigate a suspicious sign-in without keeping sign-in history forever. |
 | `user_sessions` rows | 90 days past expiry | The session itself expires in days; the record of it is what is kept. |
 | `verification_codes` | 90 days past expiry | Expired codes prove nothing after that. |
+| `idempotency_keys` | 24 hours | A retry window, not a record. |
+| `rate_limit_hits` | 24 hours | Throttling needs the last few minutes, not the last month. |
+| `ai_usage_logs`, `ai_messages` | 90 days | Enough to see what the assistant was asked, without keeping transcripts forever. |
 
     npm run retention:dry    # what would go
     npm run retention        # remove it
@@ -49,8 +52,42 @@ twice.
 
 This takes a real `pg_dump` of the live database, restores it into a scratch
 schema beside the live one, and compares every table: row count and a content
-fingerprint. The scratch schema is dropped at the end. The last run: **53 tables,
-1181 rows, all identical**.
+fingerprint. The scratch schema is dropped at the end.
+
+The full rehearsal — the one that matters — dumps production and restores it
+into a **separate database on another Neon branch**, then compares every table
+row for row. Last run, 20 Dec 2026: `pg_dump 18.7` against Postgres 18,
+**53 tables, 1,587 rows, 0 mismatches**, restored into `sahl_restore_check` on
+the `test` branch and dropped afterwards. The dump was 503 KB.
+
+### RPO and RTO
+
+| | Value | What it rests on |
+| --- | --- | --- |
+| **RPO** (data we can lose) | **up to 6 hours** | Neon keeps a point-in-time history per project; on the current plan that window is 6 hours. Anything older than the window needs a dump. |
+| **RPO with dumps** | **24 hours** | A weekly `pg_dump` kept off Neon is the backstop for "Neon lost the branch". Nothing outside Neon exists yet, so this is the honest number, not the target. |
+| **RTO** (time to be back) | **30 minutes** | Restore the dump into a new database, point `DATABASE_URL` at it, redeploy. The rehearsal above took under two minutes for the data; the rest is the deploy and the checks. |
+
+Both numbers are worse than a paid plan's and are written down so nobody plans
+around a figure the project does not have.
+
+### Growth and storage
+
+The whole database is **66 MB** today, of which most is the image bytes in
+`image_assets`. The free plan gives 0.5 GB per project, so the ceiling is close
+enough to plan for:
+
+| Table | What grows it | What keeps it bounded |
+| --- | --- | --- |
+| `image_assets` | provider uploads (max 3 MB each, capped per account) | a cap per account on uploads, and the retention script removes assets whose owner deleted them |
+| `idempotency_keys` | every write that carries a key | 24 hours, then `scripts/audit-retention.mjs` removes them |
+| `ai_usage_logs`, `ai_messages`, `ai_conversations` | assistant use | 90 days in the retention script |
+| `rate_limit_hits` | every throttled request | 24 hours in the retention script |
+| `audit_logs`, `user_sessions`, `verification_codes` | normal traffic | the retention windows at the top of this file |
+
+When the database passes **400 MB**, the next step is to move image bytes out of
+Postgres into object storage, not to buy a bigger plan: they are the only rows
+here that are large and immutable.
 
 Two honest notes:
 

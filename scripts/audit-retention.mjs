@@ -26,6 +26,9 @@ const dryRun = process.argv.includes('--dry-run');
 
 const ADMIN_MONTHS = 24;
 const SIGN_IN_DAYS = 90;
+/* Short-lived rows that exist to make one request work: a repeated write, a
+   throttled caller, an assistant turn. A day is longer than any of them needs. */
+const SHORT_LIVED_HOURS = 24;
 
 const monthsAgo = (months) => {
   const date = new Date();
@@ -42,6 +45,7 @@ const prisma = new PrismaClient({ datasources: { db: { url } } });
 
 const adminCutoff = monthsAgo(ADMIN_MONTHS);
 const signInCutoff = daysAgo(SIGN_IN_DAYS);
+const shortCutoff = new Date(Date.now() - SHORT_LIVED_HOURS * 3_600_000);
 
 const report = [];
 
@@ -58,10 +62,21 @@ try {
   const oldSessions = await prisma.userSession.count({ where: { expiresAt: { lt: signInCutoff } } });
   const oldCodes = await prisma.verificationCode.count({ where: { expiresAt: { lt: signInCutoff } } });
 
+  const oldKeys = await prisma.idempotencyKey.count({ where: { createdAt: { lt: shortCutoff } } });
+  /* rate_limit_hits is deliberately outside the Prisma client (@@ignore), so it
+     is counted and trimmed with SQL. */
+  const [{ n: oldHits }] = await prisma.$queryRaw`SELECT count(*)::int AS n FROM rate_limit_hits WHERE hit_at < ${shortCutoff}`;
+  const oldAiUsage = await prisma.aiUsageLog.count({ where: { createdAt: { lt: signInCutoff } } });
+  const oldAiMessages = await prisma.aiMessage.count({ where: { createdAt: { lt: signInCutoff } } });
+
   report.push(['audit_logs (sign-in events)', oldSignInEvents]);
   report.push(['audit_logs (everything else)', oldAdminEvents]);
   report.push(['user_sessions (expired)', oldSessions]);
   report.push(['verification_codes (expired)', oldCodes]);
+  report.push(['idempotency_keys (24h)', oldKeys]);
+  report.push(['rate_limit_hits (24h)', oldHits]);
+  report.push(['ai_usage_logs (90d)', oldAiUsage]);
+  report.push(['ai_messages (90d)', oldAiMessages]);
 
   if (!dryRun) {
     if (oldSignInEvents > 0) {
@@ -79,6 +94,10 @@ try {
     }
     if (oldSessions > 0) await prisma.userSession.deleteMany({ where: { expiresAt: { lt: signInCutoff } } });
     if (oldCodes > 0) await prisma.verificationCode.deleteMany({ where: { expiresAt: { lt: signInCutoff } } });
+    if (oldKeys > 0) await prisma.idempotencyKey.deleteMany({ where: { createdAt: { lt: shortCutoff } } });
+    if (oldHits > 0) await prisma.$executeRaw`DELETE FROM rate_limit_hits WHERE hit_at < ${shortCutoff}`;
+    if (oldAiUsage > 0) await prisma.aiUsageLog.deleteMany({ where: { createdAt: { lt: signInCutoff } } });
+    if (oldAiMessages > 0) await prisma.aiMessage.deleteMany({ where: { createdAt: { lt: signInCutoff } } });
   }
 
   const verb = dryRun ? 'would remove' : 'removed';

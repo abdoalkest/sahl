@@ -65,6 +65,12 @@ for (const file of files) {
   results.push({ file, code, seconds: ((Date.now() - started) / 1000).toFixed(1) });
 }
 
+/* The API gets the same treatment the CI job gives it: a typecheck and a real
+   build, not only the tests (review, 20 Dec 2026 — QA-01). */
+console.log('\n— api —');
+const apiTypecheck = await run('npm', ['run', '-w', 'apps/api', 'typecheck']);
+const apiBuild = await run('npm', ['run', '-w', 'apps/api', 'build']);
+
 console.log('\n— web —');
 const typecheck = await run('npm', ['run', '-w', 'apps/web', 'typecheck']);
 const lint = await run('npm', ['run', '-w', 'apps/web', 'lint']);
@@ -77,10 +83,12 @@ console.log('\n──────────── test summary ─────
 for (const row of results) {
   console.log(`${row.code === 0 ? 'ok  ' : 'FAIL'}  ${row.file.padEnd(30)} ${row.seconds}s`);
 }
+console.log(`${apiTypecheck === 0 ? 'ok  ' : 'FAIL'}  api typecheck`);
+console.log(`${apiBuild === 0 ? 'ok  ' : 'FAIL'}  api build`);
 console.log(`${typecheck === 0 ? 'ok  ' : 'FAIL'}  web typecheck`);
 console.log(`${lint === 0 ? 'ok  ' : 'FAIL'}  web lint`);
 console.log(`${build === 0 ? 'ok  ' : 'FAIL'}  web build`);
 console.log('──────────────────────────────────────');
 console.log(`${results.length - failed.length}/${results.length} test files passed`);
 
-if (failed.length > 0 || typecheck !== 0 || lint !== 0 || build !== 0) process.exit(1);
+if (failed.length > 0 || apiTypecheck !== 0 || apiBuild !== 0 || typecheck !== 0 || lint !== 0 || build !== 0) process.exit(1);

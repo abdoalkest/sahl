@@ -36,3 +36,11 @@ apps/api/var/
 /test-results/
 /playwright-report/
 /playwright/.cache/
+
+# Local scratch that must never be committed: probe and screenshot scripts hold
+# real sign-in details when they drive a browser, and a public repo keeps them
+# forever (review, 21 Dec 2026).
+*.tmp.mjs
+probe*.mjs
+shots*.mjs
+tmp-*.mjs

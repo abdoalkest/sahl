@@ -22,6 +22,7 @@ import { cafeAdminRouter, cafeProviderRouter, cafeStudentRouter } from './module
 import { previewRouter } from './modules/dashboard/preview.routes.js';
 import { bookingRouter } from './modules/booking/booking.routes.js';
 import { favoritesRouter } from './modules/booking/favorites.routes.js';
+import { housingChatRouter } from './modules/booking/housing-chat.routes.js';
 import { adminReviewsRouter, publicReviewsRouter, reviewsRouter } from './modules/booking/reviews.routes.js';
 import { inboxRouter, ownerInboxRouter } from './modules/dashboard/inbox.routes.js';
 import { providerImagesRouter } from './modules/provider/images.routes.js';
@@ -93,6 +94,7 @@ export function createApp(): Express {
   app.use('/api/v1/admin', cafeAdminRouter);
   app.use('/api/v1/student', cafeStudentRouter);
   app.use('/api/v1', favoritesRouter);
+  app.use('/api/v1', housingChatRouter);
   app.use('/api/v1', reviewsRouter);
   app.use('/api/v1/public', publicReviewsRouter);
   app.use('/api/v1/admin', adminReviewsRouter);

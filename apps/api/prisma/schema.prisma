@@ -67,35 +67,38 @@ model User {
   updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
   deletedAt       DateTime?  @db.Timestamptz(6)
 
-  studentProfile       StudentProfile?
-  driverProfile        DriverProfile?
-  propertyOwnerProfile PropertyOwnerProfile?
-  restaurants          Restaurant[]
-  sessions             UserSession[]
-  imageAssets          ImageAsset[]
-  verificationCodes    VerificationCode[]
-  verificationRequests VerificationRequest[]
-  notifications        Notification[]
-  reviews              Review[]
-  complaintsFiled      Complaint[]           @relation("ComplaintReporter")
-  complaintsHandled    Complaint[]           @relation("ComplaintHandler")
-  favorites            Favorite[]
-  orders               Order[]
-  deliveryAddresses    DeliveryAddress[]
-  rideBookings         RideBooking[]
-  housingRequests      HousingRequest[]
-  auditLogs            AuditLog[]
-  aiConversations      AiConversation[]
-  aiUsageLogs          AiUsageLog[]
-  offersApproved       Offer[]               @relation("OfferApprover")
-  pagesUpdated         ContentPage[]
-  reservations         Reservation[]
-  cafeCodes            CafeCode[]            @relation("CafeCodeStudent")
-  cafeCodesRedeemed    CafeCode[]            @relation("CafeCodeRedeemer")
+  studentProfile          StudentProfile?
+  driverProfile           DriverProfile?
+  propertyOwnerProfile    PropertyOwnerProfile?
+  restaurants             Restaurant[]
+  sessions                UserSession[]
+  imageAssets             ImageAsset[]
+  verificationCodes       VerificationCode[]
+  verificationRequests    VerificationRequest[]
+  notifications           Notification[]
+  reviews                 Review[]
+  complaintsFiled         Complaint[]           @relation("ComplaintReporter")
+  complaintsHandled       Complaint[]           @relation("ComplaintHandler")
+  favorites               Favorite[]
+  orders                  Order[]
+  deliveryAddresses       DeliveryAddress[]
+  rideBookings            RideBooking[]
+  housingRequests         HousingRequest[]
+  housingThreadsAsStudent HousingThread[]       @relation("HousingThreadStudent")
+  housingThreadsAsOwner   HousingThread[]       @relation("HousingThreadOwner")
+  housingMessages         HousingMessage[]      @relation("HousingMessageSender")
+  auditLogs               AuditLog[]
+  aiConversations         AiConversation[]
+  aiUsageLogs             AiUsageLog[]
+  offersApproved          Offer[]               @relation("OfferApprover")
+  pagesUpdated            ContentPage[]
+  reservations            Reservation[]
+  cafeCodes               CafeCode[]            @relation("CafeCodeStudent")
+  cafeCodesRedeemed       CafeCode[]            @relation("CafeCodeRedeemer")
+  studySpots              StudySpot[]           @relation("StudySpotOwner")
 
   @@index([role, status])
   @@map("users")
-  studySpots     StudySpot[]        @relation("StudySpotOwner")
 }
 
 /// Permission catalogue, so staff permissions are data rather than code (11.15).
@@ -125,22 +128,22 @@ model RolePermission {
 }
 
 model UserSession {
-  id        String    @id @default(cuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash String    @unique
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
   /// An admin's preview session carries the role it previews. The account stays
   /// the admin's, so the platform knows who was looking, but every route sees
   /// the previewed role and the admin desks stay shut.
   previewRole Role?
-  ipAddress String?
-  userAgent String?
-  expiresAt DateTime  @db.Timestamptz(6)
+  ipAddress   String?
+  userAgent   String?
+  expiresAt   DateTime  @db.Timestamptz(6)
   /// The value the browser must echo in X-CSRF-Token on every write. It is
   /// bound to this session, so a token from another session never matches.
-  csrfToken String?
-  revokedAt DateTime? @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  csrfToken   String?
+  revokedAt   DateTime? @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
 
   @@index([userId, expiresAt])
   @@map("user_sessions")
@@ -508,6 +511,7 @@ model Property {
 
   images   PropertyImage[]
   requests HousingRequest[]
+  threads  HousingThread[]
 
   @@index([status, area])
   @@index([ownerProfileId, status])
@@ -579,6 +583,42 @@ model HousingRequest {
   @@map("housing_requests")
 }
 
+/// One conversation about one unit between the student who asked and the owner
+/// who listed it. A thread is per (unit, student): asking twice continues the
+/// same conversation instead of opening a second one.
+model HousingThread {
+  id            String   @id @default(cuid())
+  propertyId    String
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User     @relation("HousingThreadStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  ownerUserId   String
+  owner         User     @relation("HousingThreadOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  lastMessageAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  messages HousingMessage[]
+
+  @@unique([propertyId, studentId])
+  @@index([ownerUserId, lastMessageAt])
+  @@index([studentId, lastMessageAt])
+  @@map("housing_threads")
+}
+
+model HousingMessage {
+  id        String        @id @default(cuid())
+  threadId  String
+  thread    HousingThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User          @relation("HousingMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  readAt    DateTime?     @db.Timestamptz(6)
+  createdAt DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([threadId, createdAt])
+  @@map("housing_messages")
+}
+
 model HousingRequestStatusEvent {
   id         String                @id @default(cuid())
   requestId  String
@@ -643,7 +683,7 @@ model StudySpot {
   createdAt      DateTime          @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime          @updatedAt @db.Timestamptz(6)
 
-  owner        User?             @relation("StudySpotOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  owner        User?            @relation("StudySpotOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   images       StudySpotImage[]
   openingHours OpeningHours[]
 
@@ -716,7 +756,7 @@ enum BusinessType {
 /// no public restaurant page. This table exists so an offer has a real provider
 /// to hang off, with its verification state and its contact details.
 model Restaurant {
-  contactMessages ContactMessage[]
+  contactMessages    ContactMessage[]
   id                 String             @id @default(cuid())
   ownerId            String
   owner              User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
@@ -1456,23 +1496,23 @@ model FaqEntry {
 }
 
 model ContactMessage {
-  id        String    @id @default(cuid())
-  fullName  String
-  email     String
-  phone     String?
-  topic     String
-  message   String
+  id           String                @id @default(cuid())
+  fullName     String
+  email        String
+  phone        String?
+  topic        String
+  message      String
   /// The place the message was written about, when it started from that
   /// place's page. Null means it is a general message for the admin only.
   restaurantId String?
-  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
-  handledAt DateTime? @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  restaurant   Restaurant?           @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  handledAt    DateTime?             @db.Timestamptz(6)
+  createdAt    DateTime              @default(now()) @db.Timestamptz(6)
+  events       ContactMessageEvent[]
 
   @@index([restaurantId, createdAt])
   @@index([handledAt, createdAt])
   @@map("contact_messages")
-  events    ContactMessageEvent[]
 }
 
 model SystemSetting {
@@ -1509,8 +1549,8 @@ model RateLimitHit {
   hitAt DateTime @default(now()) @map("hit_at") @db.Timestamptz(6)
 
   @@index([key, hitAt], map: "rate_limit_hits_key_hit_idx")
-  @@ignore
   @@map("rate_limit_hits")
+  @@ignore
 }
 
 /// The admin-editable copy of the public information pages.
@@ -1528,13 +1568,13 @@ model PlatformPage {
 
 /// One step in the life of an inbox message: received, answered, closed.
 model ContactMessageEvent {
-  id        String   @id @default(cuid())
-  messageId String   @map("message_id")
+  id        String         @id @default(cuid())
+  messageId String         @map("message_id")
   message   ContactMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
   status    String
   reply     String?
-  actorId   String?  @map("actor_id")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId   String?        @map("actor_id")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([messageId, createdAt], map: "contact_message_events_message_idx")
   @@map("contact_message_events")

@@ -65,3 +65,27 @@ nothing was written to `.env`.
    before merging, with pull requests and bypass left open so direct pushes still work.
 4. `docs/audit-coverage.md` holds the final numbers: 104 items across both reports — 90 fixed,
    7 closed by the owner's decision, 1 that needs a lawyer, 6 not applicable, none open.
+
+## Acceptance criteria for the next features (owner's limits, 21 Dec 2026 03:16)
+
+Set by the owner before the rides / housing / verification work is built. These are
+requirements, not suggestions, and each one changes what the API may return.
+
+1. **Driver licence.** A student sees the driver's **photo**, a **«موثّق» badge**, and the
+   **car (model and plate)** — never the licence image and never its number. The original
+   documents stay for the reviewers and admins only and must not appear in any public API
+   response. The public ride payload therefore carries: driver photo URL, verified flag, car
+   make/model/plate. No `licenceUrl`, no `licenceNumber`, no document id.
+2. **Owner's WhatsApp.** The button on a housing page uses a business number the **owner
+   switched on for display** (a field he turns on himself), not the number collected during
+   verification and not the account's phone. Two columns: the verified contact kept private,
+   and a separate `whatsappPublic` + `whatsappVisible` the owner controls. The public API
+   returns the number only when the owner turned it on.
+3. **«عندي عربية» / «عندي سكن» are requests.** They submit a request to the admin, approved
+   server-side — not a self-service role switch. A student cannot publish a ride or a unit
+   before that approval exists, and the publish endpoint enforces it (not only the UI).
+4. **Admin preview mode.** Isolated and written to the audit log, and it must not be confused
+   with provider identity: previewing as a provider must not make the admin account an actual
+   owner, and must not write rows in the provider's name.
+5. **Voice complaints.** Audio upload with a bounded size and duration, the file type checked
+   server-side, and stored privately (not on a public URL).

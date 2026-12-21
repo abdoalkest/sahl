@@ -354,19 +354,44 @@ export async function register(
   };
 }
 
-/** A small in-process guard against password guessing on one account. */
-const failures = new Map<string, { count: number; firstAt: number }>();
-const FAILURE_WINDOW = 15 * 60_000;
+/**
+ * A guard against password guessing on one account.
+ *
+ * It used to be a Map in the process: on a serverless deployment each instance
+ * kept its own count, so the limit was "ten failures per instance" and an
+ * attacker who spread the attempts over instances never met it. It also grew
+ * without bound. The count lives in the same table as the rate limiter now, so
+ * every instance sees the same number, and each failure is written down.
+ */
+const FAILURE_WINDOW_MINUTES = 15;
 const FAILURE_LIMIT = 10;
 
-function noteFailure(key: string): void {
-  const now = Date.now();
-  const entry = failures.get(key);
-  if (!entry || now - entry.firstAt > FAILURE_WINDOW) {
-    failures.set(key, { count: 1, firstAt: now });
-    return;
-  }
-  entry.count += 1;
+function failureKey(email: string): string {
+  return `login:${email.toLowerCase()}`;
+}
+
+async function recentFailures(prisma: PrismaClient, key: string): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ count: bigint }>>`
+    SELECT count(*)::bigint AS count FROM rate_limit_hits
+    WHERE key = ${key} AND hit_at > now() - make_interval(mins => ${FAILURE_WINDOW_MINUTES}::int)
+  `;
+  return Number(rows[0]?.count ?? 0);
+}
+
+async function noteFailure(prisma: PrismaClient, key: string): Promise<void> {
+  await prisma.$executeRaw`
+    INSERT INTO rate_limit_hits (key, hit_at) VALUES (${key}, now())
+  `;
+  /* The rows outside the window are of no use to anybody; clearing them here
+     keeps the table from growing with every typo ever made. */
+  await prisma.$executeRaw`
+    DELETE FROM rate_limit_hits
+    WHERE key = ${key} AND hit_at <= now() - make_interval(mins => ${FAILURE_WINDOW_MINUTES}::int)
+  `;
+}
+
+async function clearFailures(prisma: PrismaClient, key: string): Promise<void> {
+  await prisma.$executeRaw`DELETE FROM rate_limit_hits WHERE key = ${key}`;
 }
 
 export async function login(
@@ -375,21 +400,28 @@ export async function login(
   password: string,
   meta: SessionMeta,
 ): Promise<{ user: User; token: string; csrfToken: string }> {
-  const key = email;
-  const entry = failures.get(key);
-  if (entry && Date.now() - entry.firstAt <= FAILURE_WINDOW && entry.count >= FAILURE_LIMIT) {
+  const key = failureKey(email);
+  if ((await recentFailures(prisma, key)) >= FAILURE_LIMIT) {
     throw new HttpError(429, 'RATE_LIMITED', 'Too many attempts. Try again in a few minutes.');
   }
   const user = await prisma.user.findUnique({ where: { email } });
   const matches = user ? await verifyPassword(password, user.passwordHash) : false;
   if (!user || !matches) {
-    noteFailure(key);
+    await noteFailure(prisma, key);
+    /* Written down, not just counted: a run of these on one account is the
+       signal that somebody is guessing, and it should outlive the process. */
+    logger.warn('login_failed', {
+      email,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      accountExists: Boolean(user),
+    });
     throw new HttpError(401, 'UNAUTHORIZED', 'Email or password is not correct.');
   }
   if (user.deletedAt || user.status !== 'ACTIVE') {
     throw new HttpError(403, 'FORBIDDEN', 'This account is not active. Contact support.');
   }
-  failures.delete(key);
+  await clearFailures(prisma, key);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   const { token, csrfToken } = await createSession(prisma, user.id, meta);
   return { user, token, csrfToken };

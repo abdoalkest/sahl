@@ -1,3 +1,23 @@
+## Done: the three medium items (21 Dec, 23:31)
+
+Last pushed commit `bc22b84`, CI run 50901599678 green.
+
+- An owner with more than one shop works on the shop the request names
+  (`/provider/restaurants` lists them; the desk shows a switch). Test:
+  `apps/api/test/provider-two-shops.mjs`, 11 checks.
+- The password guard counts in `rate_limit_hits` and logs every refusal.
+  Test: `apps/api/test/login-guard.mjs`, 4 checks.
+- The rate limiter is one row per key counted in one atomic statement, with the
+  window starting at the first hit. Test: `apps/api/test/rate-limit-counter.mjs`,
+  4 checks. A fixed-window version failed `limits.mjs` in CI because the reset
+  time moved to a clock boundary; that is why the window belongs to the key.
+- The tables written by hand are a migration now, CI checks they exist, and
+  `db-drift.mjs` knows them so it stops offering to drop them.
+
+**Next:** the remaining feature items (ب٨–ب١٦) and the release checklist before
+any deploy: a restorable backup, an upgrade rehearsal on a disposable database,
+and proof the serverless entry point works. No deploy without the owner's word.
+
 ## Where the work stands (21 Dec, 22:53)
 
 Pushed and green: `da381dc` (WhatsApp button by the panel title, review hint from

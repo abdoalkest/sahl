@@ -1,4 +1,9 @@
-## FIRST: push two commits
+## Rules from the parent (17:11)
+
+**No amend on unpushed commits.** One new commit per step, push immediately, and
+report once: last pushed commit + run number + status. No chains of hash updates.
+
+## FIRST: push three commits
 
 `99c3f9e`, `79aa497` and `e9dda4e` are committed on `main` locally and **not pushed**. Push
 them before anything else, confirm CI green, then continue.

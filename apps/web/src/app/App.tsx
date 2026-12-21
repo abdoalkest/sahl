@@ -82,6 +82,8 @@ export function App() {
             }
           />
           <Route path="/admin/queue" element={<RequireRole role="ADMIN"><AdminQueuePage /></RequireRole>} />
+          {/* People type /admin. It used to land on the 404 page. */}
+          <Route path="/admin" element={<Navigate to="/dashboard/admin" replace />} />
 
           {(['offers','transport','housing','study-spots'] as const).flatMap(service => [
             <Route key={service} path={`/${service}`} element={<PublicShell><CatalogPage service={service}/></PublicShell>} />,

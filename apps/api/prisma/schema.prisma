@@ -1347,6 +1347,14 @@ model Complaint {
   handledBy   User?               @relation("ComplaintHandler", fields: [handledById], references: [id], onDelete: SetNull)
   resolution  String?
   resolvedAt  DateTime?           @db.Timestamptz(6)
+  /// A complaint can be a voice note. The bytes are private: only the person who
+  /// sent it and the desk can read them, and there is no public address for them.
+  audioMime      String?
+  audioBytes     Bytes?
+  audioSeconds   Int?
+  /// What the note says, typed by the desk when they listen. Filled by a person
+  /// because this build has no speech-to-text that costs nothing.
+  audioTranscript String?
   createdAt   DateTime            @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime            @updatedAt @db.Timestamptz(6)
 

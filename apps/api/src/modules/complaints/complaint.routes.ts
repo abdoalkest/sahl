@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import express from 'express';
 import { sensitiveLimit } from '../../lib/rate-limit.js';
 import { randomBytes } from 'node:crypto';
 import { ComplaintStatus, type Prisma } from '@prisma/client';
@@ -120,6 +121,74 @@ complaintRouter.get(
   }),
 );
 
+/* ---------------------------------------------------------------- a voice note
+
+A complaint can be spoken. The bytes are capped, the type has to be an audio type
+the browser actually records, and there is no public address for them: the
+reporter and the desk read them through these two routes and nobody else. */
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+const MAX_AUDIO_SECONDS = 120;
+const AUDIO_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg'] as const;
+
+complaintRouter.post(
+  '/me/complaints/:complaintId/audio',
+  requireAuth,
+  sensitiveLimit({ windowMs: 60 * 60_000, limit: 10, name: 'complaint-audio' }),
+  express.raw({ type: () => true, limit: MAX_AUDIO_BYTES }),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const complaintId = String(req.params.complaintId);
+    const owned = await prisma.complaint.findFirst({ where: { id: complaintId, reporterId: req.auth!.userId }, select: { id: true } });
+    if (!owned) throw HttpError.notFound('That complaint does not exist.');
+
+    const mimeType = (req.get('content-type') ?? '').split(';')[0]?.trim() ?? '';
+    if (!AUDIO_TYPES.includes(mimeType as (typeof AUDIO_TYPES)[number])) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'A voice note has to be a webm, ogg, mp4 or mpeg audio file.', {
+        allowed: AUDIO_TYPES,
+      });
+    }
+    const raw: unknown = req.body;
+    const bytes: Buffer = Buffer.isBuffer(raw) ? raw : Buffer.alloc(0);
+    if (bytes.byteLength === 0) throw new HttpError(422, 'VALIDATION_ERROR', 'The recording is empty.');
+    if (bytes.byteLength > MAX_AUDIO_BYTES) {
+      throw new HttpError(413, 'PAYLOAD_TOO_LARGE', 'A voice note is limited to two minutes.', { maxBytes: MAX_AUDIO_BYTES });
+    }
+    const declared = Number(req.get('x-audio-seconds') ?? '0');
+    if (Number.isFinite(declared) && declared > MAX_AUDIO_SECONDS) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'A voice note is limited to two minutes.', { maxSeconds: MAX_AUDIO_SECONDS });
+    }
+
+    await prisma.complaint.update({
+      where: { id: complaintId },
+      data: {
+        audioMime: mimeType,
+        audioBytes: new Uint8Array(bytes),
+        audioSeconds: Number.isFinite(declared) && declared > 0 ? Math.round(declared) : null,
+      },
+    });
+    sendData(res, { audio: { mimeType, bytes: bytes.byteLength, seconds: Number.isFinite(declared) ? Math.round(declared) : null } }, 201);
+  }),
+);
+
+/** The reporter's own recording. Never public: no id on its own opens this. */
+complaintRouter.get(
+  '/me/complaints/:complaintId/audio',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const row = await prisma.complaint.findFirst({
+      where: { id: String(req.params.complaintId), reporterId: req.auth!.userId },
+      select: { audioMime: true, audioBytes: true },
+    });
+    if (!row?.audioBytes) throw HttpError.notFound('There is no recording on that complaint.');
+    res.setHeader('content-type', row.audioMime ?? 'application/octet-stream');
+    res.setHeader('cache-control', 'private, no-store');
+    res.send(Buffer.from(row.audioBytes));
+  }),
+);
+
 export const adminComplaintRouter = Router();
 adminComplaintRouter.use(requireAuth, requireRole('ADMIN'));
 
@@ -174,6 +243,38 @@ adminComplaintRouter.get(
       })),
       counts: counts.map((row) => ({ status: row.status, count: row._count._all })),
     });
+  }),
+);
+
+adminComplaintRouter.get(
+  '/complaints/:complaintId/audio',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const row = await prisma.complaint.findUnique({
+      where: { id: String(req.params.complaintId) },
+      select: { audioMime: true, audioBytes: true },
+    });
+    if (!row?.audioBytes) throw HttpError.notFound('There is no recording on that complaint.');
+    res.setHeader('content-type', row.audioMime ?? 'application/octet-stream');
+    res.setHeader('cache-control', 'private, no-store');
+    res.send(Buffer.from(row.audioBytes));
+  }),
+);
+
+/** What the note says, typed by whoever listened to it. */
+adminComplaintRouter.post(
+  '/complaints/:complaintId/transcript',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const input = parse(z.object({ transcript: z.string().trim().min(1).max(4000) }), req.body);
+    const updated = await prisma.complaint.updateMany({
+      where: { id: String(req.params.complaintId) },
+      data: { audioTranscript: input.transcript },
+    });
+    if (updated.count === 0) throw HttpError.notFound('That complaint does not exist.');
+    sendData(res, { complaint: { id: String(req.params.complaintId), transcript: input.transcript } });
   }),
 );
 

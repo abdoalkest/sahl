@@ -45,9 +45,19 @@ function looksLikeImage(bytes: Buffer, mimeType: string): boolean {
 
 const kindSchema = z.enum(['PROPERTY', 'RESTAURANT', 'OFFER']);
 
-/** The public address of an uploaded image, built from the request's own host. */
+/**
+ * The public address of an uploaded image.
+ *
+ * It comes from `PUBLIC_BASE_URL` when that is set, and only falls back to the
+ * request's own host. A stored URL built from `Host` is whatever the caller sent:
+ * a proxy, a preview host or a forged header ends up written into the row, and
+ * the image then points at a host that has nothing to do with this product
+ * (review, 21 Dec 2026).
+ */
 export function imageUrlFor(req: { protocol: string; get(name: string): string | undefined }, id: string): string {
-  return `${req.protocol}://${req.get('host')}/api/v1/public/images/${id}`;
+  const base = process.env.PUBLIC_BASE_URL?.trim().replace(/\/$/, '');
+  const origin = base && /^https?:\/\//.test(base) ? base : `${req.protocol}://${req.get('host')}`;
+  return `${origin}/api/v1/public/images/${id}`;
 }
 
 const ASSET_PATH = /\/api\/v1\/public\/images\/([a-z0-9]+)\/?$/i;

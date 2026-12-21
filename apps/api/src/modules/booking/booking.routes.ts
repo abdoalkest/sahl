@@ -835,6 +835,15 @@ bookingRouter.post(
         const usedTables = new Set(taken.map((row) => row.tableId).filter(Boolean) as string[]);
         const freeTable =
           tables.find((table) => !usedTables.has(table.id) && table.seats >= input.partySize) ?? null;
+        /* No free table means no table: the booking used to be created with
+           `tableId: null`, and the table it was really going to use stayed
+           "free" for the next party — one ten-seat table could be promised to a
+           party of six and a party of four at the same sitting (review,
+           21 Dec 2026). The capacity check above is not enough on its own
+           because it counts seats, not tables. */
+        if (!freeTable) {
+          throw new HttpError(409, 'CONFLICT', 'No table is free for that many at that time. Try another time or a smaller party.');
+        }
 
         const existing = await tx.reservation.findFirst({
           where: {
@@ -852,7 +861,7 @@ bookingRouter.post(
           data: {
             reference: reference('T'),
             restaurantId: restaurant.id,
-            tableId: freeTable?.id ?? null,
+            tableId: freeTable.id,
             studentId,
             startsAt,
             partySize: input.partySize,

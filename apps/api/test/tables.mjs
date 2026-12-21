@@ -140,6 +140,18 @@ try {
   });
   check('and only one row exists', seated === 1, seated);
 
+  /* One big table and two parties: the seats add up to the table's size, but the
+     table itself cannot be promised twice. Before the fix the second booking was
+     created with `tableId: null` and the same table went to both (review,
+     21 Dec 2026). */
+  const solo = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  solo.setSeconds(0, 0);
+  await call(tokenOwner, '/provider/restaurant/tables', 'PUT', { tables: [{ label: 'BIG', seats: 6 }] });
+  const bigOne = await call(tokenD, '/me/reservations', 'POST', { restaurantId: restaurant.id, startsAt: solo.toISOString(), partySize: 4, contactPhone: phone() });
+  check('a party of four takes the big table', bigOne.status === 201 && bigOne.body?.data?.reservation?.table === 'BIG', JSON.stringify(bigOne.body).slice(0, 140));
+  const bigTwo = await call(tokenE, '/me/reservations', 'POST', { restaurantId: restaurant.id, startsAt: solo.toISOString(), partySize: 2, contactPhone: phone() });
+  check('the same table is not promised twice', bigTwo.status === 409, `${bigTwo.status} ${JSON.stringify(bigTwo.body).slice(0, 120)}`);
+
   const stranger = await call(tokenOther, '/provider/restaurant/tables', 'PUT', { tables: [{ label: 'X', seats: 4 }] });
   const otherTables = await prisma.restaurantTable.findMany({ where: { restaurantId: restaurant.id }, select: { label: true } });
   check('another shop cannot rewrite these tables', !otherTables.some((table) => table.label === 'X'), JSON.stringify(otherTables));

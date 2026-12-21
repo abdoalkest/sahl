@@ -12,7 +12,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * a reset. There is nothing to protect with a token at that point, and the
  * origin check in `sameOriginOnly` still applies.
  */
-const EXEMPT = [/^\/auth\/(login|register|forgot-password|reset-password)$/, /^\/public\/contact$/];
+/* These have to match the real paths. The old list named `/auth/forgot-password`
+   and `/auth/reset-password`, and the routes are `/auth/password/forgot` and
+   `/auth/password/reset` — so the list protected nothing there and read as if it
+   did (review, 21 Dec 2026). */
+const EXEMPT = [/^\/auth\/(login|register|password\/forgot|password\/reset)$/, /^\/public\/contact$/];
 
 const same = (a: string, b: string): boolean => {
   const left = Buffer.from(a);

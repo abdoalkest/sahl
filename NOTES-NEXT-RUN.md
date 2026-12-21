@@ -294,3 +294,18 @@ through VEHICLE_COLOR (أبيض, not WHITE).
 Open, waiting on the owner (do not re-ask): the offer-code row on the public
 offer page, and the suspended driver seeing a generic message instead of being
 told he is suspended.
+
+## After the reviewer's seven (22 Dec 01:38)
+
+Pushed and green: 9dcc501 (run 50925086991) and 0b65613 (run 50926428225).
+Done: owner cannot undo a desk suspension (properties.suspendedBy), cancelled
+rides close their payments, driver average is an aggregate over every published
+review, approving a student option moves the role, voice notes check their
+container signature and measure their own length, a desk reply is marked as a
+human's and writes a notification, idempotency_keys has a Prisma model. Small
+ones too: options status filter 400, conditional decision, reactivate refuses a
+deleted account.
+
+Left on purpose: ogg/mp3 have no server-side duration reader (client length is
+used and capped); the assistant has no chat screen in the web yet, so fromDesk
+has no visible home beyond the notification.

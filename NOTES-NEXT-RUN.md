@@ -270,3 +270,27 @@ Test: `apps/api/test/admin-powers.mjs`.
 Note: the dev database on Neon was rebuilt from the migrations at 00:40 after a
 shadow-database run reset it; all 13 migrations applied and the API is healthy.
 Any local dev account used for screenshots has to be made again.
+
+## The batch is closed (22 Dec 01:14)
+
+Every item on the owner's list is done and main is green at `6be09ac`
+(runs 50922176214, 50920494590, 50919071082 all success).
+
+Admin powers: `GET /admin/users` (search + role/status filter),
+`POST /admin/users/:id/suspend` (reason required, sessions ended, the person is
+told), `/reactivate`, `/role`, `POST /admin/properties/:id/status`,
+`POST /admin/trips/:id/cancel` (cancels the bookings and tells every rider and
+the driver). All audited; self-suspend and last-admin removal refused.
+`test/admin-powers.mjs` 20 checks.
+
+CI now also replays the migrations into a shadow database and compares the
+result with schema.prisma (`scripts/db-migration-drift.mjs`), and refuses a
+shadow URL that names the same database as DATABASE_URL.
+
+Screenshots: /downloads/shots/choices-{desktop,mobile}.png and
+driver-star-{desktop,mobile}.png. The car colour on a ride page now reads
+through VEHICLE_COLOR (أبيض, not WHITE).
+
+Open, waiting on the owner (do not re-ask): the offer-code row on the public
+offer page, and the suspended driver seeing a generic message instead of being
+told he is suspended.

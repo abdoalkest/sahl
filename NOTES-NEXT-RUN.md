@@ -217,3 +217,29 @@ requirements, not suggestions, and each one changes what the API may return.
   STUDENT. For a PROPERTY_OWNER or DRIVER preview, writes must stay off: those are the roles
   where a preview row would look like a real listing or a real ride published in the admin's
   name. Plan: preview roles read-only except STUDENT, and say so in the preview bar.
+
+## Where the owner batch stands (22 Dec, 00:20)
+
+Done and pushed: verification gate (`0c45399`), driver photo + plate on ride
+records (`3d4839a`), AI escalation to a human in the same chat (`0b65b5e`),
+voice complaints (`25ff59c`), and the three student choices (`b7a3e7c`:
+`POST /me/options`, `GET /me/options`, `GET /admin/options`,
+`POST /admin/options/:id/decision`, `StudentChoices.tsx` on the student page,
+`test/student-options.mjs` 12 checks). The whole review batch 1-9 is in too.
+
+Left in the batch:
+
+5. Rating opens only after a completed trip and shows on the driver's page.
+   The gate is already there (`reviews.routes.ts:88` 403s anything without a
+   COMPLETED booking/order/stay). Missing: a public read of a driver's reviews
+   (a `GET /public/drivers/:id/reviews` or the rides module's driver payload
+   carrying `rating`, `ratingCount`, last three reviews) and the driver card on
+   the ride page rendering them, plus the rating control on a finished ride.
+8. Full admin powers review: what the desk can still not do.
+
+Also: the student choices page has not been looked at in a browser yet
+(screenshot needed at 390 and desktop), and CI run for `b7a3e7c` is
+50912680361 - it was in_progress when this run ended.
+
+Push pattern is unchanged (temp GitHub token made and deleted per push, temp
+numbers up to 133 used).

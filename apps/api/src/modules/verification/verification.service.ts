@@ -268,7 +268,12 @@ export async function assertMayPublish(userId: string, role: Role): Promise<void
     orderBy: { decidedAt: 'desc' },
     select: { decidedAt: true },
   });
-  const standing = verified !== null && (!request || request.status !== 'REJECTED' || (request.decidedAt !== null && verified.decidedAt !== null && verified.decidedAt > request.decidedAt));
+  /* A suspension is a decision that takes the standing away just as a rejection
+     does. It only ever looked at REJECTED, so a suspended provider kept the right
+     to publish and never saw why (review, 21 Dec 2026). */
+  const lost = request !== null && (request.status === 'REJECTED' || request.status === 'SUSPENDED');
+  const newer = request?.decidedAt && verified?.decidedAt ? verified.decidedAt > request.decidedAt : false;
+  const standing = verified !== null && (!lost || newer);
   if (!standing) {
     throw new HttpError(403, 'VERIFICATION_REQUIRED', 'This account is not verified yet.', {
       status: request?.status ?? 'NOT_SUBMITTED',

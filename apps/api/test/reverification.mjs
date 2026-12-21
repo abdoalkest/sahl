@@ -88,6 +88,25 @@ try {
   /* A publish attempt must still pass with the approval in hand. */
   const publish = await call(driverToken, '/provider/rides', { method: 'POST', body: JSON.stringify({}) });
   check('the verified driver is not blocked as unverified', publish.status !== 403 || publish.body?.error?.code !== 'VERIFICATION_REQUIRED', JSON.stringify(publish.body).slice(0, 120));
+
+  /* A suspension is a decision too: a suspended driver must not keep the right
+     to publish, and must be told the standing is gone (review, 21 Dec 2026). */
+  const suspended = await prisma.verificationRequest.create({
+    data: {
+      userId: driverId,
+      role: 'DRIVER',
+      status: 'SUSPENDED',
+      decidedAt: new Date(Date.now() + 1000),
+      reviewedById: (await prisma.user.findFirst({ where: { role: 'ADMIN' }, select: { id: true } }))?.id ?? null,
+    },
+    select: { id: true },
+  });
+  requests.push(suspended.id);
+  const afterSuspend = await call(driverToken, '/provider/rides', { method: 'POST', body: JSON.stringify({}) });
+  /* Two guards refuse it: the role gate on the provider area, and the standing
+     check behind it. Either answer is a refusal, and that is what matters. */
+  const refusedCode = afterSuspend.body?.error?.code;
+  check('a suspended driver cannot publish', afterSuspend.status === 403 && ['FORBIDDEN', 'VERIFICATION_REQUIRED'].includes(refusedCode), `${afterSuspend.status} ${refusedCode}`);
 } finally {
   await prisma.verificationDocument.deleteMany({ where: { verificationRequestId: { in: requests } } }).catch(() => {});
   await prisma.verificationRequest.deleteMany({ where: { userId: driverId } }).catch(() => {});

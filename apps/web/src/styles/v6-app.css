@@ -2656,3 +2656,18 @@ textarea:focus-visible {
   font: inherit;
   color: var(--a-ink, var(--color-text));
 }
+
+/* The driver, on the ride page: his face next to his name, and the plate in the
+   facts below. The licence document itself stays with the desk. */
+.detail-head__driver {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-head__driver img {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}

@@ -1456,6 +1456,7 @@ model AiConversation {
   usage    AiUsageLog[]
 
   @@index([userId, updatedAt])
+  @@index([needsHuman, escalatedAt])
   @@map("ai_conversations")
 }
 

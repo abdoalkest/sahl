@@ -97,6 +97,7 @@ bookingRouter.post(
     const booking = await prisma.$transaction(async (tx) => {
       const created = await tx.rideBooking.create({
         data: {
+        preview: Boolean(req.auth!.previewRole),
           reference: reference('R'),
           tripId: trip.id,
           studentId,
@@ -232,6 +233,7 @@ bookingRouter.post(
     const request = await prisma.$transaction(async (tx) => {
       const created = await tx.housingRequest.create({
         data: {
+        preview: Boolean(req.auth!.previewRole),
           reference: reference('H'),
           propertyId: property.id,
           studentId,
@@ -368,6 +370,7 @@ bookingRouter.post(
       }
       const created = await tx.order.create({
         data: {
+        preview: Boolean(req.auth!.previewRole),
           reference: reference('O'),
           restaurantId: offer.restaurantId!,
           studentId,
@@ -885,6 +888,7 @@ bookingRouter.post(
 
         const row = await tx.reservation.create({
           data: {
+        preview: Boolean(req.auth!.previewRole),
             reference: reference('T'),
             restaurantId: restaurant.id,
             tableId: freeTable.id,

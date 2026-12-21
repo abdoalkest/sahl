@@ -436,6 +436,9 @@ model RideBooking {
   @@index([studentId, status])
   @@index([tripId, status])
   @@map("ride_bookings")
+  /// True when an admin was trying the student journey; such a row is
+  /// not a customer's and the desks can tell the two apart.
+  preview      Boolean  @default(false)
 }
 
 model RideBookingStatusEvent {
@@ -582,6 +585,9 @@ model HousingRequest {
   @@index([propertyId, status])
   @@index([propertyId, kind])
   @@map("housing_requests")
+  /// True when an admin was trying the student journey; such a row is
+  /// not a customer's and the desks can tell the two apart.
+  preview      Boolean  @default(false)
 }
 
 /// One conversation about one unit between the student who asked and the owner
@@ -950,6 +956,9 @@ model Reservation {
   @@index([studentId, status])
   @@index([restaurantId, startsAt])
   @@map("reservations")
+  /// True when an admin was trying the student journey; such a row is
+  /// not a customer's and the desks can tell the two apart.
+  preview      Boolean  @default(false)
 }
 
 model ReservationStatusEvent {
@@ -1031,6 +1040,9 @@ model Order {
   @@index([studentId, status])
   @@index([restaurantId, status, createdAt])
   @@map("orders")
+  /// True when an admin was trying the student journey; such a row is
+  /// not a customer's and the desks can tell the two apart.
+  preview      Boolean  @default(false)
 }
 
 /// A code a student shows at the cafe. Simulation only: no money moves, and

@@ -149,8 +149,10 @@ export function CatalogPage({service}:{service:ServiceKey}) {
           price={null}
           unit={''}
         />}
-        {(service==='housing'||service==='transport'||item.kind==='FOOD')&&<BookingPanel
-          mode={service==='housing'?'housing':service==='transport'?'ride':'order'}
+        {/* A housing page has one panel: viewing or renting are the same request
+            with a different intent, so HousingPanel owns both. */}
+        {(service==='transport'||item.kind==='FOOD')&&<BookingPanel
+          mode={service==='transport'?'ride':'order'}
           targetId={item.id}
           price={item.price ?? null}
           unit={service==='housing'?tx(UNITS.housing):service==='transport'?tx(UNITS.transport):tx(UNITS.offers)}

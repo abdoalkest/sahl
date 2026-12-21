@@ -23,6 +23,9 @@ export function HousingPanel({
   const signedIn = state.status === 'signedIn';
   const isStudent = signedIn && state.me.user.role === 'STUDENT';
 
+  /* One panel, two things a student can want: see the place, or take it. They
+     fill the same three fields, so they are one form with a switch, not two. */
+  const [intent, setIntent] = useState<'VIEWING' | 'RENT'>('VIEWING');
   const [viewing, setViewing] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [reference, setReference] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -63,8 +66,9 @@ export function HousingPanel({
     try {
       const answer = await api.requestHousing({
         propertyId,
-        kind: 'VIEWING',
-        viewingAt: new Date(`${day}T${time}:00`).toISOString(),
+        kind: intent,
+        viewingAt: intent === 'VIEWING' ? new Date(`${day}T${time}:00`).toISOString() : undefined,
+        preferredMoveIn: intent === 'RENT' ? day : undefined,
         contactPhone: phone,
         message: String(form.get('note') ?? '') || undefined,
       });
@@ -133,15 +137,40 @@ export function HousingPanel({
 
       {isStudent && (
         <form className="housing-actions__form" onSubmit={askForViewing}>
-          <h3>{ar ? 'احجز معاينة' : 'Book a viewing'}</h3>
-          <div className="housing-actions__row">
-            <Input name="day" label={ar ? 'اليوم' : 'Day'} type="date" required />
-            <Input name="time" label={ar ? 'الساعة' : 'Time'} type="time" required />
+          <div className="housing-actions__intent" role="group" aria-label={ar ? 'إنت عايز إيه؟' : 'What do you want?'}>
+            <button
+              type="button"
+              className={intent === 'VIEWING' ? 'is-active' : ''}
+              aria-pressed={intent === 'VIEWING'}
+              onClick={() => setIntent('VIEWING')}
+            >
+              {ar ? 'عايز أعاين' : 'I want to view it'}
+            </button>
+            <button
+              type="button"
+              className={intent === 'RENT' ? 'is-active' : ''}
+              aria-pressed={intent === 'RENT'}
+              onClick={() => setIntent('RENT')}
+            >
+              {ar ? 'عايز أستأجر' : 'I want to rent it'}
+            </button>
           </div>
+          {intent === 'VIEWING' ? (
+            <div className="housing-actions__row">
+              <Input name="day" label={ar ? 'يوم المعاينة' : 'Viewing day'} type="date" required />
+              <Input name="time" label={ar ? 'الساعة' : 'Time'} type="time" required />
+            </div>
+          ) : (
+            <Input name="day" label={ar ? 'تاريخ الاستلام' : 'Move-in date'} type="date" required />
+          )}
           <Input name="phone" label={ar ? 'موبايلك' : 'Your mobile'} type="tel" required maxLength={20} />
           <Input name="note" label={ar ? 'ملاحظة (اختياري)' : 'Note (optional)'} maxLength={300} />
           <Button type="submit" loading={viewing === 'sending'}>
-            {viewing === 'sending' ? (ar ? 'بنبعت…' : 'Sending…') : ar ? 'ابعت طلب المعاينة' : 'Ask for the viewing'}
+            {viewing === 'sending'
+              ? ar ? 'بنبعت…' : 'Sending…'
+              : intent === 'VIEWING'
+                ? ar ? 'ابعت طلب المعاينة' : 'Ask for the viewing'
+                : ar ? 'ابعت طلب السكن' : 'Send the request'}
           </Button>
           {viewing === 'sent' && reference && (
             <p className="housing-actions__ok">
@@ -156,7 +185,7 @@ export function HousingPanel({
       {isStudent && (
         <div className="housing-actions__chat">
           <h3>{ar ? 'شات مع صاحب المكان' : 'Chat with the owner'}</h3>
-          {messages.length > 0 && (
+          {messages.length > 0 ? (
             <ul className="housing-chat">
               {messages.map((message) => (
                 <li key={message.id} className={message.mine ? 'housing-chat__mine' : 'housing-chat__theirs'}>
@@ -164,6 +193,10 @@ export function HousingPanel({
                 </li>
               ))}
             </ul>
+          ) : (
+            <p className="housing-actions__note">
+              {ar ? 'لسه مفيش رسايل. ابدأ إنت.' : 'No messages yet. Start the conversation.'}
+            </p>
           )}
           <form onSubmit={send} className="housing-actions__send">
             <Input

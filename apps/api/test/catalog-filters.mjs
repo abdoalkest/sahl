@@ -42,4 +42,9 @@ check('an inverted price range is refused', inverted.status === 422, String(inve
 const rooms = await get('/public/catalog/housing?rooms=2&furnishing=FURNISHED');
 check('rooms and furnishing are accepted', rooms.status === 200, String(rooms.status));
 
+/* The merchant's own code is not part of the public catalogue. */
+const offers = await get('/public/catalog/offers?limit=5');
+const codes = (offers.body?.data?.items ?? []).map((item) => item.extras?.code).filter(Boolean);
+check('no offer code is published in the catalogue', codes.length === 0, JSON.stringify(codes).slice(0, 120));
+
 console.log(`\ncatalog filters: ${passed} checks passed`);

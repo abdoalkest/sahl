@@ -44,6 +44,10 @@ function dayBounds(date: string) {
   return { gte: fromWall(start), lt: fromWall(dayAfter) };
 }
 
+/* The offer's own `code` column is the merchant's code, not ours: publishing it
+   in the public catalogue handed anyone the string a shop uses at its counter.
+   The student's code comes from /cafe-codes, which issues one per student and
+   counts it (review, 21 Dec 2026). */
 export async function loadCatalog(prisma: PrismaClient, service: Service, filters: Filters, id?: string): Promise<CatalogResults> {
   let items: CatalogRecord[];
   const {q,area,min,max,page,kind,category} = filters;
@@ -61,7 +65,7 @@ export async function loadCatalog(prisma: PrismaClient, service: Service, filter
     const rows = await prisma.offer.findMany({skip,take,orderBy:[{endsAt:'asc'},{id:'asc'}],where:{id,status:'APPROVED',approvedAt:{not:null},approvedBy:{role:'ADMIN'},startsAt:{lte:now},endsAt:{gt:now},kind:parsedKind.data,area:areaMatch,price,category:category?{slug:category}:undefined,
       restaurant:{isActive:true,verificationStatus:'VERIFIED',owner:{status:'ACTIVE',deletedAt:null}},
       AND:[{OR:[{kind:'STUDENT_DISCOUNT'},{quantityAvailable:{gt:0}}]}, ...(q ? [{OR:[{title:contains(q)},{titleEn:contains(q)},{restaurant:{name:contains(q)}},{description:contains(q)}]}] : [])]},include:{restaurant:{select:{name:true,nameEn:true,logoUrl:true,_count:{select:{tables:true}}}},category:{select:{nameAr:true,nameEn:true}}}});
-    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,providerEn:r.restaurant?.nameEn??null,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:r.code,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,priceBefore:priceBefore(r.price,r.discountType,r.discountValue),pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null,bookable:(r.restaurant?._count?.tables??0)>0}}));
+    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,providerEn:r.restaurant?.nameEn??null,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:null,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,priceBefore:priceBefore(r.price,r.discountType,r.discountValue),pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null,bookable:(r.restaurant?._count?.tables??0)>0}}));
   } else if(service === 'study-spots') {
     const category = keys.study.safeParse(kind);
     if (kind && !category.success) return {items:[],hasMore:false,page};

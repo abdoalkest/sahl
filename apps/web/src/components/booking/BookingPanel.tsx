@@ -149,6 +149,10 @@ export function BookingPanel({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    /* The button already disables itself while busy; this closes the window
+       between the click and that re-render. A second press must never be a
+       second order (decision, 21 Dec 2026). */
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setFailure(null);

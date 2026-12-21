@@ -1,3 +1,26 @@
+## Where the work stands (21 Dec, 22:53)
+
+Pushed and green: `da381dc` (WhatsApp button by the panel title, review hint from
+the right) and `7f5876a` (the four hand-written tables are a migration now, and
+CI checks they exist after `migrate deploy`). The housing page has one panel with
+an intent switch, a gallery, a reviews block on one edge and a chat with bubbles.
+
+**The remaining متوسطات, in the order to do them:**
+
+1. **An owner with more than one shop.** The provider routes take the first
+   restaurant by `createdAt asc`: `provider.offers.routes.ts:32`,
+   `provider.dashboard.routes.ts:406/526/600/662`. They need a shop the request
+   names, checked against the owner's own shops, and the provider UI needs a
+   shop switcher.
+2. **The login attempt counter lives in a Map** — per instance and unbounded.
+   Move it into the database, and log the failed attempts.
+3. **The rate-limit design** — `lib/rate-limit.ts:45-62` does an INSERT plus a
+   `count(*)` on every request; decide whether that is acceptable or whether the
+   window should be a bucket row with an atomic update.
+
+The parent wants **one message when these are done**, with the last pushed
+commit, the CI run id and its conclusion. No running commentary on hashes.
+
 ## Rules from the parent (17:11)
 
 **No amend on unpushed commits.** One new commit per step, push immediately, and

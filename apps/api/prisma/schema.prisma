@@ -59,6 +59,8 @@ model User {
   fullNameEn      String?
   role            Role
   status          UserStatus @default(ACTIVE)
+  /// Why the desk suspended the account, shown to the person and to admins.
+  suspendedReason String?
   avatarUrl      String?
   preferredLocale Locale     @default(AR)
   emailVerifiedAt DateTime?  @db.Timestamptz(6)

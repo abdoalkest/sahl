@@ -112,7 +112,11 @@ studentOptionsRouter.get(
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    const wanted = String(req.query.status ?? 'SUBMITTED').toUpperCase();
+    const raw = String(req.query.status ?? 'SUBMITTED').toUpperCase();
+    const wanted = raw === 'ALL' ? 'ALL' : raw;
+    if (wanted !== 'ALL' && !['SUBMITTED', 'APPROVED', 'REJECTED'].includes(wanted)) {
+      throw HttpError.validation([{ path: ['status'], message: 'A request is SUBMITTED, APPROVED or REJECTED, or ALL.' }]);
+    }
     const rows = await prisma.studentOptionRequest.findMany({
       where: wanted === 'ALL' ? {} : { status: wanted },
       orderBy: { createdAt: 'asc' },
@@ -145,8 +149,10 @@ studentOptionsRouter.post(
       throw new HttpError(409, 'CONFLICT', 'That request has already been answered.');
     }
     const updated = await prisma.$transaction(async (tx) => {
-      const row = await tx.studentOptionRequest.update({
-        where: { id: existing.id },
+      /* Conditional on the status inside the transaction: two admins answering
+         the same request at the same moment used to both win. */
+      const moved = await tx.studentOptionRequest.updateMany({
+        where: { id: existing.id, status: 'SUBMITTED' },
         data: {
           status: input.decision,
           decisionReason: input.reason,
@@ -154,14 +160,39 @@ studentOptionsRouter.post(
           handledById: req.auth!.userId,
         },
       });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That request moved a moment ago.');
+      const row = await tx.studentOptionRequest.findUniqueOrThrow({ where: { id: existing.id } });
+
+      /* Approving a request used to change nothing: the student read "accepted"
+         and then hit a 403 because he was still a student. The approval now moves
+         him to the role the request was about, and the verification gate is what
+         still stands between him and publishing. */
+      const wantedRole =
+        input.decision === 'APPROVED'
+          ? existing.kind === 'CAR'
+            ? 'DRIVER'
+            : existing.kind === 'HOUSING'
+              ? 'PROPERTY_OWNER'
+              : null
+          : null;
+      if (wantedRole) {
+        await tx.user.updateMany({
+          where: { id: existing.userId, role: 'STUDENT', deletedAt: null },
+          data: { role: wantedRole },
+        });
+      }
       await tx.notification.create({
         data: {
           userId: existing.userId,
           type: 'SYSTEM',
           titleAr: input.decision === 'APPROVED' ? 'طلبك اتقبل' : 'طلبك محتاج تعديل',
           titleEn: input.decision === 'APPROVED' ? 'Your request was approved' : 'Your request needs a change',
-          bodyAr: input.reason,
-          bodyEn: input.reason,
+          bodyAr: wantedRole
+            ? `${input.reason} — كمّل التحقق من حسابك عشان تقدر تنشر.`
+            : input.reason,
+          bodyEn: wantedRole
+            ? `${input.reason} — finish verifying your account so you can publish.`
+            : input.reason,
         },
       });
       return row;

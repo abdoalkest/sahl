@@ -167,13 +167,22 @@ publicReviewsRouter.get(
         select: { id: true },
         take: 500,
       });
-      const rows = await prisma.review.findMany({
-        where: { targetType: 'TRIP', targetId: { in: trips.map((trip) => trip.id) }, status: 'PUBLISHED' },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-        select: { id: true, rating: true, comment: true, createdAt: true, author: { select: { fullName: true } } },
-      });
-      const average = rows.length === 0 ? null : rows.reduce((sum, row) => sum + row.rating, 0) / rows.length;
+      const tripIds = trips.map((trip) => trip.id);
+      /* The number beside the driver is his whole record, so it is counted over
+         every published review, not over the page of twenty the screen shows. */
+      const [aggregate, rows] = await Promise.all([
+        prisma.review.aggregate({
+          where: { targetType: 'TRIP', targetId: { in: tripIds }, status: 'PUBLISHED' },
+          _avg: { rating: true },
+          _count: true,
+        }),
+        prisma.review.findMany({
+          where: { targetType: 'TRIP', targetId: { in: tripIds }, status: 'PUBLISHED' },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+          select: { id: true, rating: true, comment: true, createdAt: true, author: { select: { fullName: true } } },
+        }),
+      ]);
       sendData(res, {
         reviews: rows.map((row) => ({
           id: row.id,
@@ -182,8 +191,8 @@ publicReviewsRouter.get(
           author: row.author.fullName,
           createdAt: row.createdAt.toISOString(),
         })),
-        average: average === null ? null : Number(average.toFixed(1)),
-        count: rows.length,
+        average: aggregate._avg.rating === null ? null : Number(aggregate._avg.rating.toFixed(2)),
+        count: aggregate._count,
       });
       return;
     }

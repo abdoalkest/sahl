@@ -228,6 +228,18 @@ providerDashboardRouter.post(
       await tx.rideBookingStatusEvent.create({
         data: { bookingId: booking.id, fromStatus: booking.status, toStatus, actorId: userId, reason: reason || null },
       });
+      /* When the driver cancels, the money follows the seat: a ride that will not
+         happen must not leave a payment waiting to be counted. */
+      if (toStatus === 'CANCELLED_BY_DRIVER') {
+        await tx.payment.updateMany({
+          where: { rideBookingId: booking.id, status: { in: ['PENDING', 'AUTHORIZED'] } },
+          data: { status: 'CANCELLED' },
+        });
+        await tx.payment.updateMany({
+          where: { rideBookingId: booking.id, status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } },
+          data: { status: 'REFUNDED' },
+        });
+      }
       if (toStatus === 'ACCEPTED') {
         /* The seat is claimed by one statement that cannot go over the car:
            two requests accepted at the same moment both used to read the same

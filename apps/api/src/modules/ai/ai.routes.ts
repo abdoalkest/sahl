@@ -240,17 +240,34 @@ aiRouter.post(
     if (!prisma) throw HttpError.databaseNotConfigured();
     if (req.auth?.role !== 'ADMIN') throw new HttpError(403, 'FORBIDDEN', 'This area is for the support desk.');
     const input = z.object({ body: z.string().trim().min(1).max(2000), close: z.boolean().default(false) }).parse(req.body);
+    const deskId = req.auth!.userId;
     const conversation = await prisma.aiConversation.findFirst({ where: { id: String(req.params.id), needsHuman: true } });
     if (!conversation) throw HttpError.notFound('That conversation is not waiting on anybody.');
-    await prisma.aiMessage.create({
-      data: { conversationId: conversation.id, role: 'ASSISTANT', content: input.body },
-    });
-    if (input.close) {
-      await prisma.aiConversation.update({
-        where: { id: conversation.id },
-        data: { needsHuman: false, handledBy: req.auth.userId, handledAt: new Date() },
+    await prisma.$transaction(async (tx) => {
+      await tx.aiMessage.create({
+        data: { conversationId: conversation.id, role: 'ASSISTANT', fromDesk: true, content: input.body },
       });
-    }
+      if (input.close) {
+        await tx.aiConversation.update({
+          where: { id: conversation.id },
+          data: { needsHuman: false, handledBy: deskId, handledAt: new Date() },
+        });
+      }
+      /* The person waiting has to hear that somebody answered: the reply used to
+         sit in a thread he would only find by coming back to look. */
+      if (conversation.userId) {
+        await tx.notification.create({
+          data: {
+            userId: conversation.userId,
+            type: 'SYSTEM',
+            titleAr: 'حد من فريق سهل رد عليك',
+            titleEn: 'Someone from the SAHL desk replied',
+            bodyAr: input.body.slice(0, 200),
+            bodyEn: input.body.slice(0, 200),
+          },
+        });
+      }
+    });
     sendData(res, { conversation: { id: conversation.id, needsHuman: !input.close } });
   }),
 );
@@ -272,7 +289,7 @@ aiRouter.get(
       conversations: rows.map((row) => ({
         id: row.id,
         title: row.title,
-        messages: row.messages.map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt })),
+        messages: row.messages.map((m) => ({ id: m.id, role: m.role, fromDesk: m.fromDesk, content: m.content, createdAt: m.createdAt })),
       })),
     });
   }),

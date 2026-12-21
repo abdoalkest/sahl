@@ -126,6 +126,109 @@ complaintRouter.get(
 A complaint can be spoken. The bytes are capped, the type has to be an audio type
 the browser actually records, and there is no public address for them: the
 reporter and the desk read them through these two routes and nobody else. */
+/** The first bytes of a container say what it is, whatever the header claims. */
+function looksLikeAudio(mimeType: string, bytes: Buffer): boolean {
+  const starts = (...signature: number[]) => signature.every((value, index) => bytes[index] === value);
+  const ascii = (offset: number, text: string) =>
+    bytes.length >= offset + text.length && bytes.subarray(offset, offset + text.length).toString('latin1') === text;
+  if (mimeType === 'audio/webm') return starts(0x1a, 0x45, 0xdf, 0xa3);
+  if (mimeType === 'audio/ogg') return ascii(0, 'OggS');
+  if (mimeType === 'audio/mp4') return ascii(4, 'ftyp');
+  if (mimeType === 'audio/mpeg') return ascii(0, 'ID3') || (bytes[0] === 0xff && (bytes[1] ?? 0) >= 0xe0);
+  return false;
+}
+
+/**
+ * How long the recording is, read from the file itself where the container makes
+ * it possible: the WebM segment carries a duration and the timecode scale, and an
+ * MP4 carries the movie header. Ogg and MP3 are measured by the client and
+ * checked against the bytes instead.
+ */
+function audioSeconds(mimeType: string, bytes: Buffer): number | null {
+  try {
+    if (mimeType === 'audio/webm') {
+      /* EBML: walk the elements at the top of the file, find Segment > Info,
+         and read TimecodeScale and Duration. Both are floats or ints. */
+      const readVint = (offset: number): { value: number; length: number } | null => {
+        const first = bytes[offset];
+        if (first === undefined || first === 0) return null;
+        let length = 1;
+        while (length <= 8 && (first & (0x80 >> (length - 1))) === 0) length += 1;
+        if (length > 8 || offset + length > bytes.length) return null;
+        let value = first & (0xff >> length);
+        for (let i = 1; i < length; i += 1) value = value * 256 + bytes[offset + i]!;
+        return { value, length };
+      };
+      const readId = (offset: number): { id: number; length: number } | null => {
+        const first = bytes[offset];
+        if (first === undefined || first === 0) return null;
+        let length = 1;
+        while (length <= 4 && (first & (0x80 >> (length - 1))) === 0) length += 1;
+        let id = 0;
+        for (let i = 0; i < length; i += 1) id = id * 256 + bytes[offset + i]!;
+        return { id, length };
+      };
+      let scale = 1_000_000;
+      let duration: number | null = null;
+      let offset = 0;
+      while (offset < bytes.length - 1 && offset < 65_536) {
+        const id = readId(offset);
+        if (!id) break;
+        const size = readVint(offset + id.length);
+        if (!size) break;
+        const body = offset + id.length + size.length;
+        if (id.id === 0x18538067) {
+          offset = body;
+          continue;
+        }
+        if (id.id === 0x1549a966) {
+          let inner = body;
+          const end = Math.min(bytes.length, body + size.value);
+          while (inner < end) {
+            const innerId = readId(inner);
+            if (!innerId) break;
+            const innerSize = readVint(inner + innerId.length);
+            if (!innerSize) break;
+            const innerBody = inner + innerId.length + innerSize.length;
+            if (innerId.id === 0x2ad7b1) {
+              let value = 0;
+              for (let i = 0; i < innerSize.value; i += 1) value = value * 256 + bytes[innerBody + i]!;
+              if (value > 0) scale = value;
+            }
+            if (innerId.id === 0x4489) {
+              if (innerSize.value === 4) duration = bytes.readFloatBE(innerBody);
+              else if (innerSize.value === 8) duration = bytes.readDoubleBE(innerBody);
+            }
+            inner = innerBody + innerSize.value;
+          }
+        }
+        if (duration !== null) break;
+        offset = body + size.value;
+        if (size.value === 0) break;
+      }
+      if (duration !== null && Number.isFinite(duration)) return Math.round((duration * scale) / 1_000_000_000);
+      return null;
+    }
+    if (mimeType === 'audio/mp4') {
+      /* mvhd: version, then timescale and duration. */
+      const index = bytes.indexOf(Buffer.from('mvhd', 'latin1'));
+      if (index < 0) return null;
+      const version = bytes[index + 4];
+      if (version === 1) {
+        const timescale = bytes.readUInt32BE(index + 24);
+        const duration = Number(bytes.readBigUInt64BE(index + 28));
+        return timescale > 0 ? Math.round(duration / timescale) : null;
+      }
+      const timescale = bytes.readUInt32BE(index + 16);
+      const duration = bytes.readUInt32BE(index + 20);
+      return timescale > 0 ? Math.round(duration / timescale) : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_AUDIO_SECONDS = 120;
 const AUDIO_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg'] as const;
@@ -154,9 +257,33 @@ complaintRouter.post(
     if (bytes.byteLength > MAX_AUDIO_BYTES) {
       throw new HttpError(413, 'PAYLOAD_TOO_LARGE', 'A voice note is limited to two minutes.', { maxBytes: MAX_AUDIO_BYTES });
     }
-    const declared = Number(req.get('x-audio-seconds') ?? '0');
+    /* The bytes have to be the kind of audio they claim to be, not just carry the
+       header: a PDF sent as audio/webm used to be stored and served back. */
+    if (!looksLikeAudio(mimeType, bytes)) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'That file is not the audio it says it is.', { mimeType });
+    }
+    /* The length is measured here, not taken on trust: a client that sent no
+       header used to pass, and a two-minute rule nobody checks is no rule. */
+    const measured = audioSeconds(mimeType, bytes);
+    const declared = Number(req.get('x-audio-seconds') ?? '');
     if (Number.isFinite(declared) && declared > MAX_AUDIO_SECONDS) {
       throw new HttpError(422, 'VALIDATION_ERROR', 'A voice note is limited to two minutes.', { maxSeconds: MAX_AUDIO_SECONDS });
+    }
+    const seconds = measured ?? (Number.isFinite(declared) && declared > 0 ? Math.round(declared) : null);
+    if (seconds === null) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'Say how long the recording is, or send a format we can measure.', {
+        field: 'x-audio-seconds',
+      });
+    }
+    if (seconds > MAX_AUDIO_SECONDS) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'A voice note is limited to two minutes.', { maxSeconds: MAX_AUDIO_SECONDS });
+    }
+    /* A declared length that the bytes could not possibly hold is a lie. */
+    if (measured !== null && Number.isFinite(declared) && declared > 0 && Math.abs(declared - measured) > 5) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'The length you sent does not match the recording.', {
+        declared,
+        measured,
+      });
     }
 
     await prisma.complaint.update({
@@ -164,10 +291,10 @@ complaintRouter.post(
       data: {
         audioMime: mimeType,
         audioBytes: new Uint8Array(bytes),
-        audioSeconds: Number.isFinite(declared) && declared > 0 ? Math.round(declared) : null,
+        audioSeconds: seconds,
       },
     });
-    sendData(res, { audio: { mimeType, bytes: bytes.byteLength, seconds: Number.isFinite(declared) ? Math.round(declared) : null } }, 201);
+    sendData(res, { audio: { mimeType, bytes: bytes.byteLength, seconds } }, 201);
   }),
 );
 

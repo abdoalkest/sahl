@@ -512,6 +512,8 @@ model Property {
   amenities      String[]
   nearUniversity Boolean              @default(true)
   status         PropertyStatus       @default(DRAFT)
+  /// Who took the listing down: the desk or its owner. An owner cannot undo the desk.
+  suspendedBy String?
   publishedAt    DateTime?            @db.Timestamptz(6)
   createdAt      DateTime             @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
@@ -1474,6 +1476,8 @@ model AiMessage {
   conversationId String
   conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   role           AiMessageRole
+  /// True when a person on the support desk wrote it, so the screen never shows it as the bot.
+  fromDesk Boolean @default(false)
   content        String
   /// Retrieval citations (listing ids the answer was grounded in) so an answer can
   /// never present invented inventory as real (12.10).

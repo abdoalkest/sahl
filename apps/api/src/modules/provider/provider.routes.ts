@@ -532,9 +532,12 @@ providerRouter.delete(
         'This unit still has open requests. Answer or close them before you remove it.',
       );
     }
+    if (property.status === 'SUSPENDED' && property.suspendedBy === 'ADMIN') {
+      throw new HttpError(409, 'CONFLICT', 'The desk already took this unit down. Contact support.');
+    }
     await prisma.property.update({
       where: { id: property.id },
-      data: { status: 'SUSPENDED' },
+      data: { status: 'SUSPENDED', suspendedBy: 'OWNER' },
     });
     sendData(res, { property: { id: property.id, status: 'SUSPENDED' } });
   }),
@@ -585,8 +588,22 @@ providerRouter.post(
         { path: ['visible'], message: 'A listing goes live through review first.' },
       ]);
     }
+    /* A unit the desk took down stays down until the desk puts it back: the
+       owner hiding his own listing and the desk suspending it used to write the
+       same status, so one press of "show" undid a decision he cannot see. */
+    if (parsed.data.visible && property.status === 'SUSPENDED' && property.suspendedBy === 'ADMIN') {
+      throw new HttpError(
+        422,
+        'VALIDATION_ERROR',
+        'The desk took this unit down. Contact support before it goes back on the site.',
+        { field: 'visible' },
+      );
+    }
     const status = parsed.data.visible ? 'AVAILABLE' : 'UNAVAILABLE';
-    const updated = await prisma.property.update({ where: { id: property.id }, data: { status } });
+    const updated = await prisma.property.update({
+      where: { id: property.id },
+      data: { status, suspendedBy: parsed.data.visible ? null : 'OWNER' },
+    });
     sendData(res, { property: { id: updated.id, status: updated.status } });
   }),
 );

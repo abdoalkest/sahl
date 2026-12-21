@@ -151,9 +151,9 @@ adminUsersRouter.post(
     if (!prisma) throw HttpError.databaseNotConfigured();
     const target = await prisma.user.findUnique({
       where: { id: String(req.params.id) },
-      select: { id: true, status: true },
+      select: { id: true, status: true, deletedAt: true },
     });
-    if (!target) throw HttpError.notFound('That account does not exist.');
+    if (!target || target.deletedAt !== null) throw HttpError.notFound('That account does not exist.');
     if (target.status === 'ACTIVE') throw new HttpError(409, 'CONFLICT', 'That account is already active.');
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.user.update({
@@ -249,7 +249,7 @@ adminUsersRouter.post(
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.property.update({
         where: { id: property.id },
-        data: { status: parsed.data.status },
+        data: { status: parsed.data.status, suspendedBy: parsed.data.status === 'SUSPENDED' ? 'ADMIN' : null },
         select: { id: true, title: true, status: true },
       });
       await tx.auditLog.create({
@@ -306,6 +306,17 @@ adminUsersRouter.post(
       await tx.rideBooking.updateMany({
         where: { id: { in: riders.map((rider) => rider.id) } },
         data: { status: 'CANCELLED_BY_DRIVER', cancelReason: parsed.data.reason },
+      });
+      /* A ride that will not happen must not leave a payment waiting: the ledger
+         would count money for a trip nobody takes. Money already taken goes back
+         as REFUNDED, money never taken is CANCELLED. */
+      await tx.payment.updateMany({
+        where: { rideBookingId: { in: riders.map((rider) => rider.id) }, status: { in: ['PENDING', 'AUTHORIZED'] } },
+        data: { status: 'CANCELLED' },
+      });
+      await tx.payment.updateMany({
+        where: { rideBookingId: { in: riders.map((rider) => rider.id) }, status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } },
+        data: { status: 'REFUNDED' },
       });
       await tx.auditLog.create({
         data: {

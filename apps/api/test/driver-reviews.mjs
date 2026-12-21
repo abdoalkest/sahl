@@ -132,6 +132,38 @@ try {
   const hidden = await call(token, `/public/reviews?targetType=DRIVER&targetId=${driver.profileId}`);
   check('a hidden review stops counting', hidden.body?.data?.count === 1 && hidden.body?.data?.average === 4, JSON.stringify(hidden.body?.data ?? {}).slice(0, 160));
 
+  /* The number beside a driver is his whole record, not the page of twenty the
+     screen shows: twenty-five reviews, and the average has to be the average. */
+  const busy = await makeDriver('three');
+  let total = 0;
+  for (let i = 0; i < 25; i += 1) {
+    const rider = await prisma.user.create({
+      data: { email: `drv-busy-${i}-${tag}@example.invalid`, phone: phone(), passwordHash: 'x', fullName: `راكب ${i}`, role: 'STUDENT', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() },
+      select: { id: true },
+    });
+    made.users.push(rider.id);
+    const booking = await prisma.rideBooking.create({
+      data: { reference: `BUSY-${tag}-${i}`, tripId: busy.tripId, studentId: rider.id, seats: 1, totalAmount: '25.00', status: 'COMPLETED', decidedAt: new Date() },
+      select: { id: true },
+    });
+    made.bookings.push(booking.id);
+    const rating = i % 5 === 0 ? 4 : 3;
+    total += rating;
+    const row = await prisma.review.create({
+      data: { authorId: rider.id, targetType: 'TRIP', targetId: busy.tripId, rating, status: 'PUBLISHED', sourceType: 'RIDE_BOOKING', sourceId: booking.id },
+      select: { id: true },
+    });
+    made.reviews.push(row.id);
+  }
+  const busyAnswer = await call(token, `/public/reviews?targetType=DRIVER&targetId=${busy.profileId}`);
+  check('the count covers every published review, not the page of twenty', busyAnswer.body?.data?.count === 25, String(busyAnswer.body?.data?.count));
+  check(
+    'and the average is the average of all of them',
+    busyAnswer.body?.data?.average === Number((total / 25).toFixed(2)),
+    `${busyAnswer.body?.data?.average} vs ${(total / 25).toFixed(2)}`,
+  );
+  check('while the list still shows the newest twenty', (busyAnswer.body?.data?.reviews ?? []).length === 20, String((busyAnswer.body?.data?.reviews ?? []).length));
+
   const catalog = await fetch(`${BASE}/public/catalog/transport?locale=ar`, { headers: { accept: 'application/json' } });
   const catalogBody = await catalog.json().catch(() => null);
   const row = (catalogBody?.data?.items ?? []).find((item) => item.id === driver.tripId);

@@ -67,11 +67,35 @@ try {
   const complaintId = created.body?.data?.complaint?.id;
   made.complaints.push(complaintId);
 
-  const audio = Buffer.from('GkXfo59ChBJLxAAAAA', 'base64');
+  /* A real WebM header with a Segment > Info carrying a 12-second duration: the
+     API reads the length from the file, so the test has to send a file it can
+     read rather than a few made-up bytes. */
+  const webmWith = (seconds) => {
+    const duration = Buffer.alloc(8);
+    duration.writeDoubleBE(seconds, 0);
+    const scale = Buffer.from([0x2a, 0xd7, 0xb1, 0x83, 0x0f, 0x42, 0x40]); // TimecodeScale = 1_000_000
+    const dur = Buffer.concat([Buffer.from([0x44, 0x89, 0x88]), duration]);
+    const infoBody = Buffer.concat([scale, dur]);
+    const info = Buffer.concat([Buffer.from([0x15, 0x49, 0xa9, 0x66, 0x80 | infoBody.length]), infoBody]);
+    const segment = Buffer.concat([Buffer.from([0x18, 0x53, 0x80, 0x67, 0x80 | info.length]), info]);
+    const header = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01]);
+    return Buffer.concat([header, segment]);
+  };
+  const audio = webmWith(12);
   const upload = await fetch(`${BASE}/me/complaints/${complaintId}/audio`, {
     method: 'POST', headers: headers(token, { 'content-type': 'audio/webm', 'x-audio-seconds': '12' }), body: audio,
   });
   check('a voice note is accepted', upload.status === 201, String(upload.status));
+
+  const notAudio = await fetch(`${BASE}/me/complaints/${complaintId}/audio`, {
+    method: 'POST', headers: headers(token, { 'content-type': 'audio/webm' }), body: Buffer.from('%PDF-1.7 not audio at all'),
+  });
+  check('a file that only claims to be audio is refused', notAudio.status === 422, String(notAudio.status));
+
+  const noLength = await fetch(`${BASE}/me/complaints/${complaintId}/audio`, {
+    method: 'POST', headers: headers(token, { 'content-type': 'audio/mpeg' }), body: Buffer.from('ID3 not measurable'),
+  });
+  check('a recording whose length nobody can tell is refused', noLength.status === 422, String(noLength.status));
 
   const stored = await prisma.complaint.findUnique({ where: { id: complaintId }, select: { audioMime: true, audioSeconds: true, audioBytes: true } });
   check('it is stored with its type and length', stored?.audioMime === 'audio/webm' && stored?.audioSeconds === 12, JSON.stringify({ mime: stored?.audioMime, seconds: stored?.audioSeconds }));
@@ -82,7 +106,7 @@ try {
   check('a file that is not audio is refused', wrongType.status === 422, String(wrongType.status));
 
   const tooLong = await fetch(`${BASE}/me/complaints/${complaintId}/audio`, {
-    method: 'POST', headers: headers(token, { 'content-type': 'audio/webm', 'x-audio-seconds': '600' }), body: audio,
+    method: 'POST', headers: headers(token, { 'content-type': 'audio/webm' }), body: webmWith(600),
   });
   check('a recording over two minutes is refused', tooLong.status === 422, String(tooLong.status));
 

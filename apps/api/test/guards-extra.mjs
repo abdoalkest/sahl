@@ -75,8 +75,13 @@ try {
   check('and it never works again', third.status === 422, third.status);
 
   /* ------------------------------------------------ 3.1 seats vs the car */
-  const driver = (await prisma.user.create({ data: { email: `gx-drv-${tag}@example.invalid`, phone: phone(), passwordHash: 'x', fullName: 'سواق', role: 'DRIVER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date() }, select: { id: true } })).id;
+  /* The gate before publishing asks for a photo and a verified driver, so the
+     driver in this test carries both: the seat-limit rule is what is under test. */
+  const driver = (await prisma.user.create({ data: { email: `gx-drv-${tag}@example.invalid`, phone: phone(), passwordHash: 'x', fullName: 'سواق', role: 'DRIVER', status: 'ACTIVE', phoneVerifiedAt: new Date(), emailVerifiedAt: new Date(), avatarUrl: 'https://example.invalid/driver.png' }, select: { id: true } })).id;
   made.users.push(driver);
+  await prisma.verificationRequest.create({
+    data: { userId: driver, role: 'DRIVER', status: 'VERIFIED', reviewedAt: new Date(), decidedAt: new Date() },
+  });
   const tokenDriver = await sessionFor(driver);
   const soon = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
   const car = { make: 'تويوتا', model: 'كورولا', plateNumber: `ط ص ${Math.floor(Math.random() * 9000) + 1000}`, seats: 4 };
@@ -155,6 +160,7 @@ try {
   await prisma.restaurant.deleteMany({ where: { id: { in: made.restaurants } } }).catch(() => {});
   await prisma.verificationCode.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});
   await prisma.notification.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});
+  await prisma.verificationRequest.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});
   await prisma.userSession.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});
   const profiles = await prisma.driverProfile.findMany({ where: { userId: { in: made.users } }, select: { id: true } });
   await prisma.rideBooking.deleteMany({ where: { trip: { driverProfileId: { in: profiles.map((p) => p.id) } } } }).catch(() => {});

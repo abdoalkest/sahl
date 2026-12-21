@@ -243,3 +243,30 @@ Also: the student choices page has not been looked at in a browser yet
 
 Push pattern is unchanged (temp GitHub token made and deleted per push, temp
 numbers up to 133 used).
+
+## Item 8: what the desk has, and what it does not (22 Dec 00:45)
+
+Exists: verifications (`/admin/verifications`, decision + reason), offers
+(`/admin/offers` list, patch, delete), complaints (`/admin/complaints`,
+decision, audio, transcript), AI escalations (`/admin/ai/escalations`,
+reply), student options (`/admin/options`, decision), reviews
+(`/admin/reviews`, hide/publish), cafe codes (`cafeAdminRouter`), pages
+(`/admin/pages`), overview, inbox, admin preview (flagged + audited), phone
+list.
+
+Missing, and this is the work:
+1. User management: no `GET /admin/users` (search by name/phone/email,
+   filter by role and status), no suspend with a reason, no reactivate, no
+   role change. Suspend must write an `auditLog` row (actor, target, reason,
+   time) and must not let an admin suspend himself or the last admin.
+2. Content moderation: an admin cannot unpublish a bad housing unit or cancel
+   a published trip from the desk (only the owner can). Needs
+   `POST /admin/properties/:id/status` and `POST /admin/trips/:id/cancel`,
+   both audited, both notifying the owner.
+3. Check that every admin decision route writes `auditLog` with actor and
+   time; fix the ones that do not.
+Test: `apps/api/test/admin-powers.mjs`.
+
+Note: the dev database on Neon was rebuilt from the migrations at 00:40 after a
+shadow-database run reset it; all 13 migrations applied and the API is healthy.
+Any local dev account used for screenshots has to be made again.

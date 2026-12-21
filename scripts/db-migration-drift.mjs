@@ -26,6 +26,25 @@ if (!shadow) {
   process.exit(2);
 }
 
+/* Prisma empties the shadow database every time it replays the migrations into
+   it, so pointing this at the database you work in would wipe it. A shadow URL
+   that names the same database as DATABASE_URL is refused before anything runs. */
+const databaseName = (url) => {
+  try {
+    return new URL(url).pathname.replace(/^\//, '');
+  } catch {
+    return '';
+  }
+};
+const working = process.env.DATABASE_URL ?? '';
+if (working && databaseName(working) === databaseName(shadow)) {
+  console.error(
+    `SHADOW_DATABASE_URL points at "${databaseName(shadow)}", the same database as DATABASE_URL. ` +
+      'Prisma empties the shadow database; use a separate empty one.',
+  );
+  process.exit(2);
+}
+
 let script = '';
 try {
   script = execFileSync(

@@ -92,9 +92,26 @@ try {
 
   const audit = await prisma.auditLog.findMany({ where: { action: { in: ['PREVIEW_STARTED', 'PREVIEW_ENDED'] }, actorId: admin.id }, orderBy: { createdAt: 'desc' }, take: 2 });
   check('both ends of the preview are in the audit log', audit.length === 2);
+
+  /* An owner preview looks and does not write: a write there would be a real
+     listing published in the admin's own name (owner's limit, 21 Dec 2026). */
+  const ownerStart = await call('/admin/preview/start', { method: 'POST', body: JSON.stringify({ role: 'PROPERTY_OWNER' }) });
+  check('the admin can preview as an owner', ownerStart.status === 200 && ownerStart.body?.data?.role === 'PROPERTY_OWNER', JSON.stringify(ownerStart.body).slice(0, 160));
+  check('and is told the preview is read only', ownerStart.body?.data?.readOnly === true);
+  const ownerMe = await call('/auth/me');
+  check('the account answers as an owner', ownerMe.body?.data?.user?.role === 'PROPERTY_OWNER', JSON.stringify(ownerMe.body).slice(0, 140));
+  const ownerWrite = await call('/me/profile', { method: 'PATCH', body: JSON.stringify({ fullName: 'اسم من المعاينة' }) });
+  check('a write in an owner preview is refused', ownerWrite.status === 403, `${ownerWrite.status} ${JSON.stringify(ownerWrite.body).slice(0, 120)}`);
+  const ownerRead = await call('/auth/me');
+  check('reading still works in the preview', ownerRead.status === 200);
+  const ownerEnd = await call('/admin/preview/end', { method: 'POST' });
+  check('a read-only preview can still be left', ownerEnd.status === 200, JSON.stringify(ownerEnd.body).slice(0, 140));
+
+  const badRole = await call('/admin/preview/start', { method: 'POST', body: JSON.stringify({ role: 'WIZARD' }) });
+  check('an unknown role is refused', badRole.status === 422, String(badRole.status));
 } finally {
   await prisma.auditLog.deleteMany({ where: { actorId: admin.id, action: { in: ['PREVIEW_STARTED', 'PREVIEW_ENDED'] } } });
-  await prisma.userSession.deleteMany({ where: { userId: admin.id, OR: [{ id: session.id }, { previewRole: 'STUDENT', createdAt: { gte: new Date(Date.now() - 600_000) } }] } });
+  await prisma.userSession.deleteMany({ where: { userId: admin.id, OR: [{ id: session.id }, { previewRole: { not: null }, createdAt: { gte: new Date(Date.now() - 600_000) } }] } });
   console.log(`\n${passed} checks passed; the preview rows are removed.`);
   await prisma.$disconnect();
 }

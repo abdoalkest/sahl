@@ -118,10 +118,14 @@ export function PreviewBar() {
       setBusy(false);
     }
   };
+  const role = state.me.preview;
+  const readOnly = role !== 'STUDENT';
   return (
     <div className="previewbar" role="status">
       <span>
-        {locale === 'ar' ? 'انت في وضع المعاينة كطالب — دي مش جلستك.' : 'You are previewing as a student, not in your own session.'}
+        {locale === 'ar'
+          ? `انت في وضع المعاينة كـ«${ROLE_LABELS[role][locale]}» — دي مش جلستك.${readOnly ? ' المعاينة دي قراءة بس.' : ''}`
+          : `You are previewing as ${ROLE_LABELS[role].en.toLowerCase()}, not in your own session.${readOnly ? ' This preview is read only.' : ''}`}
       </span>
       <button type="button" onClick={() => void back()} disabled={busy}>
         {busy ? '…' : locale === 'ar' ? 'ارجع للأدمن' : 'Back to the admin desk'}
@@ -494,6 +498,17 @@ export function DashboardShell({
           </Badge>
         </div>
 
+        {/* The desk used to be a room with no door to the site: the only way back
+            was a small link at the bottom. These are the same destinations as the
+            public header, so an admin can look at what they are changing. */}
+        <nav className="sahl-dash__site" aria-label={t('nav.home')}>
+          {PUBLIC_LINKS.map((link) => (
+            <Link key={link.to} to={link.to} className="sahl-dash__site-link">
+              {t(link.key)}
+            </Link>
+          ))}
+        </nav>
+
         <nav className="sahl-dash__nav" aria-label={t(DASHBOARD_TITLE_KEY[role])}>
           {groups.map((group) => (
             <div key={group.title.en} className="sahl-dash__group">
@@ -570,6 +585,31 @@ export function DashboardShell({
             </div>
           </div>
           <div className="sahl-dash__topbar-end">
+            {account?.role === 'ADMIN' && !(state.status === 'signedIn' && state.me.preview) && (
+              <label className="sahl-dash__previewas">
+                <span>{pick({ ar: 'معاينة كـ', en: 'Preview as' })}</span>
+                <select
+                  defaultValue=""
+                  onChange={async (event) => {
+                    const wanted = event.target.value;
+                    if (!wanted) return;
+                    event.target.value = '';
+                    await catalogRequest('/admin/preview/start', {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({ role: wanted }),
+                    });
+                    window.location.href = ROLE_HOME_PATH[wanted as Role];
+                  }}
+                >
+                  <option value="">{pick({ ar: 'اختار', en: 'Choose' })}</option>
+                  <option value="STUDENT">{ROLE_LABELS.STUDENT[locale]}</option>
+                  <option value="PROPERTY_OWNER">{ROLE_LABELS.PROPERTY_OWNER[locale]}</option>
+                  <option value="DRIVER">{ROLE_LABELS.DRIVER[locale]}</option>
+                  <option value="RESTAURANT_OWNER">{ROLE_LABELS.RESTAURANT_OWNER[locale]}</option>
+                </select>
+              </label>
+            )}
             <LanguageToggle compact />
             <IconButton label={t('dash.notifications')}>
               <BellIcon />

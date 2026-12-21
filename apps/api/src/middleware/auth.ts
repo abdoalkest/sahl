@@ -49,10 +49,34 @@ export async function attachAuth(req: Request, _res: Response, next: NextFunctio
     /* A preview session answers every route as the role it previews. The desks
        the account really owns stay shut because no route is asked for them. */
     role: session.previewRole ?? session.user.role,
+    previewRole: session.previewRole,
+    /* An owner or driver preview is a look, not a session: a write there would
+       be a real listing or ride published in the admin's own name (owner's
+       limit, 21 Dec 2026). Student previews write normally. */
+    previewReadOnly: session.previewRole !== null && session.previewRole !== 'STUDENT',
     emailVerified: session.user.emailVerifiedAt !== null,
     phoneVerified: session.user.phoneVerifiedAt !== null,
   };
   next();
+}
+
+/**
+ * A read-only preview may look at everything the role sees and change nothing.
+ * It sits after `attachAuth`, so it knows which session is asking.
+ */
+export function refusePreviewWrites(req: Request, _res: Response, next: NextFunction): void {
+  const safe = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
+  /* Leaving the preview is not a change to the platform: a read-only preview
+     that could not end would trap the admin in it. */
+  const leaving = req.path.startsWith('/admin/preview');
+  if (safe || leaving || !req.auth?.previewReadOnly) return next();
+  next(
+    new HttpError(
+      403,
+      'FORBIDDEN',
+      'This is a read-only preview. Go back to the admin desk to change anything.',
+    ),
+  );
 }
 
 export function requireAuth(req: Request, _res: Response, next: NextFunction): void {

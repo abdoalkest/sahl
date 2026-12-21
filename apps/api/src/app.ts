@@ -28,7 +28,7 @@ import { providerImagesRouter } from './modules/provider/images.routes.js';
 import { adminPagesRouter, publicPagesRouter } from './modules/content/pages.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { adminComplaintRouter, complaintRouter } from './modules/complaints/complaint.routes.js';
-import { attachAuth } from './middleware/auth.js';
+import { attachAuth, refusePreviewWrites } from './middleware/auth.js';
 import { sameOriginOnly } from './middleware/same-origin.js';
 import { csrfProtection } from './middleware/csrf.js';
 
@@ -72,6 +72,7 @@ export function createApp(): Express {
 
   app.use('/api/v1', sameOriginOnly);
   app.use('/api/v1', attachAuth);
+  app.use('/api/v1', refusePreviewWrites);
   app.use('/api/v1', csrfProtection);
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', authRouter);

@@ -2122,3 +2122,63 @@ textarea:focus-visible {
   line-height: 1.7;
   color: var(--a-ink-4, rgb(255 255 255 / 0.45));
 }
+
+/* The site links and the admin's role switcher on the ops screens. */
+.ops__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--a-4);
+  flex-wrap: wrap;
+  padding: var(--a-2) var(--a-5);
+  border-block-end: 1px solid var(--a-line, var(--color-border));
+  background: var(--a-paper, var(--white));
+}
+
+.ops__navlinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--a-1);
+  min-inline-size: 0;
+}
+
+.ops__navlink {
+  padding: var(--a-1) var(--a-3);
+  border-radius: 999px;
+  font-size: var(--a-13, 13px);
+  color: var(--a-ink-2, var(--color-text-secondary));
+  white-space: nowrap;
+}
+
+.ops__navlink:hover {
+  background: var(--a-paper-2, var(--color-bg-muted));
+  color: var(--a-ink, var(--color-text));
+}
+
+.ops__preview {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--a-2);
+  font-size: var(--a-13, 13px);
+  color: var(--a-ink-2, var(--color-text-secondary));
+}
+
+.ops__preview select {
+  padding: 4px 10px;
+  border: 1px solid var(--a-line, var(--color-border));
+  border-radius: 999px;
+  background: var(--white);
+  font: inherit;
+  color: var(--a-ink, var(--color-text));
+  max-inline-size: 12rem;
+}
+
+@media (max-width: 560px) {
+  .ops__nav {
+    gap: var(--a-2);
+  }
+
+  .ops__preview > span {
+    display: none;
+  }
+}

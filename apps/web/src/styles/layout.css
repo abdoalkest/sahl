@@ -820,3 +820,52 @@
   .sahl-header .sahl-logo { gap: var(--space-2); }
   .sahl-header .sahl-lang { padding-inline: var(--space-3); }
 }
+
+/* The site's own links inside the dashboard sidebar: the same destinations as
+   the public header, so the desk is not a room with no door to the site. */
+.sahl-dash__site {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.sahl-dash__site-link {
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  min-inline-size: 0;
+}
+
+.sahl-dash__site-link:hover {
+  background: var(--color-bg-muted);
+  color: var(--color-text);
+}
+
+/* The admin's role switcher. It is a select, not a link, because choosing a
+   role starts a real preview session on the server. */
+.sahl-dash__previewas {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.sahl-dash__previewas select {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  font: inherit;
+  color: var(--color-text);
+  max-inline-size: 11rem;
+}
+
+@media (max-width: 720px) {
+  .sahl-dash__previewas > span {
+    display: none;
+  }
+}

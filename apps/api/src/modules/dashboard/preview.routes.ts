@@ -21,6 +21,15 @@ import { CSRF_COOKIE } from '../auth/auth.routes.js';
 const RETURN_COOKIE = 'sahl_preview_return';
 const PREVIEW_HOURS = 2;
 
+/* What an admin may look at, and what that look is allowed to do. A student
+   preview is a real student session: the admin can take the journey end to end,
+   which is the point of it. An owner or a driver preview is **read only** — a
+   write there would land as a real listing or a real ride published in the
+   admin's own name, which is exactly what the owner's limit forbids. */
+const PREVIEW_ROLES = ['STUDENT', 'PROPERTY_OWNER', 'DRIVER', 'RESTAURANT_OWNER'] as const;
+type PreviewRole = (typeof PREVIEW_ROLES)[number];
+const READ_ONLY: ReadonlySet<PreviewRole> = new Set(['PROPERTY_OWNER', 'DRIVER', 'RESTAURANT_OWNER']);
+
 export const previewRouter = Router();
 
 function cookieOptions(expiresAt: Date) {
@@ -43,6 +52,11 @@ previewRouter.post(
     const current = readCookie(req, SESSION_COOKIE);
     if (!current) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
 
+    const wanted = typeof req.body?.role === 'string' ? (req.body.role as PreviewRole) : 'STUDENT';
+    if (!PREVIEW_ROLES.includes(wanted)) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'That is not a role to preview.', { field: 'role' });
+    }
+
     const expiresAt = new Date(Date.now() + PREVIEW_HOURS * 60 * 60 * 1000);
     const token = randomBytes(32).toString('base64url');
     /* The preview is a session of its own, so it carries its own CSRF token:
@@ -54,7 +68,7 @@ previewRouter.post(
         userId: req.auth!.userId,
         tokenHash: hashToken(token),
         csrfToken,
-        previewRole: 'STUDENT',
+        previewRole: wanted,
         ipAddress: req.ip ?? null,
         userAgent: req.get('user-agent') ?? null,
         expiresAt,
@@ -67,7 +81,7 @@ previewRouter.post(
         action: 'PREVIEW_STARTED',
         entityType: 'UserSession',
         entityId: session.id,
-        after: { previewRole: 'STUDENT' },
+        after: { previewRole: wanted, readOnly: READ_ONLY.has(wanted) },
         ipAddress: req.ip ?? null,
         userAgent: req.get('user-agent') ?? null,
       },
@@ -76,7 +90,7 @@ previewRouter.post(
     res.cookie(RETURN_COOKIE, current, cookieOptions(expiresAt));
     res.cookie(SESSION_COOKIE, token, cookieOptions(expiresAt));
     res.cookie(CSRF_COOKIE, csrfToken, { ...cookieOptions(expiresAt), httpOnly: false });
-    sendData(res, { preview: true, role: 'STUDENT', csrfToken });
+    sendData(res, { preview: true, role: wanted, readOnly: READ_ONLY.has(wanted), csrfToken });
   }),
 );
 

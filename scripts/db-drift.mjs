@@ -47,10 +47,18 @@ const ownedByHand = (line) => {
   return table ? RAW_SQL_TABLES.has(table) : false;
 };
 
+/* Everything that changes a shape: a drop of any kind, and any change to a
+   column's type. A money column turning into text is the kind of change that
+   passes silently and breaks every total downstream, so it stops the run. */
+const SHAPE_CHANGE =
+  /^\s*(DROP\s+TABLE|DROP\s+COLUMN|DROP\s+INDEX|DROP\s+CONSTRAINT|ALTER\s+TABLE\s+"[^"]+"\s+DROP\s+COLUMN|ALTER\s+TABLE\s+"[^"]+"\s+ALTER\s+COLUMN\s+"[^"]+"\s+(SET\s+DATA\s+TYPE|TYPE))/i;
+
 const destructive = script
   .split('\n')
-  .filter((line) => /^\s*(DROP\s+TABLE|DROP\s+COLUMN|ALTER\s+TABLE\s+"[^"]+"\s+DROP\s+COLUMN)/i.test(line))
-  .filter((line) => !ownedByHand(line));
+  .filter((line) => SHAPE_CHANGE.test(line))
+  /* The tables kept by hand are still ours: the diff offers to drop them on every
+     run, and that one offer is not a finding. Their columns are not exempt. */
+  .filter((line) => !(ownedByHand(line) && !/ALTER\s+COLUMN/i.test(line)));
 
 if (destructive.length > 0) {
   console.error('Refusing to push: the schema would remove data that is in the database.');

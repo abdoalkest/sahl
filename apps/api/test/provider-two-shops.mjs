@@ -96,6 +96,9 @@ try {
 
   const token = await sessionFor(owner);
 
+  const anonymous = await fetch(`${BASE}/provider/restaurants`).then((r) => r.json().then((body) => ({ status: r.status, body })));
+  check('the shops list refuses a request with no session', anonymous.status === 401, String(anonymous.status));
+
   const shops = await call(token, '/provider/restaurants');
   check('the owner can list his shops', shops.status === 200, JSON.stringify(shops.body).slice(0, 160));
   const listed = shops.body?.data?.restaurants ?? [];

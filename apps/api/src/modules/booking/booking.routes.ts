@@ -212,8 +212,16 @@ bookingRouter.post(
     if (!approvedOwner) {
       throw new HttpError(409, 'CONFLICT', 'That owner is not approved to take requests yet.');
     }
+    /* One open request per kind: asking to see a place and asking to take it are
+       two different questions, and a student who asked for a viewing was being
+       refused the rental because of it. */
     const existing = await prisma.housingRequest.findFirst({
-      where: { propertyId: property.id, studentId, status: { in: ['SUBMITTED', 'VIEWED', 'ACCEPTED'] } },
+      where: {
+        propertyId: property.id,
+        studentId,
+        kind: input.kind ?? 'RENT',
+        status: { in: ['SUBMITTED', 'VIEWED', 'ACCEPTED'] },
+      },
     });
     if (existing) {
       throw new HttpError(409, 'CONFLICT', 'You already have an open request on that property.', {

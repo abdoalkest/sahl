@@ -507,6 +507,39 @@ providerRouter.patch(
   }),
 );
 
+/**
+ * Take a unit off the site for good.
+ *
+ * The row stays: a request a student already sent, or a stay they paid for, has
+ * to keep pointing at something. What goes is the listing — the unit leaves the
+ * catalogue and cannot be published again. A unit with a live request is refused,
+ * because deleting it would leave a student waiting on a flat nobody will answer
+ * for; the owner is told to close those requests first.
+ */
+providerRouter.delete(
+  '/properties/:propertyId',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
+    const open = await prisma.housingRequest.count({
+      where: { propertyId: property.id, status: { in: ['SUBMITTED', 'VIEWED', 'ACCEPTED'] } },
+    });
+    if (open > 0) {
+      throw new HttpError(
+        409,
+        'CONFLICT',
+        'This unit still has open requests. Answer or close them before you remove it.',
+      );
+    }
+    await prisma.property.update({
+      where: { id: property.id },
+      data: { status: 'SUSPENDED' },
+    });
+    sendData(res, { property: { id: property.id, status: 'SUSPENDED' } });
+  }),
+);
+
 providerRouter.put(
   '/properties/:propertyId/images',
   requireAuth,

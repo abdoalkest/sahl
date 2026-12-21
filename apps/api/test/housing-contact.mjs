@@ -124,6 +124,15 @@ try {
   const stored = await prisma.housingRequest.findFirst({ where: { propertyId: unit, studentId: student }, select: { kind: true, viewingAt: true } });
   check('the request is stored as a viewing with its time', stored?.kind === 'VIEWING' && stored?.viewingAt !== null, JSON.stringify(stored));
 
+  /* Asking to see a place and asking to take it are two questions. The open
+     request check used to ignore the kind, so a viewing blocked the rental. */
+  const rental = await call(studentToken, '/me/housing-requests', 'POST', {
+    propertyId: unit, kind: 'RENT', preferredMoveIn: new Date(Date.now() + 86400_000).toISOString().slice(0, 10), contactPhone: phone(),
+  });
+  check('a rental request is not blocked by an open viewing', rental.status === 201 || rental.status === 200, JSON.stringify(rental.body).slice(0, 200));
+  const secondViewing = await call(studentToken, '/me/housing-requests', 'POST', { propertyId: unit, kind: 'VIEWING', viewingAt: when.toISOString(), contactPhone: phone() });
+  check('but a second viewing on the same unit is refused', secondViewing.status === 409, String(secondViewing.status));
+
   const noTime = await call(studentToken, '/me/housing-requests', 'POST', { propertyId: unit, kind: 'VIEWING', contactPhone: phone() });
   check('a viewing without a time is refused', noTime.status === 422, String(noTime.status));
 

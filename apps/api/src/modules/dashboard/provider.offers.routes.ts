@@ -58,6 +58,11 @@ function namedShop(req: { query: unknown; body: unknown }): string | null {
 /* The owner's shops, so the desk can offer a switch instead of guessing. */
 providerOffersRouter.get(
   '/restaurants',
+  /* The router-level guards cover /offers and /restaurant; this path sits
+     beside them and needs its own, or a request with no session reached the
+     handler and answered 500. */
+  requireAuth,
+  requireRole('RESTAURANT_OWNER'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();

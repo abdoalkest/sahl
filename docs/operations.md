@@ -123,3 +123,29 @@ gitignored `apps/api/.env` as `ADMIN_EMAIL`, or in the environment. CI seeds its
 own admin as `admin@example.invalid`. A clone without `ADMIN_EMAIL` will run the
 tests against that address and fail with "no record found", which is the honest
 outcome.
+
+## الأسرار في سكربتات مؤقتة (٢١ ديسمبر ٢٠٢٦)
+
+الريبو ده عام. أي سطر بيتكتب في أي ملف بيتحفظ في التاريخ للأبد، وأي باسورد
+بيتشاف في كومّت أو في لوج بيتغيّر فورًا.
+
+**القواعد:**
+
+- أي سكربت مؤقت (probe، سكرين شوت، تشغيل لمرة واحدة) **يقرا الأسرار من متغيرات
+  البيئة** (`process.env`) أو من `apps/api/.env` المحلي، وعمره ما بيكتب إيميل
+  وباسورد جوه السكربت نفسه.
+- `.gitignore` بيستثني `*.tmp.mjs` و`probe*.mjs` و`shots*.mjs` و`tmp-*.mjs`.
+  قبل أي `git add -A` اتأكد إن مفيش ملف مؤقت داخل.
+- أي باسورد أو توكن يظهر في كومّت أو في لوج: **يتغيّر فورًا**، مش يتشال من الكومّت
+  وبس.
+- كلمة سر أدمن التطوير المحلي في `DEV_ADMIN_PASSWORD` داخل `apps/api/.env`
+  (مش مرفوع). السكربتات اللي بتعمل جلسة اختبار تقراها من هناك.
+
+**اللي حصل فعلًا:** سكربت `tmp-admin.mjs` كان فيه إيميل الأدمن وباسورد مكتوبين
+صريح، واتدفع في كومّتات `1ceac7e` و`1ce205d` على الريبو العام. الباسورد ده كان
+بيخص **قاعدة التطوير المحلية بس** — اتأكد إنه مش شغال على الإنتاج (الدخول على
+`/api/v1/auth/login` رجّع 401)، فمفيش اختراق. الملفات اتشالت من الـhead، واتمسحت
+من تاريخ الريبو بـ`git filter-branch` وforce-push، وباسورد التطوير اتغيّر
+وجلساته اتلغت. باقي أثر واحد: GitHub لسه بيخدم الـobject القديم لو حد عارف
+الـSHA بالظبط (`raw.githubusercontent.com/.../<old-sha>/tmp-admin.mjs`)، وده
+بيختفي لما GitHub يعمل GC للـobjects اللي مالهاش مرجع — بيتأكد في المراجعة الجاية.

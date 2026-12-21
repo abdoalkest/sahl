@@ -34,6 +34,20 @@ function csrfToken(): string {
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+/**
+ * One key per attempt, so the server can tell a retry from a second order. The
+ * server used to key on the body when this header was missing, which meant a
+ * student ordering the same meal twice silently got the first order back, and
+ * one who cancelled and re-ordered was handed the cancelled order (review,
+ * 21 Dec 2026). A new attempt means a new key; a retry of the same attempt
+ * reuses the key the caller passed in.
+ */
+function newIdempotencyKey(): string {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID();
+  return `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export async function catalogRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -43,7 +57,7 @@ export async function catalogRequest<T>(path: string, init?: RequestInit): Promi
       credentials: 'include',
       headers: {
         accept: 'application/json',
-        ...(WRITE_METHODS.has(method) ? { 'x-csrf-token': csrfToken() } : {}),
+        ...(WRITE_METHODS.has(method) ? { 'x-csrf-token': csrfToken(), 'idempotency-key': newIdempotencyKey() } : {}),
         ...(init?.headers ?? {}),
       },
     });

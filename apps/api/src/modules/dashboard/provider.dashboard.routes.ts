@@ -573,6 +573,15 @@ providerDashboardRouter.post(
             });
           }
         }
+        /* The stock the order took goes back on the shelf. The student's own
+           cancel already did this; the kitchen's did not, so every cancellation
+           from the provider side lost a unit for good (review, 21 Dec 2026).
+           The status change above is conditional, so only the transition that
+           actually happened gets here and the stock cannot come back twice. */
+        const items = await tx.orderItem.findMany({ where: { orderId: order.id }, select: { offerId: true, quantity: true } });
+        for (const item of items) {
+          await tx.offer.update({ where: { id: item.offerId }, data: { quantityAvailable: { increment: item.quantity } } });
+        }
       }
       const words = ORDER_WORDS[next];
       if (words) {

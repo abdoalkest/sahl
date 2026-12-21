@@ -84,13 +84,33 @@ try {
   const different = await call(tokenStudent, '/me/orders', 'POST', { ...order, quantity: 2 }, { 'idempotency-key': key });
   check('the same key with a different body is refused', different.status === 422, different.status);
 
-  /* No header at all: the body itself is the key, so a retry still lands once. */
-  const bodyKeyed = await call(tokenStudent, '/me/orders', 'POST', { offerId: offer.id, quantity: 3, fulfillmentType: 'PICKUP' });
-  check('an order with no key goes through once', bodyKeyed.status === 201, bodyKeyed.status);
-  const bodyKeyedAgain = await call(tokenStudent, '/me/orders', 'POST', { offerId: offer.id, quantity: 3, fulfillmentType: 'PICKUP' });
-  check('the same body twice is answered from the first', bodyKeyedAgain.status === 201 && bodyKeyedAgain.replay === 'true', `${bodyKeyedAgain.status} ${bodyKeyedAgain.replay}`);
+  /* No header at all: two identical orders are two orders. Keying on the body
+     meant a student who ordered the same meal twice got the first one back and
+     no second meal, and one who cancelled and re-ordered was handed the
+     cancelled order (review, 21 Dec 2026). */
+  const plain = { offerId: offer.id, quantity: 3, fulfillmentType: 'PICKUP' };
+  const firstPlain = await call(tokenStudent, '/me/orders', 'POST', plain);
+  check('an order with no key goes through', firstPlain.status === 201, JSON.stringify(firstPlain.body).slice(0, 160));
+  const secondPlain = await call(tokenStudent, '/me/orders', 'POST', plain);
+  check('the same order again is a second order', secondPlain.status === 201 && secondPlain.replay !== 'true', `${secondPlain.status} ${secondPlain.replay}`);
+  const refFirst = firstPlain.body?.data?.order?.reference;
+  const refSecond = secondPlain.body?.data?.order?.reference;
+  check('the two orders have different references', Boolean(refFirst) && refFirst !== refSecond, `${refFirst} / ${refSecond}`);
   const after = await prisma.order.count({ where: { studentId: student } });
-  check('and still only two orders exist', after === 2, after);
+  check('three orders exist: one keyed and two plain', after === 3, after);
+
+  /* A key that is past its day is not a replay any more. */
+  const staleKey = `stale-${tag}`;
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO idempotency_keys (id, user_id, key, operation, request_hash, status_code, response, completed_at, expires_at)
+     VALUES (gen_random_uuid()::text, $1, $2, 'orders.create', 'stale', 201, '{"ok":true,"data":{"stale":true}}'::jsonb, now() - interval '2 days', now() - interval '1 day')`,
+    student,
+    `client:${staleKey}`,
+  );
+  const afterExpiry = await call(tokenStudent, '/me/orders', 'POST', { offerId: offer.id, quantity: 1, fulfillmentType: 'PICKUP' }, { 'idempotency-key': staleKey });
+  check('an expired key is a new request, not a replay', afterExpiry.status === 201 && afterExpiry.replay !== 'true', `${afterExpiry.status} ${afterExpiry.replay}`);
+  const staleGone = await prisma.$queryRawUnsafe('SELECT count(*)::int AS n FROM idempotency_keys WHERE user_id = $1 AND key = $2 AND expires_at < now()', student, `client:${staleKey}`);
+  check('and the expired row is gone', (staleGone[0]?.n ?? 0) === 0, JSON.stringify(staleGone));
 
   /* A failed request releases its key, so the client can fix it and retry. */
   const failingKey = `fail-${tag}`;

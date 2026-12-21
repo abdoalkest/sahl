@@ -5,10 +5,17 @@ import { asyncHandler, HttpError } from './http.js';
 
 /**
  * One request, one record. A client that retries a booking because the network
- * dropped gets the first answer back instead of a second booking. The key comes
- * from the client when it sends `Idempotency-Key`; otherwise it is derived from
- * the account, the operation and the body, which is the same guarantee for a
- * client that does not know about keys.
+ * dropped gets the first answer back instead of a second booking.
+ *
+ * The key comes from the client's `Idempotency-Key` header and nowhere else. It
+ * used to be derived from the account, the operation and the body when the
+ * header was missing, and that made two things wrong: a student who ordered the
+ * same meal twice got the first order back and no second order, and a student
+ * who cancelled and ordered again was handed the cancelled order. Without a
+ * header there is no key and the request is simply a new one — which is what a
+ * person pressing "order" twice means (review, 21 Dec 2026).
+ *
+ * Keys expire: a replay is only meaningful for as long as a client might retry.
  */
 const TABLE = 'idempotency_keys';
 
@@ -22,9 +29,13 @@ const ENSURE_SQL = `
     status_code   integer,
     response      jsonb,
     created_at    timestamptz NOT NULL DEFAULT now(),
-    completed_at  timestamptz
+    completed_at  timestamptz,
+    expires_at    timestamptz NOT NULL DEFAULT now() + interval '24 hours'
   )
 `;
+
+/** How long a key can replay. A client retries a dropped request in seconds. */
+const TTL = `interval '24 hours'`;
 
 type Prisma = NonNullable<ReturnType<typeof getPrisma>>;
 let ensured = false;
@@ -32,6 +43,8 @@ let ensured = false;
 async function ensure(prisma: Prisma): Promise<void> {
   if (ensured) return;
   await prisma.$executeRawUnsafe(ENSURE_SQL);
+  /* The table predates the expiry column, so an existing one gets it too. */
+  await prisma.$executeRawUnsafe(`ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS expires_at timestamptz NOT NULL DEFAULT now() + ${TTL}`);
   await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS ${TABLE}_user_key_idx ON ${TABLE} (user_id, key)`);
   ensured = true;
 }
@@ -68,10 +81,14 @@ export function idempotent(operation: string): RequestHandler {
     if (header && header.length > 200) {
       throw new HttpError(422, 'VALIDATION_ERROR', 'That idempotency key is too long.', { field: 'Idempotency-Key' });
     }
+    if (!header) return next();
+
     const hash = fingerprint(req.body);
-    const key = header
-      ? `client:${header}`
-      : `body:${createHash('sha256').update(`${userId}:${operation}:${hash}`).digest('hex')}`;
+    const key = `client:${header}`;
+
+    /* Keys past their day are dropped before a new one is claimed, so the table
+       does not grow without end and an old key cannot replay a year later. */
+    await prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE user_id = $1 AND expires_at < now()`, userId);
 
     const claimed = await prisma.$queryRawUnsafe<{ id: string }[]>(
       `INSERT INTO ${TABLE} (id, user_id, key, operation, request_hash)

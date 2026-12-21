@@ -12,23 +12,21 @@ import { logger } from './logger.js';
 const TABLE = 'rate_limit_counters';
 
 /**
- * One row per key per window, not one row per request.
+ * One row per key, counted in one statement.
  *
  * The counter used to be an append plus a `count(*)` on every request: two
  * statements and a scan of every hit this key ever made, on the path of every
- * request that touches a limited route. A row per (key, window) is one atomic
- * statement, and the count is the row.
- *
- * The window is fixed rather than sliding: a caller can send the limit at the
- * end of one window and the limit again at the start of the next. For a guard
- * whose job is to stop a flood, and not to meter a quota, that is enough.
+ * request that touches a limited route. The row carries its own window: the
+ * window starts at the first hit and lasts from there, which is what the limiter
+ * has always reported to a caller. When it has run out, the same statement
+ * starts it again, so the table holds one row per key and not a row per request.
  */
 const ENSURE_SQL = `
   CREATE TABLE IF NOT EXISTS ${TABLE} (
     key          text        NOT NULL,
-    window_start timestamptz NOT NULL,
+    window_start timestamptz NOT NULL DEFAULT now(),
     count        integer     NOT NULL DEFAULT 0,
-    PRIMARY KEY (key, window_start)
+    PRIMARY KEY (key)
   );
 `;
 
@@ -50,11 +48,6 @@ export class PgRateLimitStore implements Store {
     this.ready = ensureTable(this.prisma);
   }
 
-  /** The start of the window this instant falls in. */
-  private windowStart(now = Date.now()): Date {
-    return new Date(Math.floor(now / this.windowMs) * this.windowMs);
-  }
-
   /** Anything at or before this instant is outside the window. */
   private cutoff(): Date {
     return new Date(Date.now() - this.windowMs);
@@ -63,22 +56,25 @@ export class PgRateLimitStore implements Store {
   async increment(key: string): Promise<IncrementResponse> {
     try {
       await this.ready;
-      const start = this.windowStart();
-      const rows = await this.prisma.$queryRawUnsafe<Array<{ count: number }>>(
-        `INSERT INTO ${TABLE} (key, window_start, count) VALUES ($1, $2, 1)
-         ON CONFLICT (key, window_start) DO UPDATE SET count = ${TABLE}.count + 1
-         RETURNING count`,
+      const rows = await this.prisma.$queryRawUnsafe<Array<{ count: number; window_start: Date }>>(
+        `INSERT INTO ${TABLE} (key, window_start, count) VALUES ($1, now(), 1)
+         ON CONFLICT (key) DO UPDATE SET
+           count = CASE WHEN ${TABLE}.window_start <= now() - ($2::int * interval '1 millisecond')
+                        THEN 1 ELSE ${TABLE}.count + 1 END,
+           window_start = CASE WHEN ${TABLE}.window_start <= now() - ($2::int * interval '1 millisecond')
+                               THEN now() ELSE ${TABLE}.window_start END
+         RETURNING count, window_start`,
         key,
-        start,
+        this.windowMs,
       );
       const count = Number(rows[0]?.count ?? 1);
-      const resetTime = new Date(start.getTime() + this.windowMs);
+      const started = rows[0]?.window_start ? new Date(rows[0].window_start) : new Date();
       this.hitsSinceCleanup += 1;
       if (this.hitsSinceCleanup >= 500) {
         this.hitsSinceCleanup = 0;
         void this.cleanup();
       }
-      return { totalHits: count, resetTime };
+      return { totalHits: count, resetTime: new Date(started.getTime() + this.windowMs) };
     } catch (error) {
       if (!this.degraded) {
         this.degraded = true;
@@ -94,9 +90,8 @@ export class PgRateLimitStore implements Store {
     try {
       await this.ready;
       await this.prisma.$executeRawUnsafe(
-        `UPDATE ${TABLE} SET count = count - 1 WHERE key = $1 AND window_start = $2 AND count > 0`,
+        `UPDATE ${TABLE} SET count = count - 1 WHERE key = $1 AND count > 0`,
         key,
-        this.windowStart(),
       );
     } catch {
       const row = this.memory.get(key);

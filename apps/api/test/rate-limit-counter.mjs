@@ -29,10 +29,13 @@ const key = `test:${randomUUID()}`;
 const windowMs = 60_000;
 
 const bump = async () => {
-  const start = new Date(Math.floor(Date.now() / windowMs) * windowMs);
   const rows = await prisma.$queryRaw`
-    INSERT INTO rate_limit_counters (key, window_start, count) VALUES (${key}, ${start}, 1)
-    ON CONFLICT (key, window_start) DO UPDATE SET count = rate_limit_counters.count + 1
+    INSERT INTO rate_limit_counters (key, window_start, count) VALUES (${key}, now(), 1)
+    ON CONFLICT (key) DO UPDATE SET
+      count = CASE WHEN rate_limit_counters.window_start <= now() - (${windowMs}::int * interval '1 millisecond')
+                   THEN 1 ELSE rate_limit_counters.count + 1 END,
+      window_start = CASE WHEN rate_limit_counters.window_start <= now() - (${windowMs}::int * interval '1 millisecond')
+                          THEN now() ELSE rate_limit_counters.window_start END
     RETURNING count
   `;
   return Number(rows[0].count);
@@ -51,7 +54,7 @@ try {
   check('a decrement takes one back', Number(afterDecrement[0].count) === 2, String(afterDecrement[0].count));
 
   const nextWindow = new Date(Date.now() - windowMs * 5);
-  await prisma.$executeRaw`UPDATE rate_limit_counters SET window_start = ${nextWindow} WHERE key = ${key}`;
+  await prisma.$executeRaw`UPDATE rate_limit_counters SET window_start = ${nextWindow}, count = 20 WHERE key = ${key}`;
   const fresh = await bump();
   check('a new window starts the count again', fresh === 1, String(fresh));
 

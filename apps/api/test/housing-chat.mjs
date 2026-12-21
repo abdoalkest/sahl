@@ -96,6 +96,20 @@ try {
   check('each message says which side wrote it', JSON.stringify(mineFlags) === JSON.stringify([true, true, false]), JSON.stringify(mineFlags));
   check('the owner name is what the student sees', Boolean(read.body?.data?.thread?.with?.name), JSON.stringify(read.body?.data?.thread?.with ?? {}));
 
+  /* A draft unit is not a listing: no conversation about it, and no owner name. */
+  const ownerProfileId = (await prisma.property.findUniqueOrThrow({ where: { id: unit }, select: { ownerProfileId: true } })).ownerProfileId;
+  const draftUnit = await prisma.property.create({
+    data: {
+      ownerProfileId, title: `وحدة مسودة ${tag}`, description: 'مسودة للاختبار.', propertyType: 'FULL_APARTMENT',
+      monthlyRent: '3000.00', city: 'Tanta', area: 'El Geish', addressLine: 'شارع', status: 'DRAFT',
+      rooms: 2, bathrooms: 1, furnishing: 'UNFURNISHED',
+    },
+    select: { id: true },
+  });
+  made.properties.push(draftUnit.id);
+  const draftThread = await call(firstToken, '/me/housing-threads', 'POST', { propertyId: draftUnit.id, body: 'سلام' });
+  check('a draft unit cannot start a conversation', draftThread.status === 404, String(draftThread.status));
+
   /* Another student asking about the same unit gets their own thread and sees
      nothing of this one. */
   const other = await call(secondToken, '/me/housing-threads', 'POST', { propertyId: unit, body: 'أنا كمان مهتم' });
@@ -114,6 +128,14 @@ try {
 
   const ownerOwn = await call(ownerToken, '/me/housing-threads', 'POST', { propertyId: unit, body: 'أنا صاحبها' });
   check('an owner cannot open a chat on his own unit', ownerOwn.status === 409 || ownerOwn.status === 403, String(ownerOwn.status));
+  /* The message limit: a script cannot fill the owner's box. */
+  let limited = 0;
+  for (let index = 0; index < 24; index += 1) {
+    const answer = await call(firstToken, `/me/housing-threads/${threadId}/messages`, 'POST', { body: `رسالة ${index}` });
+    if (answer.status === 429) limited += 1;
+  }
+  check('the message limit stops a flood', limited > 0, String(limited));
+
 } finally {
   const threads = await prisma.housingThread.findMany({ where: { propertyId: { in: made.properties } }, select: { id: true } });
   await prisma.housingMessage.deleteMany({ where: { threadId: { in: threads.map((t) => t.id) } } }).catch(() => {});

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
+import { sensitiveLimit } from '../../lib/rate-limit.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 
 /**
@@ -80,11 +81,21 @@ housingChatRouter.post(
     if (!prisma) throw HttpError.databaseNotConfigured();
     const studentId = req.auth!.userId;
 
+    /* Only a unit a student can actually see is open for a conversation: a draft
+       or a suspended listing answered with its title and its owner's name, which
+       is a listing that was never published. */
     const property = await prisma.property.findUnique({
       where: { id: input.propertyId },
-      select: { id: true, ownerProfile: { select: { userId: true } } },
+      select: { id: true, status: true, publishedAt: true, ownerProfile: { select: { userId: true } } },
     });
-    if (!property) throw HttpError.notFound('That unit does not exist.');
+    if (
+      !property ||
+      property.status !== 'AVAILABLE' ||
+      property.publishedAt === null ||
+      property.publishedAt.getTime() > Date.now()
+    ) {
+      throw HttpError.notFound('That unit does not exist.');
+    }
     if (property.ownerProfile.userId === studentId) {
       throw new HttpError(409, 'CONFLICT', 'This is your own listing.');
     }
@@ -152,9 +163,14 @@ housingChatRouter.get(
   }),
 );
 
+/* A thread is a conversation, not a mailbox: twenty messages a minute is more
+   than a person types and far less than a script. */
+const messageLimit = sensitiveLimit({ windowMs: 60_000, limit: 20, name: 'housing-message' });
+
 housingChatRouter.post(
   '/me/housing-threads/:id/messages',
   requireAuth,
+  messageLimit,
   asyncHandler(async (req, res) => {
     const input = bodyInput.parse(req.body);
     const prisma = getPrisma();
@@ -220,6 +236,7 @@ housingChatRouter.get(
 housingChatRouter.post(
   '/provider/housing-threads/:id/messages',
   requireAuth,
+  messageLimit,
   requireRole('PROPERTY_OWNER'),
   asyncHandler(async (req, res) => {
     const input = bodyInput.parse(req.body);

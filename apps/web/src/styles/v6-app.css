@@ -2671,3 +2671,16 @@ textarea:focus-visible {
   border-radius: 50%;
   object-fit: cover;
 }
+
+/* The driver's rating beside his name: his whole record, not one departure. */
+.driver-rate {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-900, #101a16);
+  white-space: nowrap;
+}
+.driver-rate__star { color: #b8791f; font-size: 0.78rem; }
+.driver-rate__count { font-weight: 500; color: var(--ink-500, #616b66); }

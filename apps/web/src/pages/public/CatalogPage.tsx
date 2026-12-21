@@ -11,6 +11,7 @@ import { imageProps } from '../../lib/image';
 import { localized } from '../../lib/localize';
 import { formatNumber } from '../../lib/format';
 import { ReviewsBlock } from '../../components/reviews/ReviewsBlock';
+import { DriverRating } from '../../components/reviews/DriverRating';
 import { countLabel, type CountForms } from '../../lib/plural';
 import { BookingPanel } from '../../components/booking/BookingPanel';
 import { STUDENT_DISCOUNT_PERCENT } from '../../lib/studentDiscount';
@@ -131,7 +132,7 @@ export function CatalogPage({service}:{service:ServiceKey}) {
         <Gallery images={item.images} title={title(item)} label={tx(['صور المكان','Photos'])} />
         <div className="detail-head">
           <h2 className="detail-head__title">{title(item)}</h2>
-          <div className="detail-head__meta">{item.area&&<span><MapPinIcon size={15}/>{placeLabel(item.area,locale)}</span>}{itemKind(item)&&<Badge>{tx(itemKind(item)!)}</Badge>}{item.provider&&<span className="detail-head__driver">{typeof item.extras.driverPhoto==='string'&&item.extras.driverPhoto?<img src={item.extras.driverPhoto} alt="" loading="lazy" decoding="async"/>:null}<Badge>{localized(item.provider,item.providerEn,locale)}</Badge></span>}</div>
+          <div className="detail-head__meta">{item.area&&<span><MapPinIcon size={15}/>{placeLabel(item.area,locale)}</span>}{itemKind(item)&&<Badge>{tx(itemKind(item)!)}</Badge>}{item.provider&&<span className="detail-head__driver">{typeof item.extras.driverPhoto==='string'&&item.extras.driverPhoto?<img src={item.extras.driverPhoto} alt="" loading="lazy" decoding="async"/>:null}<Badge>{localized(item.provider,item.providerEn,locale)}</Badge>{typeof item.extras.driverId==='string'&&item.extras.driverId?<DriverRating driverId={item.extras.driverId}/>:null}</span>}</div>
           {money(item)&&<p className="detail-head__price">{money(item)}<span className="detail-head__unit">{service==='housing'?t('units.perMonth'):service==='transport'?t('units.perSeat'):''}</span></p>}
           {deal(item)&&<p className="result-card__deal">{deal(item)!.chip} {deal(item)!.label}{deal(item)!.was!==null&&<s className="result-card__was">{deal(item)!.was}</s>}{deal(item)!.now!==null&&<span className="result-card__studentprice">{deal(item)!.now}</span>}</p>}
         </div>

@@ -123,8 +123,40 @@ publicReviewsRouter.get(
     if (!prisma) throw HttpError.databaseNotConfigured();
     const targetType = String(req.query.targetType ?? '').toUpperCase();
     const targetId = String(req.query.targetId ?? '');
-    if (!['TRIP', 'PROPERTY', 'STUDY_SPOT', 'OFFER', 'RESTAURANT'].includes(targetType) || targetId.length === 0) {
+    if (!['TRIP', 'PROPERTY', 'STUDY_SPOT', 'OFFER', 'RESTAURANT', 'DRIVER'].includes(targetType) || targetId.length === 0) {
       throw HttpError.validation([{ path: ['targetType'], message: 'Say what you are reading reviews for.' }]);
+    }
+    /*
+     * A driver's page reads the reviews of every trip he drove, because the
+     * student rides with the driver, not with one departure. The reviews still
+     * belong to the trips they were written on, so the gate that earned them
+     * is unchanged.
+     */
+    if (targetType === 'DRIVER') {
+      const trips = await prisma.rideTrip.findMany({
+        where: { driverProfileId: targetId },
+        select: { id: true },
+        take: 500,
+      });
+      const rows = await prisma.review.findMany({
+        where: { targetType: 'TRIP', targetId: { in: trips.map((trip) => trip.id) }, status: 'PUBLISHED' },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: { id: true, rating: true, comment: true, createdAt: true, author: { select: { fullName: true } } },
+      });
+      const average = rows.length === 0 ? null : rows.reduce((sum, row) => sum + row.rating, 0) / rows.length;
+      sendData(res, {
+        reviews: rows.map((row) => ({
+          id: row.id,
+          rating: row.rating,
+          comment: row.comment,
+          author: row.author.fullName,
+          createdAt: row.createdAt.toISOString(),
+        })),
+        average: average === null ? null : Number(average.toFixed(1)),
+        count: rows.length,
+      });
+      return;
     }
     const rows = await prisma.review.findMany({
       where: { targetType: targetType as never, targetId, status: 'PUBLISHED' },

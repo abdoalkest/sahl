@@ -27,6 +27,29 @@ export function ReviewsBlock({ service, targetId }: { service: string; targetId:
   const [comment, setComment] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /* A student sees the form only when he has finished something here: the API
+     refuses anything else, and a button that always answers 403 is a trap. */
+  const [canReview, setCanReview] = useState<{ canReview: boolean; alreadyReviewed: boolean; rating: number | null } | null>(null);
+
+  useEffect(() => {
+    if (!targetType || state.status !== 'signedIn') {
+      setCanReview(null);
+      return;
+    }
+    let cancelled = false;
+    catalogRequest<{ canReview: boolean; alreadyReviewed: boolean; rating: number | null }>(
+      `/me/reviews/eligibility?targetType=${targetType}&targetId=${encodeURIComponent(targetId)}`,
+    )
+      .then((result) => {
+        if (!cancelled) setCanReview(result);
+      })
+      .catch(() => {
+        if (!cancelled) setCanReview({ canReview: false, alreadyReviewed: false, rating: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [targetType, targetId, state.status]);
 
   useEffect(() => {
     if (!targetType) return;
@@ -56,6 +79,7 @@ export function ReviewsBlock({ service, targetId }: { service: string; targetId:
       await api.writeReview(targetType, targetId, Number(rating), comment.trim() || undefined);
       setComment('');
       setNotice(L('شكراً، تقييمك اتسجل.', 'Thank you, your review is in.'));
+      setCanReview({ canReview: false, alreadyReviewed: true, rating: Number(rating) });
       load();
     } catch (error) {
       setNotice(error instanceof ApiRequestError ? error.message : L('التقييم ما اتسجلش.', 'The review did not go through.'));
@@ -92,7 +116,16 @@ export function ReviewsBlock({ service, targetId }: { service: string; targetId:
         </ul>
       )}
 
-      {state.status === 'signedIn' && (
+      {canReview?.alreadyReviewed && (
+        <p className="reviews__notice">
+          {L(
+            `انت قيّمت الحاجة دي قبل كده (${canReview.rating ?? 0} من 5).`,
+            `You already reviewed this one (${canReview.rating ?? 0} out of 5).`,
+          )}
+        </p>
+      )}
+
+      {canReview?.canReview && (
         <form
           className="reviews__form"
           onSubmit={(event) => {

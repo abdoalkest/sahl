@@ -113,6 +113,35 @@ reviewsRouter.post(
   }),
 );
 
+/** Whether the signed-in student has earned a review here yet, and whether he
+ *  already wrote one. The page asks before it shows the form, so nobody taps a
+ *  button that only ever answers 403. */
+reviewsRouter.get(
+  '/me/reviews/eligibility',
+  requireAuth,
+  requireRole('STUDENT'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const targetType = String(req.query.targetType ?? '').toUpperCase();
+    const targetId = String(req.query.targetId ?? '');
+    if (!['TRIP', 'PROPERTY', 'STUDY_SPOT', 'OFFER', 'RESTAURANT'].includes(targetType) || targetId.length === 0) {
+      throw HttpError.validation([{ path: ['targetType'], message: 'Say what you are reading reviews for.' }]);
+    }
+    const studentId = req.auth!.userId;
+    const record = await completedRecord(prisma, studentId, targetType, targetId);
+    const already = await prisma.review.findUnique({
+      where: { authorId_targetType_targetId: { authorId: studentId, targetType: targetType as never, targetId } },
+      select: { id: true, rating: true },
+    });
+    sendData(res, {
+      canReview: record !== null && already === null,
+      alreadyReviewed: already !== null,
+      rating: already?.rating ?? null,
+    });
+  }),
+);
+
 /** What the public reads: published reviews and the average beside them. */
 export const publicReviewsRouter = Router();
 

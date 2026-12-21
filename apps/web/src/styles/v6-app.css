@@ -2721,14 +2721,41 @@ html {
 .dsh__pickcols {
   align-items: stretch;
 }
-.dsh__pickcol {
-  grid-template-rows: auto minmax(56px, auto) 1fr auto;
-  align-content: stretch;
-}
 .dsh__pick {
   min-block-size: 56px;
   align-content: center;
 }
 .dsh__pickmore {
   align-self: end;
+}
+
+/* A page reads as one column, not as content pushed against the right edge with
+   half the screen empty beside it. */
+@media (min-width: 1180px) {
+  .catalog {
+    max-inline-size: 1040px;
+    margin-inline: auto;
+  }
+}
+
+/* On a phone the three picks stack at full width and never scroll sideways. */
+.dsh__pickcols {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 760px) {
+  .dsh__pickcols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* Side by side, the columns share their rows so all three end on one line. */
+  .dsh__pickcol {
+    grid-template-rows: auto minmax(56px, auto) 1fr auto;
+    align-content: stretch;
+  }
+}
+.dsh__pickcol {
+  min-inline-size: 0;
+}
+.dsh__pick {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }

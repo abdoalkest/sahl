@@ -9,7 +9,7 @@
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
-const expected = ['rate_limit_hits', 'idempotency_keys', 'platform_pages', 'contact_message_events'];
+const expected = ['rate_limit_hits', 'rate_limit_counters', 'idempotency_keys', 'platform_pages', 'contact_message_events'];
 
 const rows = await prisma.$queryRaw`
   SELECT table_name FROM information_schema.tables

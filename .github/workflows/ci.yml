@@ -52,6 +52,16 @@ jobs:
 
       - name: The schema and the database must agree
         run: node scripts/db-drift.mjs
+      # The other direction: the migrations in the repository have to build the
+      # schema. A schema change without its migration passes the check above and
+      # used to reach main; this replays the migrations into an empty database and
+      # fails when the result differs from schema.prisma.
+      - name: The migrations must build the schema
+        env:
+          SHADOW_DATABASE_URL: postgresql://sahl:sahl@127.0.0.1:5432/sahl_ci_shadow?schema=public
+        run: |
+          PGPASSWORD=sahl psql -h 127.0.0.1 -U sahl -d sahl_ci -c 'CREATE DATABASE sahl_ci_shadow' || true
+          node scripts/db-migration-drift.mjs
       - name: The tables the API writes by hand must exist
         run: node scripts/db-runtime-tables.mjs
       - name: Seed the admin the tests sign in as

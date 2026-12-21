@@ -25,6 +25,7 @@
   "test:e2e": "playwright test",
     "db:push": "node scripts/db-drift.mjs && npm run db:push --workspace @sahl/api",
     "db:drift": "node scripts/db-drift.mjs",
+    "db:migration-drift": "node scripts/db-migration-drift.mjs",
     "retention": "node scripts/retention.mjs --apply",
     "retention:dry": "node scripts/retention.mjs",
     "backup:check": "node scripts/backup-restore-check.mjs"

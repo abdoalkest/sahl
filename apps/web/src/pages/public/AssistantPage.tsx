@@ -31,6 +31,9 @@ function Assistant() {
   const [thread, setThread] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /* Handing the conversation to a person is a request the student makes, not
+     something the bot decides for him. */
+  const [handoff, setHandoff] = useState<'idle' | 'asking' | 'waiting' | 'answered'>('idle');
 
   async function ask(text: string) {
     if (!text.trim() || busy) return;
@@ -49,6 +52,23 @@ function Assistant() {
       setFailure(error instanceof ApiRequestError ? error.message : ar ? 'المساعد مش راضي يرد.' : 'The assistant did not answer.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function askHuman() {
+    if (!thread || handoff === 'asking' || handoff === 'waiting') return;
+    setHandoff('asking');
+    setFailure(null);
+    try {
+      await catalogRequest('/ai/escalate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ conversationId: thread, reason: ar ? 'عايز أكلم حد من الفريق' : 'I want to talk to a person' }),
+      });
+      setHandoff('waiting');
+    } catch (error) {
+      setHandoff('idle');
+      setFailure(error instanceof ApiRequestError ? error.message : ar ? 'مش قادر أوصل للدعم دلوقتي.' : 'Could not reach the desk just now.');
     }
   }
 
@@ -109,6 +129,22 @@ function Assistant() {
             </li>
           ))}
         </ol>
+      )}
+
+      {thread && (
+        <div className="assistant__handoff">
+          {handoff === 'waiting' ? (
+            <p className="assistant__handoffnote">
+              {ar
+                ? 'المحادثة اتحوّلت لفريق سهل، وهيردوا عليك هنا في نفس الشات. هيوصلك إشعار لما يردوا.'
+                : 'This conversation is with the SAHL desk now. They answer here in the same thread, and you get a notification when they do.'}
+            </p>
+          ) : (
+            <button type="button" className="assistant__human" onClick={() => void askHuman()} disabled={handoff === 'asking'}>
+              {handoff === 'asking' ? (ar ? 'بنحوّلك…' : 'Handing over…') : ar ? 'مش لاقي اللي بتدور عليه؟ كلّم حد من الفريق' : 'Not finding it? Ask a person on the desk'}
+            </button>
+          )}
+        </div>
       )}
 
       {failure && <p className="assistant__fail" role="alert">{failure}</p>}

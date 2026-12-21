@@ -145,6 +145,8 @@ export type SessionUser = {
   phoneVerified: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+  /** Provider areas a student may open because the desk approved his request. */
+  providerRoles?: Array<'DRIVER' | 'PROPERTY_OWNER'>;
 };
 
 export type AuthSession = {

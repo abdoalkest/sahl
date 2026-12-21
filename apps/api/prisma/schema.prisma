@@ -1595,6 +1595,8 @@ model IdempotencyKey {
   response    Json?
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  /// A key is only replay protection while it lives; the sweep deletes the rest.
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
 
   @@unique([userId, key], map: "idempotency_keys_user_key_idx")
   @@map("idempotency_keys")

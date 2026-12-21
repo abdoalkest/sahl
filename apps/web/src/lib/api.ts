@@ -732,6 +732,29 @@ export const api = {
     category: 'ORDER' | 'RIDE' | 'HOUSING' | 'RESERVATION' | 'ACCOUNT' | 'PAYMENT' | 'OTHER';
     description: string;
   }) => postJson<{ complaint: { id: string; reference: string; status: string; createdAt: string } }>('/me/complaints', body),
+  /** A voice note goes up as the file itself, with its length measured in the browser. */
+  sendComplaintAudio: async (complaintId: string, blob: Blob, seconds: number) => {
+    const response = await fetch(`${BASE_URL}/me/complaints/${complaintId}/audio`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'content-type': blob.type || 'audio/webm',
+        'x-audio-seconds': String(Math.round(seconds)),
+        'x-csrf-token': csrfToken(),
+      },
+      body: blob,
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new ApiRequestError(
+        body?.error?.code ?? 'UNKNOWN',
+        body?.error?.message ?? 'The voice note did not upload.',
+        response.status,
+        body?.error?.requestId,
+      );
+    }
+    return body?.data as { audio: { mimeType: string; bytes: number; seconds: number | null } };
+  },
   adminComplaints: (status = 'OPEN') =>
     catalogRequest<{ complaints: AdminComplaintRow[]; counts: Array<{ status: string; count: number }> }>(
       `/admin/complaints?status=${encodeURIComponent(status)}`,

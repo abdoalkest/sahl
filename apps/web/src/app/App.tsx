@@ -135,7 +135,11 @@ function RequireAnyRole({ roles, children }: { roles: Role[]; children: React.Re
   if (state.status === 'signedOut') {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
-  if (!roles.includes(state.me.user.role)) {
+  /* A student who was approved as a driver or a landlord keeps his student
+     account and opens the provider area through the profile he holds. */
+  const held = state.me.user.providerRoles ?? [];
+  const allowed = roles.includes(state.me.user.role) || roles.some((role) => held.includes(role as never));
+  if (!allowed) {
     return <Navigate to={ROLE_HOME_PATH[state.me.user.role]} replace />;
   }
   return <>{children}</>;

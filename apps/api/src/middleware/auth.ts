@@ -87,17 +87,53 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   next();
 }
 
+/**
+ * A student can also be a driver or a landlord, and the account stays a student
+ * account so he keeps ordering food and booking rides. What opens the provider
+ * side is the profile the desk approved, not a role change: this is where a
+ * request asking for DRIVER or PROPERTY_OWNER accepts a student who holds one,
+ * and gives the request the provider role for the rest of its life so every
+ * check downstream reads the same thing.
+ */
+async function providerRoleFor(userId: string, wanted: Role): Promise<Role | null> {
+  const prisma = getPrisma();
+  if (!prisma) return null;
+  if (wanted === 'DRIVER') {
+    const profile = await prisma.driverProfile.findUnique({ where: { userId }, select: { id: true } });
+    return profile ? 'DRIVER' : null;
+  }
+  if (wanted === 'PROPERTY_OWNER') {
+    const profile = await prisma.propertyOwnerProfile.findUnique({ where: { userId }, select: { id: true } });
+    return profile ? 'PROPERTY_OWNER' : null;
+  }
+  return null;
+}
+
 export function requireRole(...roles: Role[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.auth) {
       next(new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.'));
       return;
     }
-    if (!roles.includes(req.auth.role)) {
-      next(new HttpError(403, 'FORBIDDEN', 'This account cannot open that area.'));
+    if (roles.includes(req.auth.role)) {
+      next();
       return;
     }
-    next();
+    const wanted = roles.find((role) => role === 'DRIVER' || role === 'PROPERTY_OWNER');
+    if (req.auth.role === 'STUDENT' && wanted) {
+      void providerRoleFor(req.auth.userId, wanted)
+        .then((effective) => {
+          if (!effective) {
+            next(new HttpError(403, 'FORBIDDEN', 'This account cannot open that area.'));
+            return;
+          }
+          req.auth = { ...req.auth!, role: effective };
+          next();
+        })
+        .catch(next);
+      return;
+    }
+    next(new HttpError(403, 'FORBIDDEN', 'This account cannot open that area.'));
   };
 }
 

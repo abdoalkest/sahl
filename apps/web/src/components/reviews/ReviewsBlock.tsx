@@ -93,8 +93,8 @@ export function ReviewsBlock({ service, targetId }: { service: string; targetId:
       <header className="reviews__head">
         <h2>{L('التقييمات', 'Reviews')}</h2>
         <span className="reviews__avg">
-          {answer && answer.count > 0
-            ? `${answer.average} / 5 · ${L(`${answer.count} تقييم`, `${answer.count} review${answer.count === 1 ? '' : 's'}`)}`
+          {answer && answer.count > 0 && answer.average !== null
+            ? `${answer.average.toFixed(1)} / 5 · ${L(`${answer.count} تقييم`, `${answer.count} review${answer.count === 1 ? '' : 's'}`)}`
             : L('لسه مفيش تقييم', 'No reviews yet')}
         </span>
       </header>

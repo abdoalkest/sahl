@@ -218,10 +218,17 @@ authRouter.get(
       where: { id: auth.sessionId },
       select: { previewRole: true },
     });
+    /* A student can hold a driver or a landlord profile without becoming one:
+       the client needs to know which provider areas he may open. */
+    const [driver, owner] = await Promise.all([
+      prisma.driverProfile.findUnique({ where: { userId: auth.userId }, select: { id: true } }),
+      prisma.propertyOwnerProfile.findUnique({ where: { userId: auth.userId }, select: { id: true } }),
+    ]);
+    const providerRoles = [...(driver ? ['DRIVER'] : []), ...(owner ? ['PROPERTY_OWNER'] : [])];
     sendData(res, {
       signedIn: true,
       ...data,
-      user: { ...data.user, role: auth.role },
+      user: { ...data.user, role: auth.role, providerRoles },
       preview: session?.previewRole ?? null,
     });
   }),

@@ -91,6 +91,13 @@ try {
   const row = (after.body?.data?.requests ?? []).find((entry) => entry.id === carId);
   check('the student sees the answer and the reason', row?.status === 'APPROVED' && row?.decisionReason?.includes('رخصة'), JSON.stringify(row));
 
+  /* The approval opens the provider side without taking the student side away:
+     a driver who cannot order food is not a driver, he is a locked-out student. */
+  const account = await prisma.user.findUnique({ where: { id: student }, select: { role: true } });
+  check('the account is still a student after the approval', account?.role === 'STUDENT', String(account?.role));
+  const profile = await prisma.driverProfile.findUnique({ where: { userId: student }, select: { id: true } });
+  check('and it now holds a driver profile', profile !== null, 'no profile');
+
   const notifications = await prisma.notification.count({ where: { userId: student } });
   check('and is told about it', notifications > 0, String(notifications));
 } finally {

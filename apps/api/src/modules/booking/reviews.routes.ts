@@ -196,13 +196,22 @@ publicReviewsRouter.get(
       });
       return;
     }
-    const rows = await prisma.review.findMany({
-      where: { targetType: targetType as never, targetId, status: 'PUBLISHED' },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-      select: { id: true, rating: true, comment: true, createdAt: true, author: { select: { fullName: true } } },
-    });
-    const average = rows.length === 0 ? null : rows.reduce((sum, row) => sum + row.rating, 0) / rows.length;
+    /* The same rule as the driver page: the number is the whole record, so the
+       average and the count are aggregates over every published review while the
+       list shows the newest twenty. */
+    const [aggregate, rows] = await Promise.all([
+      prisma.review.aggregate({
+        where: { targetType: targetType as never, targetId, status: 'PUBLISHED' },
+        _avg: { rating: true },
+        _count: true,
+      }),
+      prisma.review.findMany({
+        where: { targetType: targetType as never, targetId, status: 'PUBLISHED' },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: { id: true, rating: true, comment: true, createdAt: true, author: { select: { fullName: true } } },
+      }),
+    ]);
     sendData(res, {
       reviews: rows.map((row) => ({
         id: row.id,
@@ -211,8 +220,8 @@ publicReviewsRouter.get(
         author: row.author.fullName,
         createdAt: row.createdAt.toISOString(),
       })),
-      average: average === null ? null : Number(average.toFixed(1)),
-      count: rows.length,
+      average: aggregate._avg.rating === null ? null : Number(aggregate._avg.rating.toFixed(2)),
+      count: aggregate._count,
     });
   }),
 );

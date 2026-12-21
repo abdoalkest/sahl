@@ -231,7 +231,10 @@ function audioSeconds(mimeType: string, bytes: Buffer): number | null {
 
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_AUDIO_SECONDS = 120;
-const AUDIO_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg'] as const;
+/* Only the two containers whose length this server can read for itself. An ogg
+   or an mp3 would have to be believed on the client's word, and a rule that rests
+   on the client's word is not a rule. The recorder in the app sends webm. */
+const AUDIO_TYPES = ['audio/webm', 'audio/mp4'] as const;
 
 complaintRouter.post(
   '/me/complaints/:complaintId/audio',
@@ -271,7 +274,7 @@ complaintRouter.post(
     }
     const seconds = measured ?? (Number.isFinite(declared) && declared > 0 ? Math.round(declared) : null);
     if (seconds === null) {
-      throw new HttpError(422, 'VALIDATION_ERROR', 'Say how long the recording is, or send a format we can measure.', {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'The length of this recording could not be read.', {
         field: 'x-audio-seconds',
       });
     }

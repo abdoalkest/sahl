@@ -175,10 +175,22 @@ studentOptionsRouter.post(
               ? 'PROPERTY_OWNER'
               : null
           : null;
-      if (wantedRole) {
-        await tx.user.updateMany({
-          where: { id: existing.userId, role: 'STUDENT', deletedAt: null },
-          data: { role: wantedRole },
+      /* The role is never touched: a driver who stops being able to order food is
+         not a driver, he is a locked-out student. The approval opens the profile
+         the provider gates look for, and verification still stands between him
+         and publishing. */
+      if (wantedRole === 'DRIVER') {
+        await tx.driverProfile.upsert({
+          where: { userId: existing.userId },
+          create: { userId: existing.userId },
+          update: {},
+        });
+      }
+      if (wantedRole === 'PROPERTY_OWNER') {
+        await tx.propertyOwnerProfile.upsert({
+          where: { userId: existing.userId },
+          create: { userId: existing.userId },
+          update: {},
         });
       }
       await tx.notification.create({

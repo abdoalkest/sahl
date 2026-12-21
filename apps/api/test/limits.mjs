@@ -21,6 +21,15 @@ const env = (() => {
     return '';
   }
 })();
+
+async function rawHeaders(ip) {
+  const response = await fetch(`${BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost:5173', 'x-forwarded-for': ip, 'x-csrf-token': 'test-csrf', cookie: 'sahl_csrf=test-csrf' },
+    body: JSON.stringify({ email: 'nobody@example.invalid', password: 'x' }),
+  });
+  return Object.fromEntries([...response.headers.entries()]);
+}
 const BASE = process.env.API_BASE ?? 'http://localhost:4000/api/v1';
 const ORIGIN = 'http://localhost:5173';
 
@@ -62,6 +71,13 @@ try {
   check('the login answer carries the policy', Boolean(first.policy), String(first.policy));
   check('the policy says twenty requests in fifteen minutes', /20;\s*w=900/.test(first.policy ?? ''), String(first.policy));
   check('the reset it sends is the same window', first.reset > 840 && first.reset <= 900, String(first.reset));
+
+  /* The three classic headers, which clients and proxies read, were empty: the
+     limiter sent the combined draft-7 line only. */
+  const headers = await rawHeaders(`203.0.113.${Math.floor(Math.random() * 200) + 1}`);
+  check('the limit header is there', Boolean(headers['ratelimit-limit']), JSON.stringify(headers));
+  check('the remaining header counts down', Number(headers['ratelimit-remaining']) < Number(headers['ratelimit-limit']), JSON.stringify(headers));
+  check('the reset header is the window', Number(headers['ratelimit-reset']) > 0, JSON.stringify(headers));
 
   /* ------------------------------------------------- one /64, one allowance */
   /* A fresh /64 per run: the counter survives between runs in Postgres. */

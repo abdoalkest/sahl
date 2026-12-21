@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import type { NextFunction, RequestHandler } from 'express';
 import rateLimit, { ipKeyGenerator, type Options, type Store, type IncrementResponse } from 'express-rate-limit';
 import { getPrisma } from '../db/prisma.js';
 import { logger } from './logger.js';
@@ -155,8 +156,32 @@ function ensureTable(prisma: Prisma): Promise<void> {
  * address, the route and the signed-in user, so one person cannot spend
  * another person's allowance.
  */
+/**
+ * The draft-7 header carries everything in one line (`RateLimit: limit=20,
+ * remaining=19, reset=900`). Clients and proxies still read the three separate
+ * ones, and they were coming back empty, so the same numbers are copied into
+ * `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`.
+ */
+function mirrorStandardHeaders(
+  _req: Parameters<RequestHandler>[0],
+  res: Parameters<RequestHandler>[1],
+  next: NextFunction,
+): void {
+  const combined = res.getHeader('RateLimit');
+  if (typeof combined === 'string') {
+    const read = (name: string) => new RegExp(`${name}=([^,]+)`).exec(combined)?.[1]?.trim();
+    const limit = read('limit');
+    const remaining = read('remaining');
+    const reset = read('reset');
+    if (limit) res.setHeader('RateLimit-Limit', limit);
+    if (remaining) res.setHeader('RateLimit-Remaining', remaining);
+    if (reset) res.setHeader('RateLimit-Reset', reset);
+  }
+  next();
+}
+
 export function sensitiveLimit(options: { windowMs: number; limit: number; name: string }) {
-  return rateLimit({
+  const limiter = rateLimit({
     windowMs: options.windowMs,
     limit: options.limit,
     standardHeaders: 'draft-7',
@@ -170,6 +195,9 @@ export function sensitiveLimit(options: { windowMs: number; limit: number; name:
     },
     store: storeFor(options.name),
   });
+  /* Both middlewares are returned as one so every route that already applies the
+     limit gets the classic headers too, without touching each route. */
+  return [limiter, mirrorStandardHeaders] as unknown as RequestHandler;
 }
 
 /** The store the general limit uses; the memory fallback when there is no database. */

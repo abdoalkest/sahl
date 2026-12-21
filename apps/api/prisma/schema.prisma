@@ -79,6 +79,7 @@ model User {
   notifications           Notification[]
   reviews                 Review[]
   complaintsFiled         Complaint[]           @relation("ComplaintReporter")
+  optionRequests          StudentOptionRequest[] @relation("StudentOptionRequests")
   complaintsHandled       Complaint[]           @relation("ComplaintHandler")
   favorites               Favorite[]
   orders                  Order[]
@@ -1331,6 +1332,29 @@ enum ComplaintStatus {
   RESOLVED
   CLOSED
   REJECTED
+}
+
+/// A student asking for something the platform has to approve by hand: to drive
+/// his own car, to be matched with a flat, or to suggest a place he liked. These
+/// are requests, not role switches: nobody gains a role by pressing a button.
+model StudentOptionRequest {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation("StudentOptionRequests", fields: [userId], references: [id], onDelete: Cascade)
+  kind           String
+  note           String
+  placeName      String?
+  area           String?
+  status         String    @default("SUBMITTED")
+  decisionReason String?
+  decidedAt      DateTime? @db.Timestamptz(6)
+  handledById    String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([userId, kind, status])
+  @@index([status, createdAt])
+  @@map("student_option_requests")
 }
 
 model Complaint {

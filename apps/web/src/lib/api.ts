@@ -355,6 +355,18 @@ export type AdminOverview = {
   };
 };
 
+export type StudentOptionRow = {
+  id: string;
+  kind: 'CAR' | 'HOUSING' | 'PLACE';
+  note: string;
+  placeName: string | null;
+  area: string | null;
+  status: 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  decisionReason: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+};
+
 export type ComplaintRow = {
   id: string;
   reference: string;
@@ -710,6 +722,9 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
+  myOptions: () => catalogRequest<{ requests: StudentOptionRow[] }>('/me/options'),
+  askOption: (body: { kind: 'CAR' | 'HOUSING' | 'PLACE'; note: string; placeName?: string; area?: string }) =>
+    postJson<{ request: StudentOptionRow }>('/me/options', body),
   myComplaints: () => catalogRequest<{ complaints: ComplaintRow[] }>('/me/complaints'),
   fileComplaint: (body: {
     targetType: 'TRIP' | 'PROPERTY' | 'RESTAURANT' | 'OFFER' | 'USER' | 'OTHER';

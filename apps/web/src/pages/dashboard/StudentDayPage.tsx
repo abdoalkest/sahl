@@ -7,6 +7,7 @@ import { formatDay, formatLongDay, formatMoney, formatNumber, isolate } from '..
 import { api as apiClient } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { StudentPicks } from '../../components/student/StudentPicks';
+import { StudentChoices } from '../../components/student/StudentChoices';
 
 const RESERVATION_STATUS: Record<string, [string, string]> = {
   REQUESTED: ['مستني تأكيد المكان', 'Waiting on the place'],
@@ -339,6 +340,8 @@ export function StudentDayPage() {
                 </ul>
               )}
             </section>
+
+            <StudentChoices />
 
             <StudentPicks />
 

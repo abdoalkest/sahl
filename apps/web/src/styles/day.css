@@ -319,3 +319,122 @@
   .day__note .day__meta { grid-column: 1; }
   .day__notedate { grid-row: 1; grid-column: 2; }
 }
+
+/* The three things a student can tell us about himself. Each is a request that
+   waits for the desk, so the row carries its own answer and never a switch. */
+.day__choices .day__muted { margin-block-start: 0.5rem; max-width: 42ch; }
+.day__choicelist {
+  list-style: none;
+  margin: clamp(1rem, 4vw, 1.5rem) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+  background: var(--day-line);
+  border-block: 1px solid var(--day-line);
+}
+.day__choice {
+  background: var(--day-paper);
+  padding: clamp(1rem, 4vw, 1.35rem) 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.day__choicehead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.day__choicetitle {
+  font-size: var(--text-base, 1rem);
+  font-weight: 600;
+  color: var(--day-ink);
+}
+:root[lang='ar'] .day__choicetitle { font-size: 1.05rem; }
+.day__choicechip {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--day-ink) 7%, transparent);
+  color: var(--day-quiet);
+  white-space: nowrap;
+}
+:root[lang='ar'] .day__choicechip { letter-spacing: 0; }
+.day__choice.is-submitted .day__choicechip { color: var(--orange-600, #b85c1e); background: color-mix(in srgb, var(--orange-500, #d97a2b) 12%, transparent); }
+.day__choice.is-approved .day__choicechip { color: var(--green-800); background: color-mix(in srgb, var(--green-700, #15583f) 10%, transparent); }
+.day__choice.is-rejected .day__choicechip { color: var(--day-ink); background: color-mix(in srgb, var(--day-ink) 9%, transparent); }
+.day__choicemeta {
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--day-quiet);
+  max-width: 46ch;
+}
+.day__choicedate { font-size: var(--text-2xs); color: var(--day-quiet); opacity: 0.8; }
+.day__choiceopen,
+.day__choicesend {
+  justify-self: start;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  padding: 0.6rem 1.1rem;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--day-ink);
+  background: transparent;
+  color: var(--day-ink);
+  cursor: pointer;
+}
+.day__choicesend { background: var(--day-dark); color: var(--day-on-dark); border-color: var(--day-dark); }
+.day__choiceopen:disabled,
+.day__choicesend:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.day__choicecancel {
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: 0.6rem 0.9rem;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--day-quiet);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.day__choiceform { display: grid; gap: 0.85rem; margin-block-start: 0.35rem; }
+.day__choicepair { display: grid; gap: 0.85rem; }
+.day__choicelabel {
+  display: grid;
+  gap: 0.4rem;
+  font-size: var(--text-xs);
+  color: var(--day-quiet);
+  line-height: 1.5;
+}
+.day__choiceinput,
+.day__choicetext {
+  font: inherit;
+  font-size: max(16px, var(--text-sm));
+  color: var(--day-ink);
+  background: var(--day-paper);
+  border: 1px solid var(--day-line);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  min-inline-size: 0;
+  width: 100%;
+}
+.day__choicetext { resize: vertical; line-height: 1.65; }
+.day__choiceinput:focus-visible,
+.day__choicetext:focus-visible {
+  outline: 2px solid var(--green-700, #15583f);
+  outline-offset: 1px;
+}
+.day__choiceactions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.day__choicedone {
+  margin-block-start: 0.75rem;
+  font-size: var(--text-sm);
+  color: var(--green-800);
+}
+@media (min-width: 720px) {
+  .day__choicepair { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}

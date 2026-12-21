@@ -29,6 +29,7 @@ import { providerImagesRouter } from './modules/provider/images.routes.js';
 import { adminPagesRouter, publicPagesRouter } from './modules/content/pages.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { adminComplaintRouter, complaintRouter } from './modules/complaints/complaint.routes.js';
+import { studentOptionsRouter } from './modules/booking/student-options.routes.js';
 import { attachAuth, refusePreviewWrites } from './middleware/auth.js';
 import { sameOriginOnly } from './middleware/same-origin.js';
 import { csrfProtection } from './middleware/csrf.js';
@@ -105,6 +106,7 @@ export function createApp(): Express {
   app.use('/api/v1', bookingRouter);
   app.use('/api/v1', aiRouter);
   app.use('/api/v1', complaintRouter);
+  app.use('/api/v1', studentOptionsRouter);
   app.use('/api/v1/admin', adminComplaintRouter);
   app.use('/api/v1/me', dashboardRouter);
   app.use('/api/v1/me', accountRouter);

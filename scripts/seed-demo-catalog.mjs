@@ -430,7 +430,7 @@ const flats = [
     descriptionEn: 'Three rooms, a big kitchen and a balcony, seven minutes from the faculty.',
   },
   {
-    id: 'demo-flat-club', owner: sherif.email, title: 'شقة عائلية قدام النادي',
+    id: 'demo-flat-club', owner: sherif.email, title: 'شقة كبيرة قدام النادي',
     titleEn: 'Family flat facing the club', type: 'FULL_APARTMENT', rent: '3800.00', rooms: 3, baths: 2,
     furnishing: 'UNFURNISHED', address: 'شارع نادي طنطا', amenities: ['WIFI'],
     description: 'شقة كبيرة غير مفروشة، مناسبة لمجموعة طلبة بترتب سكنها بنفسها.',

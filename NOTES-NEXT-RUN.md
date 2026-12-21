@@ -1,3 +1,26 @@
+## The reviewer's ten findings (21 Dec, 23:51)
+
+Done and pushed: 1 (guard on `/provider/restaurants`), 2 (one open request per
+kind), 3 (`idempotency_keys.expires_at` is a migration), 4 (db-drift stops on any
+drop and any column type change), 5 (a draft unit cannot start a chat; twenty
+messages a minute per account), 6 (the failed-login log carries a hash, no
+`accountExists`; retention covers `rate_limit_counters`).
+
+**Still open:**
+- 7 **Web idempotency is nominal**: the client makes a new key per attempt, so a
+  retry after a dropped network call is a second order. Generate the key once at
+  the start of the operation and keep it across retries.
+- 8 **Preview writes are real rows**: an admin preview creates a real order with
+  no mark that separates it from a customer's. Add a flag.
+- 9 **`ratelimit-*` headers come back empty**: the client cannot see what is left.
+- 10 The dead `driver_profiles.contactWhatsapp/whatsappVisible` columns stay for
+  the driver work.
+
+Then the owner's big batch: verification gate (done), driver card (done), owner
+adds a unit (create/edit/images/visibility exist, delete added), student choices
+after sign-in, rating only after a completed trip, complaints by text or voice,
+AI support that escalates to a human, full admin powers.
+
 ## Done: the three medium items (21 Dec, 23:31)
 
 Last pushed commit `bc22b84`, CI run 50901599678 green.

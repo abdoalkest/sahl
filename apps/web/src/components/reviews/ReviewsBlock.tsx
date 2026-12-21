@@ -81,7 +81,7 @@ export function ReviewsBlock({ service, targetId }: { service: string; targetId:
             <li key={review.id} className="reviews__row">
               <p className="reviews__stars" aria-label={`${review.rating} / 5`}>
                 {'★'.repeat(review.rating)}
-                <span className="reviews__dim">{'★'.repeat(5 - review.rating)}</span>
+                {review.rating < 5 && <span className="reviews__dim">{'☆'.repeat(5 - review.rating)}</span>}
               </p>
               {review.comment && <p className="reviews__text">{review.comment}</p>}
               <p className="reviews__meta">

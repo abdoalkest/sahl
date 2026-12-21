@@ -2684,3 +2684,51 @@ textarea:focus-visible {
 }
 .driver-rate__star { color: #b8791f; font-size: 0.78rem; }
 .driver-rate__count { font-weight: 500; color: var(--ink-500, #616b66); }
+
+/* ------------------------------------------------------------------ polish */
+/* The header is 73px tall and sticky: anything the page jumps to, and anything
+   a scroll lands on, has to stop below it instead of sliding under it. */
+html {
+  scroll-padding-block-start: 84px;
+}
+:where(section, article, div, h1, h2, h3, dl)[id] {
+  scroll-margin-block-start: 84px;
+}
+
+/* An empty star is an outline, not a slightly paler filled one: four out of
+   five has to be readable at a glance, next to an average of 4.7. */
+.reviews__dim {
+  color: color-mix(in srgb, #c8892a 48%, #ffffff);
+  font-size: 0.95em;
+}
+
+/* The specifications are one table with equal columns, so the last row is never
+   a single card stretched across the page. */
+.catalog__facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.catalog__facts > div {
+  min-inline-size: 0;
+}
+@media (min-width: 1080px) {
+  .catalog__facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* The three picks columns end on the same line: the cards sit at the top, the
+   link sits at the bottom, and a column with nothing in it keeps the height. */
+.dsh__pickcols {
+  align-items: stretch;
+}
+.dsh__pickcol {
+  grid-template-rows: auto minmax(56px, auto) 1fr auto;
+  align-content: stretch;
+}
+.dsh__pick {
+  min-block-size: 56px;
+  align-content: center;
+}
+.dsh__pickmore {
+  align-self: end;
+}

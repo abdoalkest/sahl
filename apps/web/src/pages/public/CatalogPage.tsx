@@ -11,6 +11,7 @@ import { imageProps } from '../../lib/image';
 import { localized } from '../../lib/localize';
 import { formatNumber } from '../../lib/format';
 import { ReviewsBlock } from '../../components/reviews/ReviewsBlock';
+import { VEHICLE_COLOR } from '../../lib/opsText';
 import { DriverRating } from '../../components/reviews/DriverRating';
 import { countLabel, type CountForms } from '../../lib/plural';
 import { BookingPanel } from '../../components/booking/BookingPanel';
@@ -136,7 +137,7 @@ export function CatalogPage({service}:{service:ServiceKey}) {
           {money(item)&&<p className="detail-head__price">{money(item)}<span className="detail-head__unit">{service==='housing'?t('units.perMonth'):service==='transport'?t('units.perSeat'):''}</span></p>}
           {deal(item)&&<p className="result-card__deal">{deal(item)!.chip} {deal(item)!.label}{deal(item)!.was!==null&&<s className="result-card__was">{deal(item)!.was}</s>}{deal(item)!.now!==null&&<span className="result-card__studentprice">{deal(item)!.now}</span>}</p>}
         </div>
-        <dl className="catalog__facts">{Object.entries(item.extras).filter(([k,v])=>v!==null&&!!LABELS[k]&&k!=='discount'&&(item.kind==='FOOD'||!['pickup','delivery','deliveryFee','minutes','quantity'].includes(k))).map(([k,v])=><div key={k}><dt>{tx(LABELS[k]!)}</dt><dd>{typeof v==='boolean'?tx(LABELS[v?'yes':'no']!):/^(departure|endsAt)$/.test(k)&&typeof v==='string'?dt.format(new Date(v)):k==='furnishing'&&typeof v==='string'?pick(FURNISHING_LABELS[v]??{ar:v,en:v}):(k==='city'||k==='area')&&typeof v==='string'?placeLabel(v,locale):k==='deliveryFee'&&typeof v==='string'?formatMoney(v,locale):v}</dd></div>)}
+        <dl className="catalog__facts">{Object.entries(item.extras).filter(([k,v])=>v!==null&&!!LABELS[k]&&k!=='discount'&&(item.kind==='FOOD'||!['pickup','delivery','deliveryFee','minutes','quantity'].includes(k))).map(([k,v])=><div key={k}><dt>{tx(LABELS[k]!)}</dt><dd>{typeof v==='boolean'?tx(LABELS[v?'yes':'no']!):/^(departure|endsAt)$/.test(k)&&typeof v==='string'?dt.format(new Date(v)):k==='furnishing'&&typeof v==='string'?pick(FURNISHING_LABELS[v]??{ar:v,en:v}):k==='color'&&typeof v==='string'?(VEHICLE_COLOR[v]?.[locale==='ar'?0:1]??v):(k==='city'||k==='area')&&typeof v==='string'?placeLabel(v,locale):k==='deliveryFee'&&typeof v==='string'?formatMoney(v,locale):v}</dd></div>)}
         {item.extras.discount&&<div><dt>{tx(LABELS.discount!)}</dt><dd>{item.extras.discountType==='PERCENTAGE'?`${item.extras.discount}%`:formatMoney(String(item.extras.discount),locale)}</dd></div>}</dl>
         {item.features?.length?<ul className="cluster">{item.features.map(x=><li key={x}><Badge tone="success">{x}</Badge></li>)}</ul>:null}
         {item.hours?.length?<div><h2>{tx(['مواعيد العمل','Opening hours'])}</h2><dl className="catalog__facts">{item.hours.map(x=><div key={x.day}><dt>{pick(DAY_LABELS[x.day]??{ar:x.day,en:x.day})}</dt><dd dir="auto">{x.isClosed?tx(['مغلق','Closed']):`${minute(x.opensMinute)} – ${minute(x.closesMinute)}`}</dd></div>)}</dl></div>:null}

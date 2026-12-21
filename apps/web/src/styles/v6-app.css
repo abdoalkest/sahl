@@ -597,7 +597,10 @@ h3 {
 
 @media (min-width: 1200px) {
   .catalog__cards {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* Three, not four: at 1440 a fourth column left each card 265px wide and the
+       photo too small to read. Three columns with a 16:10 photo is the width a
+       listing card earns. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -622,7 +625,10 @@ h3 {
 .result-card__media,
 .catalog__gallery img {
   inline-size: 100%;
-  aspect-ratio: 3.4 / 1;
+  /* A photo, not a letterbox strip. At 3.4:1 the card image was ~110px tall on a
+     desktop and read as a decoration above the text — the owner's "صور الكروت
+     صغيرة". 16:10 is the size a listing photo needs to be judged. */
+  aspect-ratio: 16 / 10;
   object-fit: cover;
 }
 
@@ -1547,6 +1553,17 @@ textarea.sahl-input,
    district and the price. The image band is gone, not left blank. */
 .result-card--notext {
   border-block-start: 3px solid var(--a-green);
+}
+
+/* A listing with no photo yet still has to hold its place in the grid: without
+   this the card was half the height of its neighbours and the row read as a
+   mistake. The block is the same 16:10 as a photo, in the muted surface colour,
+   so it is visibly "no photo" rather than a broken one. */
+.result-card--notext::before {
+  content: '';
+  display: block;
+  aspect-ratio: 16 / 10;
+  background: var(--a-paper-2, var(--ink-50));
 }
 
 .result-card--notext .result-card__body {

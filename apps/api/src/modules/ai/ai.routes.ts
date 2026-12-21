@@ -162,6 +162,99 @@ aiRouter.post(
   }),
 );
 
+/**
+ * Hand the conversation to a person.
+ *
+ * The assistant answers from the catalogue and says so when it finds nothing.
+ * When it cannot help — or when the student asks for a human — the conversation
+ * is marked for the support desk and the student keeps writing in the same
+ * thread; nothing is copied to another channel and no message is lost.
+ */
+aiRouter.post(
+  '/ai/escalate',
+  attachAuth,
+  sensitiveLimit({ windowMs: 60_000, limit: 5, name: 'ai-escalate' }),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    if (!req.auth) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in so the desk can answer you.');
+    const input = z.object({ conversationId: z.string().trim().min(8).max(40), reason: z.string().trim().max(300).optional() }).parse(req.body);
+    const conversation = await prisma.aiConversation.findFirst({
+      where: { id: input.conversationId, userId: req.auth.userId },
+      select: { id: true, needsHuman: true },
+    });
+    if (!conversation) throw HttpError.notFound('That conversation does not exist.');
+    if (!conversation.needsHuman) {
+      await prisma.aiConversation.update({
+        where: { id: conversation.id },
+        data: { needsHuman: true, escalatedAt: new Date(), title: input.reason ?? undefined },
+      });
+      await prisma.aiMessage.create({
+        data: {
+          conversationId: conversation.id,
+          role: 'SYSTEM',
+          content: 'حوّلنا المحادثة لفريق الدعم، وهم هيردوا عليك هنا في نفس الشات.',
+        },
+      });
+    }
+    sendData(res, { conversation: { id: conversation.id, needsHuman: true } });
+  }),
+);
+
+/** The desk's queue: conversations waiting on a person, oldest first. */
+aiRouter.get(
+  '/admin/ai/escalations',
+  attachAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    if (req.auth?.role !== 'ADMIN') throw new HttpError(403, 'FORBIDDEN', 'This area is for the support desk.');
+    const rows = await prisma.aiConversation.findMany({
+      where: { needsHuman: true },
+      orderBy: { escalatedAt: 'asc' },
+      take: 50,
+      include: {
+        user: { select: { id: true, fullName: true, email: true } },
+        messages: { orderBy: { createdAt: 'desc' }, take: 5 },
+      },
+    });
+    sendData(res, {
+      conversations: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        escalatedAt: row.escalatedAt?.toISOString() ?? null,
+        handledBy: row.handledBy,
+        student: row.user ? { id: row.user.id, name: row.user.fullName, email: row.user.email } : null,
+        recent: row.messages.map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt.toISOString() })).reverse(),
+      })),
+    });
+  }),
+);
+
+/** An admin answers in the same thread, and can close it. */
+aiRouter.post(
+  '/admin/ai/escalations/:id/reply',
+  attachAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    if (req.auth?.role !== 'ADMIN') throw new HttpError(403, 'FORBIDDEN', 'This area is for the support desk.');
+    const input = z.object({ body: z.string().trim().min(1).max(2000), close: z.boolean().default(false) }).parse(req.body);
+    const conversation = await prisma.aiConversation.findFirst({ where: { id: String(req.params.id), needsHuman: true } });
+    if (!conversation) throw HttpError.notFound('That conversation is not waiting on anybody.');
+    await prisma.aiMessage.create({
+      data: { conversationId: conversation.id, role: 'ASSISTANT', content: input.body },
+    });
+    if (input.close) {
+      await prisma.aiConversation.update({
+        where: { id: conversation.id },
+        data: { needsHuman: false, handledBy: req.auth.userId, handledAt: new Date() },
+      });
+    }
+    sendData(res, { conversation: { id: conversation.id, needsHuman: !input.close } });
+  }),
+);
+
 aiRouter.get(
   '/ai/history',
   attachAuth,

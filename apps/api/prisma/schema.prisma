@@ -1410,6 +1410,13 @@ model AiConversation {
   surface   AiConversationSurface
   title     String?
   locale    Locale                @default(AR)
+  /// The assistant could not settle it, or the person asked for a human: the
+  /// conversation waits on the support desk in the same thread.
+  needsHuman   Boolean  @default(false)
+  escalatedAt  DateTime? @db.Timestamptz(6)
+  /// Who from the desk picked it up, and when they closed it.
+  handledBy    String?
+  handledAt    DateTime? @db.Timestamptz(6)
   createdAt DateTime              @default(now()) @db.Timestamptz(6)
   updatedAt DateTime              @updatedAt @db.Timestamptz(6)
 

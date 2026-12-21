@@ -52,6 +52,8 @@ jobs:
 
       - name: The schema and the database must agree
         run: node scripts/db-drift.mjs
+      - name: The tables the API writes by hand must exist
+        run: node scripts/db-runtime-tables.mjs
       - name: Seed the admin the tests sign in as
         run: node scripts/ci-seed.mjs
       - run: npm run typecheck

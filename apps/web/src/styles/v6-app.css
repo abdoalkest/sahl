@@ -2278,3 +2278,139 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- A listing's page: the photos first, then the price, then the facts ---- */
+.detail-gallery {
+  display: grid;
+  gap: var(--a-3);
+  min-inline-size: 0;
+}
+
+.detail-gallery__main {
+  border-radius: var(--a-5, 16px);
+  overflow: hidden;
+  background: var(--a-surface-2, #f4f1ec);
+  aspect-ratio: 16 / 9;
+}
+
+.detail-gallery__main img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.detail-gallery__thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--a-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.detail-gallery__thumbs button {
+  display: block;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--a-3, 12px);
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+  inline-size: 92px;
+  block-size: 62px;
+}
+
+.detail-gallery__thumbs button.is-active {
+  border-color: var(--a-brand, var(--color-primary));
+}
+
+.detail-gallery__thumbs img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.detail-head {
+  display: grid;
+  gap: var(--a-3);
+  padding-block-start: var(--a-2);
+}
+
+.detail-head__title {
+  font-size: clamp(22px, 3vw, 32px);
+  line-height: 1.25;
+  margin: 0;
+}
+
+.detail-head__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a-2);
+  color: var(--a-ink-2, var(--color-text-secondary));
+  font-size: var(--a-14, 14px);
+}
+
+.detail-head__meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-head__price {
+  margin: 0;
+  font-size: clamp(24px, 3.4vw, 34px);
+  font-weight: var(--weight-bold, 700);
+  color: var(--a-ink, var(--color-text));
+}
+
+.detail-head__unit {
+  font-size: var(--a-14, 14px);
+  font-weight: var(--weight-regular, 400);
+  color: var(--a-ink-2, var(--color-text-secondary));
+  margin-inline-start: 6px;
+}
+
+/* The facts as tidy chips instead of a bare list of label/value pairs. */
+.catalog__detail .catalog__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--a-2);
+  margin: 0;
+}
+
+.catalog__detail .catalog__facts > div {
+  display: grid;
+  gap: 2px;
+  padding: var(--a-3);
+  border-radius: var(--a-3, 12px);
+  background: var(--a-surface-2, #f7f5f1);
+}
+
+.catalog__detail .catalog__facts dt {
+  font-size: var(--a-12, 12px);
+  color: var(--a-ink-2, var(--color-text-secondary));
+}
+
+.catalog__detail .catalog__facts dd {
+  margin: 0;
+  font-size: var(--a-15, 15px);
+  font-weight: var(--weight-medium, 500);
+}
+
+@media (max-width: 640px) {
+  .detail-gallery__main {
+    aspect-ratio: 4 / 3;
+  }
+
+  .detail-gallery__thumbs button {
+    inline-size: 76px;
+    block-size: 52px;
+  }
+
+  .catalog__detail .catalog__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

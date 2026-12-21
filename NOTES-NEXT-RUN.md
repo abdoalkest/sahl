@@ -1,3 +1,27 @@
+## FIRST: push two commits
+
+`99c3f9e` and `e8b16eb` are committed on `main` locally and **not pushed**. Push
+them before anything else, confirm CI green, then continue.
+
+- `99c3f9e` — the public detail id pattern accepts hyphens (every demo listing
+  answered 422 before), the missing driver-profile WhatsApp columns (migration
+  `20261221000200_driver_whatsapp`; without it every signed-in request returned
+  500), and the housing panel as a card with content-width buttons.
+- `e8b16eb` — the listing page leads with a gallery, then title/area/price, then
+  the facts as chips; `docs/operations.md` records the two pre-deploy fixes.
+
+Also owed: delete the probe accounts `shot-…@example.invalid` from the dev DB.
+
+**Dev-server note:** the Vite dev server kept serving the old module after files
+were edited from a script. Restart it (`pkill -f vite`, `rm -rf
+apps/web/node_modules/.vite`, `npm run -w apps/web dev`) before trusting any
+screenshot.
+
+**Still open on the listing page:** the back button is a full-width bar, the
+reviews block splits into two columns with an empty side, the chat needs bubbles
+with a pinned composer, and the input radius should be fixed in the site's
+primitives, not only in the panel.
+
 ## FIRST: push 003aae3
 
 `003aae3` is committed on `main` locally and **not pushed**. Push it before anything

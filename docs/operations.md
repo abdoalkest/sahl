@@ -218,3 +218,21 @@ outcome.
 - قاعدة الإنتاج اتفحصت ٢١ ديسمبر: **صفر** حساب `journey-*` أو `@example.invalid`
   أو `img-*` (١١ حساب حقيقي بس). الـ١٥ حساب التجريبي كانوا في قاعدة التطوير
   المحلية واتشالوا مع صفوفهم المرتبطة (طلبات، حجوزات، محلات اختبار).
+
+## Fixed before the first real deploy
+
+Two faults were found and fixed on 21 Dec, before any production deployment
+carried them:
+
+- **Every listing's detail page answered 422.** The public detail route only
+  accepted alphanumeric ids, and the seeded demo listings carry hyphens
+  (`demo-flat-club`), so no demo listing had a page. The id pattern now accepts
+  hyphens.
+- **Every signed-in request answered 500.** The schema declared
+  `contactWhatsapp` and `whatsappVisible` on the driver profile, but the
+  migration created them on the owner profile only. `/auth/me` failed for every
+  account, which took the whole signed-in app down. Migration
+  `20261221000200_driver_whatsapp` adds them.
+
+Both are covered by the migration run in CI; a schema change and its migration
+must land in the same commit.

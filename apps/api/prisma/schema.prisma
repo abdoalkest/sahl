@@ -59,6 +59,7 @@ model User {
   fullNameEn      String?
   role            Role
   status          UserStatus @default(ACTIVE)
+  avatarUrl      String?
   preferredLocale Locale     @default(AR)
   emailVerifiedAt DateTime?  @db.Timestamptz(6)
   phoneVerifiedAt DateTime?  @db.Timestamptz(6)

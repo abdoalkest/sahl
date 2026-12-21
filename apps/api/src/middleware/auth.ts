@@ -110,6 +110,60 @@ export function requireRole(...roles: Role[]) {
  * bookings (drivers, kitchen and property owners) and is confirmed by hand at
  * the admin desk, because there is no free SMS route in Egypt.
  */
+/**
+ * Nothing a provider offers reaches a student until the desk has approved them.
+ *
+ * A shop, a flat or a ride can only be published by someone whose profile photo
+ * is on their account and whose verification request is APPROVED. Without this
+ * the platform would carry listings from people nobody has looked at, which is
+ * the one thing a marketplace cannot afford. The answer says which of the two is
+ * missing, so the person is told what to do rather than "forbidden".
+ */
+export async function requireApprovedProvider(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.auth) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const user = await prisma.user.findUnique({
+      where: { id: req.auth.userId },
+      select: { avatarUrl: true, role: true },
+    });
+    if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
+    if (!user.avatarUrl) {
+      throw new HttpError(
+        403,
+        'PROFILE_PHOTO_MISSING',
+        'Add a profile photo before you publish anything. It is how students recognise you.',
+      );
+    }
+    const request = await prisma.verificationRequest.findFirst({
+      where: { userId: req.auth.userId, role: user.role },
+      orderBy: { createdAt: 'desc' },
+      select: { status: true, decisionReason: true },
+    });
+    if (!request) {
+      throw new HttpError(
+        403,
+        'VERIFICATION_REQUIRED',
+        'Send your verification documents before you publish anything.',
+      );
+    }
+    if (request.status !== 'VERIFIED') {
+      const because = request.decisionReason ? ` The desk said: ${request.decisionReason}` : '';
+      throw new HttpError(
+        403,
+        'VERIFICATION_PENDING',
+        request.status === 'REJECTED'
+          ? `Your verification was rejected.${because}`
+          : `Your verification is still with the desk.${because}`,
+      );
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
 export function requireVerified(req: Request, _res: Response, next: NextFunction): void {
   if (!req.auth) {
     next(new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.'));

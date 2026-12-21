@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
-import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireAuth, requireRole, requireApprovedProvider } from '../../middleware/auth.js';
 import { assertOwnImageUrls } from '../provider/images.routes.js';
 import { offerInput, offerPatch, shape } from './admin.offers.routes.js';
 import { checkOperating } from './admin.offers.routes.js';
@@ -89,6 +89,7 @@ providerOffersRouter.get(
 
 providerOffersRouter.post(
   '/offers',
+  requireApprovedProvider,
   asyncHandler(async (req, res) => {
     const parsed = ownInput.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);

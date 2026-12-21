@@ -17,6 +17,24 @@ accountRouter.use(requireAuth);
 const iso = (value: Date | null | undefined) => (value ? value.toISOString() : null);
 const amount = (value: { toString(): string } | null | undefined) => (value === null || value === undefined ? null : value.toString());
 
+/* The account's own photo. Providers are asked for it before they publish, and
+   the student pages show it next to a name. */
+accountRouter.put(
+  '/avatar',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const parsed = z.object({ url: z.string().url().max(500).nullable() }).safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const user = await prisma.user.update({
+      where: { id: req.auth!.userId },
+      data: { avatarUrl: parsed.data.url },
+      select: { id: true, avatarUrl: true },
+    });
+    sendData(res, { user });
+  }),
+);
+
 accountRouter.get(
   '/data-export',
   asyncHandler(async (req, res) => {

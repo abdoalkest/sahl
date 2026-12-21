@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
-import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireAuth, requireRole, requireApprovedProvider } from '../../middleware/auth.js';
 import { assertMayPublish } from '../verification/verification.service.js';
 import { assertOwnImageUrls } from './images.routes.js';
 
@@ -90,6 +90,7 @@ providerRouter.post(
   '/properties',
   requireAuth,
   requireRole('PROPERTY_OWNER'),
+  requireApprovedProvider,
   asyncHandler(async (req, res) => {
     const parsed = propertyInput.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
@@ -327,6 +328,7 @@ providerRouter.post(
   '/trips',
   requireAuth,
   requireRole('DRIVER'),
+  requireApprovedProvider,
   asyncHandler(async (req, res) => {
     const parsed = tripInput.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);

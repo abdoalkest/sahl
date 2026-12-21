@@ -69,6 +69,8 @@ function statusForCode(code: ApiErrorCode): number {
       return 429;
     case 'DATABASE_NOT_CONFIGURED':
     case 'PHONE_PENDING':
+    case 'VERIFICATION_PENDING':
+    case 'PROFILE_PHOTO_MISSING':
       return 403;
     case 'DATABASE_UNAVAILABLE':
       return 503;

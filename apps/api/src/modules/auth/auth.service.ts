@@ -410,11 +410,13 @@ export async function login(
     await noteFailure(prisma, key);
     /* Written down, not just counted: a run of these on one account is the
        signal that somebody is guessing, and it should outlive the process. */
+    /* The address is written as a hash and the log says nothing about whether the
+       account exists: a log reader should see that somebody is guessing, not a
+       list of which addresses are registered. */
     logger.warn('login_failed', {
-      email,
+      emailHash: createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 16),
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
-      accountExists: Boolean(user),
     });
     throw new HttpError(401, 'UNAUTHORIZED', 'Email or password is not correct.');
   }

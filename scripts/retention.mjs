@@ -106,6 +106,12 @@ const RULES = [
     remove: () => prisma.$executeRaw`DELETE FROM rate_limit_hits WHERE hit_at < ${hoursAgo(24)}`,
   },
   {
+    name: 'rate-limit counters',
+    note: 'a row per key, restarted when its window runs out; a dead key is dead weight',
+    count: async () => Number((await prisma.$queryRaw`SELECT count(*)::int AS n FROM rate_limit_counters WHERE window_start < ${hoursAgo(24)}`)[0].n),
+    remove: () => prisma.$executeRaw`DELETE FROM rate_limit_counters WHERE window_start < ${hoursAgo(24)}`,
+  },
+  {
     name: 'notifications',
     why: 'a notice is for the person, not the record',
     keep: '180 days',

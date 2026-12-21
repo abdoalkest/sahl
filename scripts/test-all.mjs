@@ -18,6 +18,14 @@ const HEALTH = `http://127.0.0.1:${PORT}/api/v1/health/ready`;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/* The tests write real rows: a journey test registers an account, books a seat
+   and orders food. Point them at the Neon `test` branch and the database you
+   screenshot from stays clean (review, 21 Dec 2026). Without TEST_DATABASE_URL
+   they use the same database the API uses, as before. */
+const TEST_DB = process.env.TEST_DATABASE_URL?.trim();
+const childEnv = TEST_DB ? { ...process.env, DATABASE_URL: TEST_DB } : process.env;
+if (TEST_DB) console.log('tests are writing to TEST_DATABASE_URL');
+
 async function healthy() {
   try {
     const response = await fetch(HEALTH);
@@ -38,7 +46,7 @@ async function waitForApi(timeoutMs = 60_000) {
 
 function run(command, args) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd: root, stdio: 'inherit' });
+    const child = spawn(command, args, { cwd: root, stdio: 'inherit', env: childEnv });
     child.on('exit', (code) => resolve(code ?? 1));
   });
 }
@@ -48,7 +56,7 @@ function run(command, args) {
 let server = null;
 if (!(await healthy())) {
   console.log('starting the API for the tests…');
-  server = spawn('npm', ['run', '-w', 'apps/api', 'dev'], { cwd: root, stdio: 'ignore' });
+  server = spawn('npm', ['run', '-w', 'apps/api', 'dev'], { cwd: root, stdio: 'ignore', env: childEnv });
   if (!(await waitForApi())) {
     console.error('the API did not come up; nothing was run');
     server.kill('SIGTERM');

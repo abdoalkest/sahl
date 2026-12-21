@@ -9,6 +9,23 @@ import { assertTransition, requiresReason } from '../../lib/lifecycle.js';
 import { notifyUser } from '../../lib/notify.js';
 
 /**
+ * The shop a provider screen is about: the one the request names if it names one
+ * and the caller owns it, otherwise the caller's first shop. An owner with two
+ * shops was locked to whichever row `createdAt asc` returned.
+ */
+async function shopFor(userId: string, requested: unknown) {
+  const prisma = getPrisma();
+  if (!prisma) throw HttpError.databaseNotConfigured();
+  const named = typeof requested === 'string' && requested.trim().length > 0 ? requested.trim() : null;
+  if (named) {
+    const shop = await prisma.restaurant.findFirst({ where: { id: named, ownerId: userId } });
+    if (!shop) throw HttpError.notFound('That shop does not exist.');
+    return shop;
+  }
+  return prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } });
+}
+
+/**
  * The driver's own page: the requests waiting on them, the rides they are
  * running, and the one action that moves a request on. The decision is made
  * here, in the API, and it leaves a status event behind every time.
@@ -403,7 +420,7 @@ providerDashboardRouter.get(
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw HttpError.notFound('That account does not exist.');
     const verification = await currentRequest(userId, 'RESTAURANT_OWNER');
-    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } });
+    const restaurant = await shopFor(userId, req.query.restaurantId);
     const where = { restaurantId: restaurant?.id ?? '__none__' };
 
     const [orders, offers, waiting, inProgress, approvedOffers, sales, reservations, tables] = await Promise.all([
@@ -523,10 +540,8 @@ providerDashboardRouter.post(
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: req.auth!.userId }, orderBy: { createdAt: 'asc' } });
-    if (!restaurant) throw HttpError.notFound('That account does not exist.');
     const order = await prisma.order.findFirst({
-      where: { id: String(req.params.orderId), restaurantId: restaurant.id },
+      where: { id: String(req.params.orderId), restaurant: { ownerId: req.auth!.userId } },
       include: { payments: true },
     });
     if (!order) throw HttpError.notFound('That order does not exist.');
@@ -606,10 +621,8 @@ providerDashboardRouter.post(
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: req.auth!.userId }, orderBy: { createdAt: 'asc' } });
-    if (!restaurant) throw HttpError.notFound('That account does not exist.');
     const row = await prisma.reservation.findFirst({
-      where: { id: String(req.params.reservationId), restaurantId: restaurant.id },
+      where: { id: String(req.params.reservationId), restaurant: { ownerId: req.auth!.userId } },
     });
     if (!row) throw HttpError.notFound('That booking does not exist.');
 
@@ -668,10 +681,8 @@ providerDashboardRouter.post(
     if (!prisma) throw HttpError.databaseNotConfigured();
     const userId = req.auth!.userId;
 
-    const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } });
-    if (!restaurant) throw HttpError.notFound('That account does not exist.');
     const order = await prisma.order.findFirst({
-      where: { id: String(req.params.orderId), restaurantId: restaurant.id },
+      where: { id: String(req.params.orderId), restaurant: { ownerId: userId } },
     });
     if (!order) throw HttpError.notFound('That order does not exist.');
     assertTransition('ORDER', order.status, 'ACCEPTED', 'This order has already been answered.');

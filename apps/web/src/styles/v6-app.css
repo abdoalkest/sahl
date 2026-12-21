@@ -2631,3 +2631,28 @@ textarea:focus-visible {
   text-align: start;
   justify-self: start;
 }
+
+/* The shop switch on a provider desk, shown only when the owner has two. */
+.ops__shopswitch {
+  display: flex;
+  justify-content: flex-start;
+  margin-block-end: var(--a-4, 16px);
+}
+
+.ops__shopswitch label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--a-14, 14px);
+  color: var(--a-ink-2, var(--color-text-secondary));
+}
+
+.ops__shopswitch select {
+  min-inline-size: 220px;
+  padding: 10px 12px;
+  border: 1px solid var(--a-rule-strong, var(--color-border));
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  color: var(--a-ink, var(--color-text));
+}

@@ -572,7 +572,15 @@ export const api = {
       { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ images }) },
     ),
 
-  restaurantDashboard: () => catalogRequest<RestaurantDashboard>('/provider/dashboard/restaurant'),
+  /** The shops this owner holds, so a desk can switch between them. */
+  providerRestaurants: () =>
+    catalogRequest<{ restaurants: Array<{ id: string; name: string; logoUrl: string | null; verificationStatus: string; isActive: boolean }> }>(
+      '/provider/restaurants',
+    ),
+  restaurantDashboard: (restaurantId?: string | null) =>
+    catalogRequest<RestaurantDashboard>(
+      restaurantId ? `/provider/dashboard/restaurant?restaurantId=${encodeURIComponent(restaurantId)}` : '/provider/dashboard/restaurant',
+    ),
 
   decideReservation: (id: string, decision: 'ACCEPT' | 'DECLINE' | 'SEAT' | 'COMPLETE' | 'NO_SHOW') =>
     catalogRequest<{ reservation: { id: string; reference: string; status: string } }>(`/provider/reservations/${id}/decision`, {

@@ -24,20 +24,56 @@ providerOffersRouter.use('/restaurant', requireAuth, requireRole('RESTAURANT_OWN
 const ownInput = offerInput.extend({ restaurantId: z.string().optional() });
 const ownPatch = offerPatch.extend({ restaurantId: z.string().optional() });
 
-async function ownRestaurant(userId: string) {
+/**
+ * Which shop this request is about.
+ *
+ * An owner can hold more than one shop, so "his shop" is not a fact: the request
+ * names it, and the name is checked against the shops he actually owns. Without
+ * a name the desk opens his first shop, which keeps every existing screen
+ * working while the switcher is added.
+ */
+async function ownRestaurant(userId: string, requestedId?: string | null) {
   const prisma = getPrisma();
   if (!prisma) throw HttpError.databaseNotConfigured();
-  /* An owner can hold more than one shop; the desk always opens the same one
-     rather than whichever row the database happens to return first. */
+  if (requestedId) {
+    const named = await prisma.restaurant.findFirst({ where: { id: requestedId, ownerId: userId } });
+    /* Someone else's shop answers exactly like a shop that does not exist: the
+       caller learns nothing about ids it does not own. */
+    if (!named) throw HttpError.notFound('That shop does not exist.');
+    return { prisma, restaurant: named };
+  }
   const restaurant = await prisma.restaurant.findFirst({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } });
   if (!restaurant) throw HttpError.notFound('That account has no restaurant.');
   return { prisma, restaurant };
 }
 
+/** The shop a request names, from the query string or from its own body. */
+function namedShop(req: { query: unknown; body: unknown }): string | null {
+  const fromQuery = (req.query as Record<string, unknown> | undefined)?.restaurantId;
+  const fromBody = (req.body as Record<string, unknown> | undefined)?.restaurantId;
+  const value = typeof fromQuery === 'string' ? fromQuery : typeof fromBody === 'string' ? fromBody : null;
+  return value && value.trim().length > 0 ? value.trim() : null;
+}
+
+/* The owner's shops, so the desk can offer a switch instead of guessing. */
+providerOffersRouter.get(
+  '/restaurants',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const shops = await prisma.restaurant.findMany({
+      where: { ownerId: req.auth!.userId },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, logoUrl: true, verificationStatus: true, isActive: true },
+    });
+    sendData(res, { restaurants: shops });
+  }),
+);
+
 providerOffersRouter.get(
   '/offers',
   asyncHandler(async (req, res) => {
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const offers = await prisma.offer.findMany({
       where: { restaurantId: restaurant.id },
       orderBy: { createdAt: 'desc' },
@@ -56,7 +92,7 @@ providerOffersRouter.post(
   asyncHandler(async (req, res) => {
     const parsed = ownInput.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const input = parsed.data;
 
     if (input.discountType !== 'NONE' && !input.discountValue) {
@@ -125,7 +161,7 @@ providerOffersRouter.patch(
   asyncHandler(async (req, res) => {
     const parsed = ownPatch.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const input = parsed.data;
 
     const existing = await prisma.offer.findFirst({
@@ -188,7 +224,7 @@ providerOffersRouter.patch(
 providerOffersRouter.delete(
   '/offers/:offerId',
   asyncHandler(async (req, res) => {
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const existing = await prisma.offer.findFirst({
       where: { id: String(req.params.offerId), restaurantId: restaurant.id },
       include: { _count: { select: { orderItems: true } } },
@@ -222,7 +258,7 @@ providerOffersRouter.delete(
 providerOffersRouter.get(
   '/restaurant/tables',
   asyncHandler(async (req, res) => {
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const tables = await prisma.restaurantTable.findMany({
       where: { restaurantId: restaurant.id },
       orderBy: [{ createdAt: 'asc' }],
@@ -256,7 +292,7 @@ providerOffersRouter.put(
     if (new Set(labels).size !== labels.length) {
       throw new HttpError(409, 'CONFLICT', 'Two tables cannot have the same name.');
     }
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const existing = await prisma.restaurantTable.findMany({
       where: { restaurantId: restaurant.id },
       select: { id: true, label: true, _count: { select: { reservations: true } } },
@@ -300,7 +336,7 @@ providerOffersRouter.put(
 providerOffersRouter.get(
   '/restaurant',
   asyncHandler(async (req, res) => {
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const row = await prisma.restaurant.findUniqueOrThrow({
       where: { id: restaurant.id },
       select: { id: true, name: true, logoUrl: true, coverImageUrl: true, businessType: true },
@@ -317,7 +353,7 @@ providerOffersRouter.patch(
       coverImageUrl: z.string().trim().url().max(500).nullable().optional(),
     }).safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId);
+    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const before = await prisma.restaurant.findUniqueOrThrow({ where: { id: restaurant.id }, select: { logoUrl: true, coverImageUrl: true } });
     await assertOwnImageUrls(prisma, req.auth!.userId, [parsed.data.logoUrl, parsed.data.coverImageUrl]);
     const row = await prisma.$transaction(async (tx) => {

@@ -22,11 +22,30 @@ export function RestaurantDashboardPage() {
   }>({ status: 'loading' });
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /* An owner can hold more than one shop; the desk opens the one he picks. */
+  const [shops, setShops] = useState<Array<{ id: string; name: string }>>([]);
+  const [shopId, setShopId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     api
-      .restaurantDashboard()
+      .providerRestaurants()
+      .then((answer) => {
+        if (cancelled) return;
+        setShops(answer.restaurants);
+        setShopId((current) => current ?? answer.restaurants[0]?.id ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ status: 'loading' });
+    api
+      .restaurantDashboard(shopId)
       .then((data) => !cancelled && setState({ status: 'ready', data }))
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -39,7 +58,7 @@ export function RestaurantDashboardPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [shopId]);
 
   async function accept(id: string) {
     setBusy(id);
@@ -131,6 +150,20 @@ export function RestaurantDashboardPage() {
         to: verification === 'VERIFIED' ? undefined : '/dashboard/verification',
       }}
     >
+      {shops.length > 1 && (
+        <div className="ops__shopswitch">
+          <label>
+            <span>{L('المحل', 'Shop')}</span>
+            <select value={shopId ?? ''} onChange={(event) => setShopId(event.target.value)}>
+              {shops.map((shop) => (
+                <option key={shop.id} value={shop.id}>
+                  {shop.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {state.status === 'loading' && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
       {notice && <p className="ops__state-line">{notice}</p>}

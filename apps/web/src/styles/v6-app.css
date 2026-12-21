@@ -2182,3 +2182,99 @@ textarea:focus-visible {
     display: none;
   }
 }
+
+/* The housing page's own actions: the WhatsApp button, the viewing form and the
+   chat with the owner. One column, air between the three, nothing nested in a
+   card inside a card. */
+.housing-actions {
+  display: grid;
+  align-content: start;
+  gap: var(--a-4);
+  padding: var(--a-5);
+  border: 1px solid var(--a-line, var(--color-border));
+  border-radius: var(--a-5, 16px);
+  background: var(--a-surface, #fff);
+}
+
+.housing-actions h2 {
+  font-size: var(--a-18, 18px);
+}
+
+.housing-actions h3 {
+  font-size: var(--a-15, 15px);
+  color: var(--a-ink-2, var(--color-text-secondary));
+}
+
+/* A grid stretches its children, which turned every button into a full-width
+   bar. A button that sits on its own keeps its own width. */
+.housing-actions .sahl-btn {
+  justify-self: start;
+  inline-size: auto;
+}
+
+.housing-actions__note {
+  color: var(--a-ink-2, var(--color-text-secondary));
+  font-size: var(--a-13, 13px);
+}
+
+.housing-actions__form,
+.housing-actions__chat {
+  display: grid;
+  gap: var(--a-3);
+  min-inline-size: 0;
+}
+
+.housing-actions__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--a-3);
+}
+
+.housing-actions__send {
+  display: grid;
+  gap: var(--a-2);
+}
+
+.housing-actions__ok {
+  color: var(--a-green, #0f5132);
+  font-size: var(--a-13, 13px);
+}
+
+.housing-actions__problem {
+  color: var(--a-danger, #8a1c1c);
+  font-size: var(--a-13, 13px);
+}
+
+.housing-chat {
+  display: grid;
+  gap: var(--a-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-block-size: 18rem;
+  overflow-y: auto;
+}
+
+.housing-chat li {
+  padding: var(--a-2) var(--a-3);
+  border-radius: var(--a-3, 12px);
+  max-inline-size: 85%;
+  font-size: var(--a-14, 14px);
+  line-height: 1.6;
+}
+
+.housing-chat__mine {
+  background: var(--a-green-soft, #e8f0ec);
+  justify-self: end;
+}
+
+.housing-chat__theirs {
+  background: var(--a-paper-2, #f4f4f2);
+  justify-self: start;
+}
+
+@media (max-width: 560px) {
+  .housing-actions__row {
+    grid-template-columns: 1fr;
+  }
+}

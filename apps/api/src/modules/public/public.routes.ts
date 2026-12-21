@@ -65,7 +65,10 @@ publicRouter.get(
 publicRouter.get('/catalog/:service{/:id}', asyncHandler(async (req, res) => {
   const service = serviceSchema.safeParse(req.params.service);
   if (!service.success) throw HttpError.notFound();
-  const id = z.string().regex(/^[a-z0-9]{8,30}$/i).optional().parse(req.params.id);
+  /* A listing id, which is a cuid — or the id of a seeded demo listing, and
+     those carry hyphens (`demo-flat-club`). The strict alphanumeric pattern
+     answered 422 for every demo listing, so none of them had a detail page. */
+  const id = z.string().regex(/^[a-z0-9][a-z0-9-]{5,40}$/i).optional().parse(req.params.id);
   const filters = catalogSchema.parse(req.query);
   const prisma = getPrisma();
   if (!prisma) throw HttpError.databaseNotConfigured();

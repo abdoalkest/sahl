@@ -1,3 +1,16 @@
+## FIRST: push 003aae3
+
+`003aae3` is committed on `main` locally and **not pushed**. Push it before anything
+else, confirm CI, then continue.
+
+It carries: the public detail id pattern now accepts the hyphens the seeded demo
+listings use (every demo listing answered 422 before), the missing
+driver-profile WhatsApp columns (a migration; without it every signed-in request
+returned 500), and the housing actions panel as a card with content-width
+buttons.
+
+Also owed: delete the probe accounts `shot-…@example.invalid` from the dev DB.
+
 # State after the 20 December audit round
 
 ## Live

@@ -473,8 +473,15 @@ export const api = {
   addVehicle: (body: VehicleInput) => postJson<{ vehicle: VehicleRow }>('/provider/vehicles', body),
   updateVehicle: (id: string, body: Partial<VehicleInput>) => patchJson<{ vehicle: VehicleRow }>(`/provider/vehicles/${id}`, body),
   cancelRide: (id: string) => postJson<{ booking: { id: string; status: string } }>(`/me/ride-bookings/${id}/cancel`),
-  requestHousing: (body: { propertyId: string; message?: string; contactPhone: string; preferredMoveIn?: string }) =>
+  requestHousing: (body: { propertyId: string; kind?: 'RENT' | 'VIEWING'; viewingAt?: string; message?: string; contactPhone: string; preferredMoveIn?: string }) =>
     postJson<{ request: { id: string; reference: string; status: string } }>('/me/housing-requests', body),
+  housingThreadStart: (body: { propertyId: string; body: string }) =>
+    postJson<{ thread: { id: string } }>('/me/housing-threads', body),
+  housingThreads: () => catalogRequest<{ threads: Array<{ id: string; property: { id: string; title: string }; with: { name: string } }> }>('/me/housing-threads'),
+  housingThread: (id: string) =>
+    catalogRequest<{ thread: { id: string; with: { name: string } }; messages: Array<{ id: string; mine: boolean; body: string; createdAt: string }> }>(`/me/housing-threads/${id}`),
+  housingThreadSend: (id: string, body: string) =>
+    postJson<{ message: { id: string } }>(`/me/housing-threads/${id}/messages`, { body }),
   withdrawHousing: (id: string) => postJson<{ request: { id: string; status: string } }>(`/me/housing-requests/${id}/withdraw`),
   orderFood: (body: {
     offerId: string;

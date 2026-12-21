@@ -5,13 +5,17 @@ import { priceBefore } from './public.service.js';
 
 export const serviceSchema = z.enum(SERVICES);
 const optionalDecimal = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/).optional();
+/* A filter checkbox. The app sends `1`, but a shared link or an old bookmark can
+   carry `true`, `on` or `yes` — and a query string that fails validation turns
+   the whole results page into an error card. Any of those means "on". */
+const flag = z.enum(['1','true','on','yes']).optional().transform(v => v !== undefined);
 export const catalogSchema = z.object({
   q: z.string().trim().max(100).optional(), area: z.string().trim().max(80).optional(),
   start: z.string().trim().max(80).optional(), end: z.string().trim().max(80).optional(),
   kind: z.string().max(30).optional(), category: z.string().trim().max(40).optional(), furnishing: z.enum(['FURNISHED','SEMI_FURNISHED','UNFURNISHED']).optional(),
   date: z.iso.date().optional(), min: optionalDecimal, max: optionalDecimal,
   rooms: z.coerce.number().int().min(1).max(50).optional(), seats: z.coerce.number().int().min(1).max(50).optional(),
-  campus: z.literal('1').optional(), wifi: z.literal('1').optional(), power: z.literal('1').optional(), quiet: z.literal('1').optional(),
+  campus: flag, wifi: flag, power: flag, quiet: flag,
   page: z.coerce.number().int().min(1).max(1000).default(1), locale: z.enum(['ar','en']).default('ar'),
 }).refine(v => !v.min || !v.max || new Prisma.Decimal(v.min).lte(v.max), {message:'Minimum exceeds maximum'});
 

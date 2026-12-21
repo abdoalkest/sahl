@@ -20,6 +20,7 @@ import {
   GlobeIcon,
   HeartIcon,
   HomeIcon,
+  MapPinIcon,
   InfoIcon,
   ListIcon,
   LogoutIcon,
@@ -137,8 +138,8 @@ const PUBLIC_LINKS = [
   { to: '/', key: 'nav.home' as const, icon: 'home' },
   { to: '/services', key: 'nav.services' as const, icon: 'list' },
   { to: '/offers', key: 'nav.offers' as const, icon: 'tag' },
-  { to: '/cafes', key: 'nav.cafes' as const, icon: 'tag' },
-  { to: '/housing', key: 'nav.housing' as const, icon: 'home' },
+  { to: '/cafes', key: 'nav.cafes' as const, icon: 'store' },
+  { to: '/housing', key: 'nav.housing' as const, icon: 'house' },
 ] as const;
 
 /** Everything else lives behind one quiet menu, so the bar stays three things wide. */
@@ -149,13 +150,17 @@ const MORE_LINKS = [
   { to: '/contact', key: 'nav.contact' as const, icon: 'mail' },
 ] as const;
 
+/* One distinct icon per destination: two links sharing a heart or a house reads
+   as a copy-paste slip, and the menu is nine rows of nothing but icons. */
 const MENU_ICONS = {
   sparkle: SparkleIcon,
   home: HomeIcon,
+  house: MapPinIcon,
+  store: StoreIcon,
   list: ListIcon,
   tag: TagIcon,
   info: InfoIcon,
-  help: InfoIcon,
+  help: FileIcon,
   mail: GlobeIcon,
 };
 
@@ -277,6 +282,11 @@ export function PublicHeader() {
         </div>
       </div>
 
+      </header>
+
+      {/* The menu is a sibling of the header, not a child: the header is sticky
+          with its own z-index and a backdrop-filter, so a fixed panel inside it
+          is trapped in the header's stacking context and the page covers it. */}
       {open && (
         <div className="sahl-mobile-menu" id="sahl-mobile-menu">
           <nav aria-label={t('nav.openMenu')}>
@@ -310,7 +320,7 @@ export function PublicHeader() {
           </div>
         </div>
       )}
-      </header>
+
     </>
   );
 }

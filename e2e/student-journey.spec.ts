@@ -94,3 +94,22 @@ test('a student signs up, confirms the email, browses, books a seat and follows 
   await expect(nextRide).toContainText(/مقعد/);
   await expect(nextRide).toContainText(/جنيه/);
 });
+
+/**
+ * The mobile menu has to paint over the page. It used to be a child of the
+ * sticky header, which has its own z-index and a backdrop-filter, so its
+ * `z-index: 60` only counted inside the header and the catalogue covered it —
+ * the owner's "القائمة بتفتح ورا الصفحة".
+ */
+test('the mobile menu is the thing you can touch', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/housing');
+  await page.getByRole('button', { name: /القائمة|open menu|menu/i }).first().click();
+  const link = page.locator('.sahl-mobile-menu__link').first();
+  await expect(link).toBeVisible();
+  const onTop = await page.evaluate(() => {
+    const element = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+    return Boolean(element?.closest('.sahl-mobile-menu'));
+  });
+  expect(onTop).toBe(true);
+});

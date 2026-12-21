@@ -113,9 +113,9 @@ export function HousingPanel({
 
   return (
     <section className="housing-actions" aria-labelledby="housing-actions-title">
-      <h2 id="housing-actions-title">{ar ? 'تكلم مع صاحب المكان' : 'Talk to the owner'}</h2>
-
-      {whatsapp ? (
+      <div className="housing-actions__head">
+        <h2 id="housing-actions-title">{ar ? 'تكلم مع صاحب المكان' : 'Talk to the owner'}</h2>
+        {whatsapp ? (
         <a
           className="sahl-btn sahl-btn--secondary sahl-btn--md"
           href={`https://wa.me/${whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
@@ -124,10 +124,12 @@ export function HousingPanel({
           target="_blank"
           rel="noreferrer"
         >
-          {ar ? 'واتساب' : 'WhatsApp'}
-          {ownerName ? ` · ${ownerName}` : ''}
-        </a>
-      ) : (
+            {ar ? 'واتساب' : 'WhatsApp'}
+            {ownerName ? ` · ${ownerName}` : ''}
+          </a>
+        ) : null}
+      </div>
+      {!whatsapp && (
         <p className="housing-actions__note">
           {ar
             ? 'صاحب المكان لسه مفتحش رقم واتساب للعرض.'

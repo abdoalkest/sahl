@@ -202,6 +202,11 @@ model DriverProfile {
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// National ID is encrypted by the application layer and never returned by any API.
   nationalIdCiphertext String?
+  /// The number the owner chose to show on his own listings, and whether he
+  /// turned it on. The number collected for verification is a different field
+  /// and is never returned by any API.
+  contactWhatsapp      String?
+  whatsappVisible      Boolean  @default(false)
   city                 String?
   createdAt            DateTime @default(now()) @db.Timestamptz(6)
   updatedAt            DateTime @updatedAt @db.Timestamptz(6)
@@ -218,6 +223,11 @@ model PropertyOwnerProfile {
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// National ID is encrypted by the application layer and never returned by any API.
   nationalIdCiphertext String?
+  /// The number the owner chose to show on his own listings, and whether he
+  /// turned it on. The number collected for verification is a different field
+  /// and is never returned by any API.
+  contactWhatsapp      String?
+  whatsappVisible      Boolean  @default(false)
   city                 String?
   createdAt            DateTime @default(now()) @db.Timestamptz(6)
   updatedAt            DateTime @updatedAt @db.Timestamptz(6)
@@ -551,6 +561,9 @@ model HousingRequest {
   studentId       String
   student         User                 @relation(fields: [studentId], references: [id], onDelete: Restrict)
   status          HousingRequestStatus @default(SUBMITTED)
+  /// RENT asks about renting the place; VIEWING asks for an appointment to see it.
+  kind            String               @default("RENT")
+  viewingAt       DateTime?            @db.Timestamptz(6)
   message         String?
   contactPhone    String
   preferredMoveIn DateTime?            @db.Date
@@ -562,6 +575,7 @@ model HousingRequest {
 
   @@index([studentId, status])
   @@index([propertyId, status])
+  @@index([propertyId, kind])
   @@map("housing_requests")
 }
 

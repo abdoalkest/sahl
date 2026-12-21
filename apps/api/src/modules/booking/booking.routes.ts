@@ -149,8 +149,12 @@ bookingRouter.post(
 
 /* -------------------------------------------------------------- housing */
 
-const housingInput = z.object({
+const housingInputShape = z.object({
   propertyId: id,
+  /* RENT asks about renting the place; VIEWING asks for an appointment to see
+     it, and then the time is required. */
+  kind: z.enum(['RENT', 'VIEWING']).default('RENT'),
+  viewingAt: z.string().datetime({ offset: true }).optional(),
   message: z.string().trim().max(600).optional(),
   contactPhone: mobile,
   preferredMoveIn: z
@@ -159,6 +163,18 @@ const housingInput = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
 });
+
+/* A viewing without a time is not a viewing, and a time in the past is not one
+   either. The message says which of the two is wrong. */
+const housingInput = housingInputShape
+  .refine((value) => value.kind !== 'VIEWING' || Boolean(value.viewingAt), {
+    message: 'Pick a day and a time for the visit.',
+    path: ['viewingAt'],
+  })
+  .refine((value) => value.kind !== 'VIEWING' || !value.viewingAt || new Date(value.viewingAt).getTime() > Date.now(), {
+    message: 'That time has already passed.',
+    path: ['viewingAt'],
+  });
 
 bookingRouter.post(
   '/me/housing-requests',
@@ -211,6 +227,8 @@ bookingRouter.post(
           reference: reference('H'),
           propertyId: property.id,
           studentId,
+          kind: input.kind,
+          viewingAt: input.kind === 'VIEWING' && input.viewingAt ? new Date(input.viewingAt) : null,
           message: input.message ?? null,
           contactPhone: input.contactPhone,
           preferredMoveIn: input.preferredMoveIn ? new Date(`${input.preferredMoveIn}T00:00:00Z`) : null,

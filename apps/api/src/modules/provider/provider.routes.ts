@@ -23,6 +23,69 @@ const propertyInput = z.object({
   furnishing: z.enum(['FURNISHED', 'SEMI_FURNISHED', 'UNFURNISHED']),
 });
 
+/**
+ * The number the owner shows on his own listings, and whether he shows it.
+ *
+ * Two things this is not: it is not the number he gave during verification
+ * (that one stays private, for the reviewers), and it is not a number the
+ * platform turns on for him. He sets it, and he can turn it off again, which is
+ * the owner's limit for the WhatsApp button (21 Dec 2026).
+ */
+const contactInput = z.object({
+  whatsapp: z.string().trim().regex(/^\+20(10|11|12|15)\d{8}$/).nullable(),
+  visible: z.boolean(),
+});
+
+providerRouter.get(
+  '/properties/contact',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const profile = await prisma.propertyOwnerProfile.findUnique({
+      where: { userId: req.auth!.userId },
+      select: { contactWhatsapp: true, whatsappVisible: true },
+    });
+    sendData(res, { contact: { whatsapp: profile?.contactWhatsapp ?? null, visible: profile?.whatsappVisible ?? false } });
+  }),
+);
+
+providerRouter.put(
+  '/properties/contact',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = contactInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+    /* Turning it on without a number would show nothing, so say so instead. */
+    if (parsed.data.visible && !parsed.data.whatsapp) {
+      throw HttpError.validation([{ path: ['whatsapp'], message: 'Add the number before showing it.' }]);
+    }
+    const profile = await prisma.propertyOwnerProfile.upsert({
+      where: { userId },
+      update: { contactWhatsapp: parsed.data.whatsapp, whatsappVisible: parsed.data.visible },
+      create: { userId, contactWhatsapp: parsed.data.whatsapp, whatsappVisible: parsed.data.visible },
+      select: { contactWhatsapp: true, whatsappVisible: true },
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId: userId,
+        action: 'OWNER_CONTACT_UPDATED',
+        entityType: 'PropertyOwnerProfile',
+        entityId: profile ? userId : userId,
+        after: { visible: parsed.data.visible },
+        ipAddress: req.ip ?? null,
+        userAgent: req.get('user-agent') ?? null,
+      },
+    });
+    sendData(res, { contact: { whatsapp: profile.contactWhatsapp, visible: profile.whatsappVisible } });
+  }),
+);
+
 providerRouter.post(
   '/properties',
   requireAuth,

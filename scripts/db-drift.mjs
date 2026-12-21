@@ -26,9 +26,31 @@ try {
   process.exit(2);
 }
 
+/**
+ * Tables that are written by hand in SQL and deliberately have no Prisma model:
+ * the rate-limit counters, the idempotency keys, the admin-editable pages and the
+ * contact-message history. Prisma's diff sees them as unknown and offers to drop
+ * them, which would be right for a stray table and is wrong for these. They are
+ * named here so the check still refuses every other drop.
+ */
+const RAW_SQL_TABLES = new Set([
+  'rate_limit_hits',
+  'rate_limit_counters',
+  'idempotency_keys',
+  'platform_pages',
+  'contact_message_events',
+]);
+
+const ownedByHand = (line) => {
+  const match = /(?:DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?"([^"]+)"|ALTER\s+TABLE\s+"([^"]+)")/i.exec(line);
+  const table = match?.[1] ?? match?.[2];
+  return table ? RAW_SQL_TABLES.has(table) : false;
+};
+
 const destructive = script
   .split('\n')
-  .filter((line) => /^\s*(DROP\s+TABLE|DROP\s+COLUMN|ALTER\s+TABLE\s+"[^"]+"\s+DROP\s+COLUMN)/i.test(line));
+  .filter((line) => /^\s*(DROP\s+TABLE|DROP\s+COLUMN|ALTER\s+TABLE\s+"[^"]+"\s+DROP\s+COLUMN)/i.test(line))
+  .filter((line) => !ownedByHand(line));
 
 if (destructive.length > 0) {
   console.error('Refusing to push: the schema would remove data that is in the database.');

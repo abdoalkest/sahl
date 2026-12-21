@@ -1,13 +1,13 @@
 ## FIRST: push two commits
 
-`99c3f9e` and `e8b16eb` are committed on `main` locally and **not pushed**. Push
+`99c3f9e`, `79aa497` and `e9dda4e` are committed on `main` locally and **not pushed**. Push
 them before anything else, confirm CI green, then continue.
 
 - `99c3f9e` — the public detail id pattern accepts hyphens (every demo listing
   answered 422 before), the missing driver-profile WhatsApp columns (migration
   `20261221000200_driver_whatsapp`; without it every signed-in request returned
   500), and the housing panel as a card with content-width buttons.
-- `e8b16eb` — the listing page leads with a gallery, then title/area/price, then
+- `79aa497` — the listing page leads with a gallery, then title/area/price, then
   the facts as chips; `docs/operations.md` records the two pre-deploy fixes.
 
 Also owed: delete the probe accounts `shot-…@example.invalid` from the dev DB.
@@ -17,10 +17,14 @@ were edited from a script. Restart it (`pkill -f vite`, `rm -rf
 apps/web/node_modules/.vite`, `npm run -w apps/web dev`) before trusting any
 screenshot.
 
-**Still open on the listing page:** the back button is a full-width bar, the
-reviews block splits into two columns with an empty side, the chat needs bubbles
-with a pinned composer, and the input radius should be fixed in the site's
-primitives, not only in the panel.
+- `e9dda4e` — the back link, the 4:3 phone photo, the 3x2 facts grid and the
+  reviews block as one right-aligned column. **Not visually verified yet.**
+
+**Still open on the listing page:** the chat needs bubbles with a pinned
+composer; the input radius should be fixed in the site's primitives
+(`.sahl-input` / `.sahl-select`), with a before/after screenshot of another page
+to prove nothing else broke; the demo listing `demo-flat-club` is named "شقة
+عائلية" while its text says a group of students and unfurnished — fix the seed.
 
 ## FIRST: push 003aae3
 

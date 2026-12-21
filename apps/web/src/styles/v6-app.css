@@ -2414,3 +2414,69 @@ textarea:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* A small way back, not a bar across the page. */
+.catalog__back {
+  margin: 0;
+}
+
+.catalog__back a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--a-14, 14px);
+  color: var(--a-ink-2, var(--color-text-secondary));
+  text-decoration: none;
+}
+
+.catalog__back a:hover {
+  color: var(--a-brand, var(--color-primary));
+}
+
+/* The specifications read as a tidy 3×2 block on a wide screen. */
+@media (min-width: 720px) {
+  .catalog__detail .catalog__facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A tall photo in a 16:9 frame loses its subject; the phone gets 4:3. */
+@media (max-width: 640px) {
+  .detail-gallery__main {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+/* One column, starting at the right, so the eye reads down the same edge. */
+.reviews {
+  display: grid;
+  gap: var(--a-3);
+  text-align: start;
+}
+
+.reviews__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--a-2);
+}
+
+.reviews__avg {
+  color: var(--a-ink-2, var(--color-text-secondary));
+  font-size: var(--a-13, 13px);
+}
+
+.reviews form,
+.reviews__form {
+  display: grid;
+  justify-items: start;
+  gap: var(--a-3);
+}
+
+.reviews__list {
+  display: grid;
+  gap: var(--a-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

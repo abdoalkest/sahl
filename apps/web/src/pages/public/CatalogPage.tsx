@@ -121,7 +121,7 @@ export function CatalogPage({service}:{service:ServiceKey}) {
         <div className="cluster"><Button type="submit">{tx(LABELS.show!)}</Button><Button variant="ghost" onClick={()=>setParams({})}>{tx(LABELS.clear!)}</Button></div>
       </form>
       </>}
-      {id&&<Button variant="secondary" to={def.path}>{tx(['ارجع للقائمة','Back to results'])}</Button>}
+      {id&&<p className="catalog__back"><Link to={def.path}>{locale==='ar'?'→':'←'} {tx(['ارجع للقائمة','Back to results'])}</Link></p>}
       {loading&&<CardSkeletons count={6} label={t('state.loading')}/>}
       {!loading&&failure&&(failure.code==='NOT_FOUND'?<EmptyState title={tx(['النتيجة مش متاحة','This listing is not available'])} body={tx(['ممكن تكون اتشالت أو انتهت.','It may have been removed or expired.'])}/>:<ErrorState title={failure.code==='VALIDATION_ERROR'?tx(['راجع الفلاتر','Check your filters']):t('state.errorTitle')} body={failure.code==='DATABASE_NOT_CONFIGURED'?t('state.notConfiguredBody'):failure.code==='VALIDATION_ERROR'?tx(['راجع النطاق والقيم اللي كتبتها.','Check the range and values you entered.']):t('state.errorBody')} retryLabel={t('state.retry')} onRetry={()=>retry(v=>v+1)}/>)}
       {!loading&&data&&data.items.length>0&&<p className="catalog__count"><b>{formatNumber(data.items.length, locale)}</b> {countLabel(data.items.length, COUNT[service], locale)}{data.hasMore?tx(['+','+']):''}</p>}
@@ -140,7 +140,6 @@ export function CatalogPage({service}:{service:ServiceKey}) {
         {item.features?.length?<ul className="cluster">{item.features.map(x=><li key={x}><Badge tone="success">{x}</Badge></li>)}</ul>:null}
         {item.hours?.length?<div><h2>{tx(['مواعيد العمل','Opening hours'])}</h2><dl className="catalog__facts">{item.hours.map(x=><div key={x.day}><dt>{pick(DAY_LABELS[x.day]??{ar:x.day,en:x.day})}</dt><dd dir="auto">{x.isClosed?tx(['مغلق','Closed']):`${minute(x.opensMinute)} – ${minute(x.closesMinute)}`}</dd></div>)}</dl></div>:null}
         {item.coordinates&&<a className="service-card__link" href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(item.coordinates[0])}&mlon=${encodeURIComponent(item.coordinates[1])}`} target="_blank" rel="noreferrer">{tx(['اعرض موقع المكان على الخريطة','Open location on the map'])}</a>}
-        <p>{item.rating?tx([`${item.rating.average.toFixed(1)} من ٥ · ${item.rating.count} تقييم`,`${item.rating.average.toFixed(1)} out of 5 · ${item.rating.count} ratings`]):tx(['مفيش تقييمات منشورة لسه','No published ratings yet'])}</p>
         {id&&<ReviewsBlock service={service} targetId={id}/>}
         {service==='housing'&&id&&<HousingPanel propertyId={id} whatsapp={(item.extras.whatsapp as string|null) ?? null} ownerName={item.provider?localized(item.provider,item.providerEn,locale):null}/>}
         {service==='offers'&&item.kind==='FOOD'&&item.extras.bookable===true&&item.extras.restaurantId&&<BookingPanel

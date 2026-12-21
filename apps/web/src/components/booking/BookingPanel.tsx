@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
-import { api, ApiRequestError } from '../../lib/api';
+import { api, ApiRequestError, newAttemptKey } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 import { Badge, Button, Input, Select, Textarea } from '../ui/primitives';
 
@@ -92,6 +92,7 @@ export function BookingPanel({
   const ar = locale === 'ar';
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
+  const attemptKeyRef = useRef<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -157,13 +158,19 @@ export function BookingPanel({
     setBusy(true);
     setFailure(null);
     setConflict(null);
+    /* One key for this attempt: if the call fails and the student presses again,
+       the API sees a retry of the same order, not a second one. It is dropped
+       when the attempt succeeds, so a genuinely new order gets a new key. */
+    const attemptKey = attemptKeyRef.current ?? newAttemptKey();
+    attemptKeyRef.current = attemptKey;
     try {
       if (mode === 'ride') {
         const answer = await api.bookRide({
           tripId: targetId,
           seats: Number(form.get('seats') ?? 1),
           note: String(form.get('note') ?? '') || undefined,
-        });
+        }, attemptKey);
+        attemptKeyRef.current = null;
         setDone({ reference: answer.booking.reference, note: T('doneBody', ar) });
       } else if (mode === 'housing') {
         const answer = await api.requestHousing({
@@ -171,7 +178,8 @@ export function BookingPanel({
           message: String(form.get('message') ?? '') || undefined,
           contactPhone: String(form.get('phone') ?? ''),
           preferredMoveIn: String(form.get('moveIn') ?? '') || undefined,
-        });
+        }, attemptKey);
+        attemptKeyRef.current = null;
         setDone({ reference: answer.request.reference, note: T('doneBody', ar) });
       } else if (mode === 'reserve') {
         const answer = await api.reserveTable({
@@ -180,7 +188,8 @@ export function BookingPanel({
           partySize: Number(form.get('party') ?? 2),
           contactPhone: String(form.get('phone') ?? ''),
           note: String(form.get('note') ?? '') || undefined,
-        });
+        }, attemptKey);
+        attemptKeyRef.current = null;
         setDone({ reference: answer.reservation.reference, note: T('reserveFine', ar) });
       } else {
         const delivery = how === 'DELIVERY';
@@ -198,7 +207,8 @@ export function BookingPanel({
                 phone: String(form.get('phone') ?? ''),
               }
             : undefined,
-        });
+        }, attemptKey);
+        attemptKeyRef.current = null;
         setDone({
           reference: answer.order.reference,
           note: `${ar ? 'الإجمالي' : 'Total'} ${formatMoney(answer.order.total, locale)}`,

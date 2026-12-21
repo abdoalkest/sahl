@@ -389,12 +389,28 @@ const patchJson = <T>(path: string, body?: unknown) =>
     body: JSON.stringify(body ?? {}),
   });
 
-const postJson = <T>(path: string, body?: unknown) =>
+const postJson = <T>(path: string, body?: unknown, idempotencyKey?: string) =>
   catalogRequest<T>(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
+    },
     body: JSON.stringify(body ?? {}),
   });
+
+/**
+ * A key for one attempt, kept across its retries.
+ *
+ * The header was generated inside every request, so pressing "order" again after
+ * a dropped connection was a second order and the replay protection never saw a
+ * repeat. A screen keeps one key for the attempt it is making, sends it again if
+ * the call fails, and drops it once the call succeeds — which is exactly what the
+ * API means by a replay.
+ */
+export function newAttemptKey(): string {
+  return newIdempotencyKey();
+}
 
 
 export type VehicleRow = {
@@ -461,8 +477,8 @@ export type StudySpotInput = {
 };
 
 export const api = {
-  bookRide: (body: { tripId: string; seats: number; note?: string }) =>
-    postJson<{ booking: { id: string; reference: string; status: string; seats: number; totalAmount: string } }>('/me/ride-bookings', body),
+  bookRide: (body: { tripId: string; seats: number; note?: string }, attemptKey?: string) =>
+    postJson<{ booking: { id: string; reference: string; status: string; seats: number; totalAmount: string } }>('/me/ride-bookings', body, attemptKey),
   studySpots: () => catalogRequest<{ spots: StudySpotRow[] }>('/provider/study-spots'),
   addStudySpot: (body: StudySpotInput) => postJson<{ spot: StudySpotRow }>('/provider/study-spots', body),
   updateStudySpot: (id: string, body: Partial<StudySpotInput>) =>
@@ -473,8 +489,8 @@ export const api = {
   addVehicle: (body: VehicleInput) => postJson<{ vehicle: VehicleRow }>('/provider/vehicles', body),
   updateVehicle: (id: string, body: Partial<VehicleInput>) => patchJson<{ vehicle: VehicleRow }>(`/provider/vehicles/${id}`, body),
   cancelRide: (id: string) => postJson<{ booking: { id: string; status: string } }>(`/me/ride-bookings/${id}/cancel`),
-  requestHousing: (body: { propertyId: string; kind?: 'RENT' | 'VIEWING'; viewingAt?: string; message?: string; contactPhone: string; preferredMoveIn?: string }) =>
-    postJson<{ request: { id: string; reference: string; status: string } }>('/me/housing-requests', body),
+  requestHousing: (body: { propertyId: string; kind?: 'RENT' | 'VIEWING'; viewingAt?: string; message?: string; contactPhone: string; preferredMoveIn?: string }, attemptKey?: string) =>
+    postJson<{ request: { id: string; reference: string; status: string } }>('/me/housing-requests', body, attemptKey),
   housingThreadStart: (body: { propertyId: string; body: string }) =>
     postJson<{ thread: { id: string } }>('/me/housing-threads', body),
   housingThreads: () => catalogRequest<{ threads: Array<{ id: string; property: { id: string; title: string }; with: { name: string } }> }>('/me/housing-threads'),
@@ -489,11 +505,11 @@ export const api = {
     fulfillmentType: 'PICKUP' | 'DELIVERY';
     note?: string;
     address?: { line1: string; area: string; city: string; notes?: string; phone: string };
-  }) =>
-    postJson<{ order: { id: string; reference: string; status: string; subtotal: string; deliveryFee: string; total: string } }>('/me/orders', body),
+  }, attemptKey?: string) =>
+    postJson<{ order: { id: string; reference: string; status: string; subtotal: string; deliveryFee: string; total: string } }>('/me/orders', body, attemptKey),
   cancelOrder: (id: string) => postJson<{ order: { id: string; status: string } }>(`/me/orders/${id}/cancel`),
-  reserveTable: (body: { restaurantId: string; startsAt: string; partySize: number; contactPhone: string; note?: string }) =>
-    postJson<{ reservation: { id: string; reference: string; status: string; startsAt: string; partySize: number; table: string | null } }>('/me/reservations', body),
+  reserveTable: (body: { restaurantId: string; startsAt: string; partySize: number; contactPhone: string; note?: string }, attemptKey?: string) =>
+    postJson<{ reservation: { id: string; reference: string; status: string; startsAt: string; partySize: number; table: string | null } }>('/me/reservations', body, attemptKey),
   myReservations: () =>
     catalogRequest<{ reservations: { id: string; reference: string; status: string; startsAt: string; partySize: number; table: string | null; restaurant: string; area: string }[] }>('/me/reservations'),
   cancelReservation: (id: string) => postJson<{ reservation: { id: string; status: string } }>(`/me/reservations/${id}/cancel`),

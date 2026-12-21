@@ -89,3 +89,19 @@ requirements, not suggestions, and each one changes what the API may return.
    owner, and must not write rows in the provider's name.
 5. **Voice complaints.** Audio upload with a bounded size and duration, the file type checked
    server-side, and stored privately (not on a public URL).
+
+## Where the admin nav work stands (checked 21 Dec 2026 03:35)
+
+- `/admin` is not a route; the desk is `/dashboard/admin`, and `/admin` answers the
+  404 page. A redirect is worth adding for people who type it.
+- `DashboardShell` already has a sidebar, a "back to the site" link and a `PreviewBar`.
+- Preview mode already exists and is honest: `apps/api/src/modules/dashboard/preview.routes.ts`
+  parks the admin's own session, issues a **separate** session with `previewRole: 'STUDENT'`
+  and its own CSRF token, and writes both start and end to the audit log with the admin as
+  the actor. The admin's user row keeps role ADMIN — the preview does not turn the account
+  into anything.
+- So the missing half of ب١٠ is: the **site header on the dashboard** (so an admin can move
+  between the site and the desk without going back to `/`), and the **role switcher** beyond
+  STUDENT. For a PROPERTY_OWNER or DRIVER preview, writes must stay off: those are the roles
+  where a preview row would look like a real listing or a real ride published in the admin's
+  name. Plan: preview roles read-only except STUDENT, and say so in the preview bar.

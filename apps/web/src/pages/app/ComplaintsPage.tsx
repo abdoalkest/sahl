@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, type ComplaintRow } from '../../lib/api';
@@ -23,6 +23,54 @@ export function ComplaintsPage() {
   });
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /* A complaint can be spoken. The recording is measured while it happens, sent
+     as the file itself, and the API reads the length back from the container. */
+  const [recording, setRecording] = useState<'idle' | 'live' | 'ready'>('idle');
+  const [seconds, setSeconds] = useState(0);
+  const [clip, setClip] = useState<Blob | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<BlobPart[]>([]);
+  const ticker = useRef<number | null>(null);
+
+  const stopTicker = () => {
+    if (ticker.current !== null) {
+      window.clearInterval(ticker.current);
+      ticker.current = null;
+    }
+  };
+
+  const startRecording = async () => {
+    setVoiceNote(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const media = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      chunks.current = [];
+      media.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.current.push(event.data);
+      };
+      media.onstop = () => {
+        const blob = new Blob(chunks.current, { type: 'audio/webm' });
+        setClip(blob);
+        setRecording('ready');
+        stream.getTracks().forEach((track) => track.stop());
+      };
+      recorder.current = media;
+      media.start();
+      setSeconds(0);
+      setRecording('live');
+      ticker.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    } catch {
+      setVoiceNote(L('الميكروفون مش متاح. اكتب الشكوى بدل ما تسجلها.', 'The microphone is not available. Write the complaint instead.'));
+    }
+  };
+
+  const stopRecording = () => {
+    stopTicker();
+    recorder.current?.stop();
+  };
+
+  useEffect(() => stopTicker, []);
 
   const load = useCallback(async () => {
     try {
@@ -40,7 +88,15 @@ export function ComplaintsPage() {
   }, [load]);
 
   const send = async () => {
-    if (form.description.trim().length < 10) {
+    /* A spoken complaint still needs a line of text beside it, because the desk
+       sorts and searches by that line; when the student only recorded, the line
+       says so instead of making him type the same thing twice. */
+    const description = form.description.trim().length >= 10
+      ? form.description.trim()
+      : clip
+        ? L('شكوى صوتية: التفاصيل في التسجيل.', 'A spoken complaint: the details are in the recording.')
+        : '';
+    if (description.length < 10) {
       setNote(L('اكتب المشكلة في سطرين على الأقل عشان نقدر نساعد.', 'Describe the problem in at least a couple of lines.'));
       return;
     }
@@ -51,8 +107,19 @@ export function ComplaintsPage() {
         targetType: form.category === 'RIDE' ? 'TRIP' : form.category === 'HOUSING' ? 'PROPERTY' : form.category === 'ORDER' ? 'OFFER' : 'OTHER',
         targetId: form.targetId.trim() || undefined,
         category: form.category,
-        description: form.description.trim(),
+        description,
       });
+      /* If a recording is waiting, it goes up with the complaint it belongs to. */
+      if (clip) {
+        try {
+          await api.sendComplaintAudio(created.complaint.id, clip, seconds);
+          setClip(null);
+          setSeconds(0);
+          setRecording('idle');
+        } catch (caught) {
+          setVoiceNote(caught instanceof ApiRequestError ? caught.message : L('التسجيل ما اترفعش.', 'The recording did not upload.'));
+        }
+      }
       setNote(
         L(
           `اتسجلت شكوتك، رقمها ${created.complaint.reference}. هتشوف الرد هنا وهيجيلك إشعار.`,
@@ -121,6 +188,42 @@ export function ComplaintsPage() {
               onChange={(event) => setForm({ ...form, description: event.target.value })}
             />
           </label>
+        </div>
+        <div className="ops__voice">
+          {recording === 'idle' && (
+            <button className="ops__act" type="button" onClick={() => void startRecording()}>
+              {L('سجّل شكوى بالصوت', 'Record the complaint')}
+            </button>
+          )}
+          {recording === 'live' && (
+            <>
+              <button className="ops__act ops__act--solid" type="button" onClick={stopRecording}>
+                {L('وقف التسجيل', 'Stop recording')}
+              </button>
+              <span className="ops__muted" aria-live="polite">
+                {L(`بنسجل… ${seconds} ثانية`, `Recording… ${seconds}s`)}
+              </span>
+            </>
+          )}
+          {recording === 'ready' && (
+            <>
+              <span className="ops__muted">
+                {L(`تسجيل جاهز: ${seconds} ثانية`, `Recording ready: ${seconds}s`)}
+              </span>
+              <button
+                className="ops__act"
+                type="button"
+                onClick={() => {
+                  setClip(null);
+                  setSeconds(0);
+                  setRecording('idle');
+                }}
+              >
+                {L('امسح التسجيل', 'Remove it')}
+              </button>
+            </>
+          )}
+          {voiceNote && <span className="ops__error">{voiceNote}</span>}
         </div>
         <div className="ops__formfoot">
           <button className="ops__act ops__act--solid" type="button" disabled={busy} onClick={() => void send()}>

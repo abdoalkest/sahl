@@ -355,6 +355,50 @@ export type AdminOverview = {
   };
 };
 
+export type AdminOptionRow = {
+  id: string;
+  kind: 'CAR' | 'HOUSING' | 'PLACE';
+  note: string;
+  placeName: string | null;
+  area: string | null;
+  status: 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  decisionReason: string | null;
+  createdAt: string;
+  student: { id: string; name: string; email: string; phone: string };
+};
+
+export type AdminEscalation = {
+  id: string;
+  title: string | null;
+  escalatedAt: string | null;
+  handledBy: string | null;
+  student: { id: string; name: string; email: string } | null;
+  recent: Array<{ role: string; content: string; createdAt: string }>;
+};
+
+export type AdminUserRow = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  status: string;
+  avatarUrl: string | null;
+  suspendedReason: string | null;
+  createdAt: string;
+};
+
+export type AdminReviewRow = {
+  id: string;
+  targetType: string;
+  targetId: string;
+  rating: number;
+  comment: string | null;
+  status: string;
+  author: string;
+  createdAt: string;
+};
+
 export type StudentOptionRow = {
   id: string;
   kind: 'CAR' | 'HOUSING' | 'PLACE';
@@ -382,6 +426,9 @@ export type ComplaintRow = {
 
 export type AdminComplaintRow = ComplaintRow & {
   reporter: { fullName: string; email: string; phone: string; role: string };
+  hasAudio: boolean;
+  audioSeconds: number | null;
+  audioTranscript: string | null;
 };
 
 export type SearchGroup = { service: string; items: CatalogRecord[] };
@@ -755,6 +802,39 @@ export const api = {
     }
     return body?.data as { audio: { mimeType: string; bytes: number; seconds: number | null } };
   },
+  /* The desk's other hands: the options queue, the escalated conversations,
+     people, the recordings on complaints, and reviews that break the rules. */
+  adminOptions: (status = 'SUBMITTED') =>
+    catalogRequest<{ requests: AdminOptionRow[] }>(`/admin/options?status=${encodeURIComponent(status)}`),
+  decideOption: (id: string, decision: 'APPROVED' | 'REJECTED', reason: string) =>
+    postJson<{ request: { id: string; status: string } }>(`/admin/options/${id}/decision`, { decision, reason }),
+  adminEscalations: () =>
+    catalogRequest<{ conversations: AdminEscalation[] }>('/admin/ai/escalations'),
+  replyEscalation: (id: string, body: string, close: boolean) =>
+    postJson<{ conversation: { id: string; needsHuman: boolean } }>(`/admin/ai/escalations/${id}/reply`, { body, close }),
+  adminUsers: (query: { q?: string; role?: string; status?: string }) => {
+    const params = new URLSearchParams();
+    if (query.q) params.set('q', query.q);
+    if (query.role) params.set('role', query.role);
+    if (query.status) params.set('status', query.status);
+    return catalogRequest<{ users: AdminUserRow[] }>(`/admin/users?${params.toString()}`);
+  },
+  suspendUser: (id: string, reason: string) =>
+    postJson<{ user: AdminUserRow }>(`/admin/users/${id}/suspend`, { reason }),
+  reactivateUser: (id: string) => postJson<{ user: AdminUserRow }>(`/admin/users/${id}/reactivate`, {}),
+  changeUserRole: (id: string, role: string) => postJson<{ user: AdminUserRow }>(`/admin/users/${id}/role`, { role }),
+  /** The recording as bytes: an <audio> tag cannot carry the session cross-origin. */
+  complaintAudio: async (id: string) => {
+    const response = await fetch(`${BASE_URL}/admin/complaints/${id}/audio`, { credentials: 'include' });
+    if (!response.ok) throw new ApiRequestError('NOT_FOUND', 'That recording could not be read.', response.status);
+    return response.blob();
+  },
+  setComplaintTranscript: (id: string, transcript: string) =>
+    postJson<{ complaint: { id: string; transcript: string } }>(`/admin/complaints/${id}/transcript`, { transcript }),
+  adminReviews: (status = 'ALL') =>
+    catalogRequest<{ reviews: AdminReviewRow[] }>(`/admin/reviews?status=${encodeURIComponent(status)}`),
+  setReviewStatus: (id: string, status: 'PUBLISHED' | 'HIDDEN') =>
+    postJson<{ review: { id: string; status: string } }>(`/admin/reviews/${id}/status`, { status }),
   adminComplaints: (status = 'OPEN') =>
     catalogRequest<{ complaints: AdminComplaintRow[]; counts: Array<{ status: string; count: number }> }>(
       `/admin/complaints?status=${encodeURIComponent(status)}`,

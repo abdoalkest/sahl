@@ -8,6 +8,7 @@ import { COMPLAINT, COMPLAINT_CATEGORY, DOCUMENT, ROLE, VERIFICATION, dayLine, p
 import { AdminOffersPanel } from '../dashboard/AdminOffersPanel';
 import { AdminInboxPanel } from '../dashboard/AdminInboxPanel';
 import { AdminPagesPanel } from '../dashboard/AdminPagesPanel';
+import { AdminEscalationsPanel, AdminOptionsPanel, AdminReviewsPanel, AdminUsersPanel, ComplaintRecording } from '../dashboard/AdminDeskPanels';
 import { CafeFeeField } from '../../components/cafe/CafeFeeField';
 import { Button } from '../../components/ui/primitives';
 
@@ -199,6 +200,9 @@ export function AdminOverviewPage() {
         </OpsSection>
       )}
 
+      <AdminOptionsPanel />
+      <AdminEscalationsPanel />
+
       <OpsSection
         title={L('الشكاوى المفتوحة', 'Open complaints')}
         note={
@@ -231,6 +235,14 @@ export function AdminOverviewPage() {
                     {row.reporter.fullName} · {word(ROLE, row.reporter.role, locale)} · {phone(row.reporter.phone)}
                   </p>
                   <p className="ops__rowmeta">{row.description}</p>
+                  {row.hasAudio && (
+                    <ComplaintRecording
+                      complaintId={row.id}
+                      seconds={row.audioSeconds}
+                      transcript={row.audioTranscript}
+                      onSaved={() => void loadComplaints()}
+                    />
+                  )}
                   {complaintOpen === row.id && (
                     <div className="ops__answer">
                       <label>
@@ -288,6 +300,9 @@ export function AdminOverviewPage() {
           </div>
         )}
       </OpsSection>
+
+      <AdminUsersPanel />
+      <AdminReviewsPanel />
 
       {data && (
         <div className="ops__two">

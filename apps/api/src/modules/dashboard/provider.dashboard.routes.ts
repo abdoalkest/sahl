@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { OrderStatus } from '@prisma/client';
 import type { PrismaClient, RideBookingStatus } from '@prisma/client';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
@@ -58,7 +59,7 @@ providerDashboardRouter.get(
     const [requests, accepted, rides, waiting, upcoming, acceptedSeats, earnings] = await Promise.all([
       prisma.rideBooking.findMany({
         where: { status: 'REQUESTED', trip: tripWhere },
-        orderBy: { createdAt: 'asc' },
+        orderBy: { createdAt: 'desc' },
         take: 4,
         include: { trip: true, student: true },
       }),
@@ -230,7 +231,7 @@ providerDashboardRouter.post(
       });
       /* When the driver cancels, the money follows the seat: a ride that will not
          happen must not leave a payment waiting to be counted. */
-      if (toStatus === 'CANCELLED_BY_DRIVER') {
+      if (toStatus === 'CANCELLED_BY_DRIVER' || toStatus === 'REJECTED') {
         await tx.payment.updateMany({
           where: { rideBookingId: booking.id, status: { in: ['PENDING', 'AUTHORIZED'] } },
           data: { status: 'CANCELLED' },
@@ -255,7 +256,7 @@ providerDashboardRouter.post(
           throw new HttpError(409, 'CONFLICT', 'There are no seats left on that ride.');
         }
       }
-      if (toStatus === 'CANCELLED_BY_DRIVER') {
+      if (toStatus === 'CANCELLED_BY_DRIVER' || toStatus === 'REJECTED') {
         await tx.$executeRaw`
           UPDATE "ride_trips"
              SET "seatsBooked" = GREATEST("seatsBooked" - ${booking.seats}, 0)
@@ -380,6 +381,7 @@ providerDashboardRouter.post(
     if (!profile) throw HttpError.notFound('That account does not exist.');
     const request = await prisma.housingRequest.findFirst({
       where: { id: String(req.params.requestId), property: { ownerProfileId: profile.id } },
+      select: { id: true, status: true, propertyId: true, studentId: true, reference: true },
     });
     if (!request) throw HttpError.notFound('That request does not exist.');
     const toStatus = parsed.data.decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
@@ -396,6 +398,19 @@ providerDashboardRouter.post(
         data: { status: toStatus, decidedAt: now },
       });
       if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'This request was answered a moment ago.');
+      /* An accepted request takes the unit: it leaves the catalogue, and every
+         other student asking about it is told it is gone. Without this the same
+         flat was promised to everyone who asked (review, 22 Dec 2026). */
+      if (toStatus === 'ACCEPTED' && request.propertyId) {
+        await tx.property.updateMany({
+          where: { id: request.propertyId, status: 'AVAILABLE' },
+          data: { status: 'RESERVED' },
+        });
+        await tx.housingRequest.updateMany({
+          where: { propertyId: request.propertyId, id: { not: request.id }, status: { in: ['SUBMITTED', 'VIEWED'] } },
+          data: { status: 'DECLINED', decidedAt: now },
+        });
+      }
       await tx.housingRequestStatusEvent.create({
         data: { requestId: request.id, fromStatus: request.status, toStatus, actorId: userId, reason: reason || null },
       });
@@ -429,36 +444,70 @@ providerDashboardRouter.get(
     if (!prisma) throw HttpError.databaseNotConfigured();
     const userId = req.auth!.userId;
 
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    /* Three lookups that do not depend on each other used to wait in a queue.
+       Each one is a round trip to a database that is not on this machine, so the
+       page waited three times over for no reason (review, 22 Dec 2026). */
+    const [user, verification, restaurant] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId } }),
+      currentRequest(userId, 'RESTAURANT_OWNER'),
+      shopFor(userId, req.query.restaurantId),
+    ]);
     if (!user) throw HttpError.notFound('That account does not exist.');
-    const verification = await currentRequest(userId, 'RESTAURANT_OWNER');
-    const restaurant = await shopFor(userId, req.query.restaurantId);
     const where = { restaurantId: restaurant?.id ?? '__none__' };
 
-    const [orders, offers, waiting, inProgress, approvedOffers, sales, reservations, tables] = await Promise.all([
+    /* The list used to be the five oldest orders ever, so a new order never
+       appeared and the card could say "nothing in progress" while the counter
+       beside it said one (deploy review, 23 Dec 2026). Active work comes first,
+       oldest waiting at the top; finished orders follow, newest first. */
+    const ACTIVE: OrderStatus[] = ['NEW', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'ARRIVED'];
+    const [activeOrders, finishedOrders, offers, waiting, inProgress, approvedOffers, sales] = await Promise.all([
       prisma.order.findMany({
-        where: { restaurantId: where.restaurantId },
+        where: { restaurantId: where.restaurantId, status: { in: ACTIVE } },
         orderBy: { createdAt: 'asc' },
-        take: 5,
+        take: 10,
+        include: { items: true, student: true },
+      }),
+      prisma.order.findMany({
+        where: { restaurantId: where.restaurantId, status: { notIn: ACTIVE } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
         include: { items: true, student: true },
       }),
       prisma.offer.findMany({ where, orderBy: { createdAt: 'desc' }, take: 4 }),
       prisma.order.count({ where: { ...where, status: 'NEW' } }),
-      prisma.order.count({ where: { ...where, status: { in: ['ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY'] } } }),
+      prisma.order.count({ where: { ...where, status: { in: ['ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'ARRIVED'] } } }),
       prisma.offer.count({ where: { ...where, status: 'APPROVED' } }),
-      prisma.order.aggregate({ where: { ...where, status: 'COMPLETED' }, _sum: { total: true } }),
-      prisma.reservation.findMany({
-        where: { restaurantId: where.restaurantId, status: { in: ['REQUESTED', 'CONFIRMED'] } },
-        orderBy: { startsAt: 'asc' },
-        take: 6,
-        include: { student: true, table: true },
+      /* The figure answers the screen it is on. When the desk is open on one
+         shop, the total is that shop's; when no shop is picked, it is every
+         shop the owner has. Previews never count. The answer says which one it
+         is, so the label under the number cannot promise the wrong thing
+         (deploy review, 23 Dec 2026). */
+      prisma.order.aggregate({
+        where: {
+          ...(restaurant?.id ? { restaurantId: restaurant.id } : { restaurant: { ownerId: userId } }),
+          status: 'COMPLETED',
+          preview: false,
+        },
+        _sum: { total: true },
       }),
-      prisma.restaurantTable.findMany({ where: { restaurantId: where.restaurantId }, orderBy: { label: 'asc' } }),
     ]);
+
+    /* An order line keeps the name it was placed with, and that name has no
+       English column. The offer it points at does, so the English page reads the
+       offer's English name when there is one, and the snapshot when there is not
+       (review, 23 Dec 2026). */
+    const itemOfferIds = [...new Set([...activeOrders, ...finishedOrders].flatMap((order) => order.items.map((item) => item.offerId)))];
+    const offerNames = itemOfferIds.length
+      ? await prisma.offer.findMany({ where: { id: { in: itemOfferIds } }, select: { id: true, titleEn: true } })
+      : [];
+    const titleEnById = new Map(offerNames.map((row) => [row.id, row.titleEn]));
 
     sendData(res, {
       business: {
         name: restaurant?.name ?? null,
+        /* The English label the shop was registered with, so the English page is
+           not half Arabic (review, 22 Dec 2026). */
+        nameEn: restaurant?.nameEn ?? null,
         area: restaurant?.area ?? null,
         verificationStatus: verification?.status ?? 'NOT_SUBMITTED',
         active: restaurant?.isActive ?? false,
@@ -468,20 +517,9 @@ providerDashboardRouter.get(
         inProgress,
         approvedOffers,
         sales: money(sales._sum.total),
-        reservations: reservations.length,
+        salesScope: restaurant?.id ? 'shop' : 'all',
       },
-      reservations: reservations.map((row) => ({
-        id: row.id,
-        reference: row.reference,
-        student: row.student.fullName,
-        startsAt: row.startsAt.toISOString(),
-        partySize: row.partySize,
-        status: row.status,
-        table: row.table?.label ?? null,
-        note: row.note,
-      })),
-      tables: tables.map((table) => ({ id: table.id, label: table.label, seats: table.seats, isActive: table.isActive })),
-      orders: orders.map((order) => ({
+      orders: [...activeOrders, ...finishedOrders].map((order) => ({
         id: order.id,
         reference: order.reference,
         student: order.student.fullName,
@@ -495,11 +533,15 @@ providerDashboardRouter.get(
         updatedAt: order.updatedAt.toISOString(),
         estimatedReadyAt: order.estimatedReadyAt ? order.estimatedReadyAt.toISOString() : null,
         note: order.note,
+        /* The line is a snapshot taken when the order was placed: it has one
+           language, the one the shop uses, and there is no English column to
+           fall back to. */
         firstItem: order.items[0]?.titleSnapshot ?? null,
         // The lines behind the order, as they were priced when it was placed.
         items: order.items.map((item) => ({
           id: item.id,
           title: item.titleSnapshot,
+          titleEn: titleEnById.get(item.offerId) ?? null,
           quantity: item.quantity,
           unitPrice: money(item.unitPrice),
           lineTotal: money(item.lineTotal),
@@ -509,6 +551,7 @@ providerDashboardRouter.get(
       offers: offers.map((offer) => ({
         id: offer.id,
         title: offer.title,
+        titleEn: offer.titleEn ?? null,
         description: offer.description,
         price: money(offer.price),
         status: offer.status,
@@ -523,11 +566,6 @@ providerDashboardRouter.get(
   }),
 );
 
-const reservationDecision = z.object({
-  decision: z.enum(['ACCEPT', 'DECLINE', 'SEAT', 'COMPLETE', 'NO_SHOW']),
-  reason: z.string().trim().max(300).optional(),
-});
-
 const ORDER_WORDS: Record<string, { ar: [string, string]; en: [string, string] } | undefined> = {
   ACCEPTED: { ar: ['المطعم قبل طلبك', 'طلبك دخل المطبخ.'], en: ['Order accepted', 'The kitchen took your order.'] },
   PREPARING: { ar: ['طلبك بيتحضر', 'المطبخ بدأ يحضر طلبك.'], en: ['Your order is being prepared', 'The kitchen started on it.'] },
@@ -538,8 +576,13 @@ const ORDER_WORDS: Record<string, { ar: [string, string]; en: [string, string] }
 };
 
 const orderStatusInput = z.object({
-  status: z.enum(['PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED']),
+  status: z.enum(['ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'ARRIVED', 'COMPLETED', 'CANCELLED']),
   reason: z.string().trim().max(300).optional(),
+  /* Proof that the food reached the door: a picture the courier took, and one
+     line about where it was left. Both are optional, but when the order is
+     completed they are kept with the moment it happened (owner, 23 Dec 2026). */
+  proofUrl: z.string().trim().url().max(600).optional(),
+  proofNote: z.string().trim().max(300).optional(),
 });
 
 /** The kitchen moves an order along its own machine; completing it settles the cash payment. */
@@ -573,6 +616,9 @@ providerDashboardRouter.post(
         data: {
           status: next,
           completedAt: settle ? now : order.completedAt,
+          deliveredAt: settle ? now : order.deliveredAt,
+          deliveryProofUrl: settle ? parsed.data.proofUrl ?? order.deliveryProofUrl : order.deliveryProofUrl,
+          deliveryProofNote: settle ? parsed.data.proofNote ?? order.deliveryProofNote : order.deliveryProofNote,
           cancelledAt: next === 'CANCELLED' ? now : order.cancelledAt,
           rejectionReason: next === 'CANCELLED' ? reason || null : order.rejectionReason,
         },
@@ -621,66 +667,6 @@ providerDashboardRouter.post(
       }
     });
     sendData(res, { order: { id: order.id, reference: order.reference, status: next } });
-  }),
-);
-
-providerDashboardRouter.post(
-  '/reservations/:reservationId/decision',
-  requireAuth,
-  requireRole('RESTAURANT_OWNER'),
-  asyncHandler(async (req, res) => {
-    const parsed = reservationDecision.safeParse(req.body);
-    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
-    const prisma = getPrisma();
-    if (!prisma) throw HttpError.databaseNotConfigured();
-    const row = await prisma.reservation.findFirst({
-      where: { id: String(req.params.reservationId), restaurant: { ownerId: req.auth!.userId } },
-    });
-    if (!row) throw HttpError.notFound('That booking does not exist.');
-
-    const next: Record<string, string> = {
-      ACCEPT: 'CONFIRMED',
-      DECLINE: 'DECLINED',
-      SEAT: 'SEATED',
-      COMPLETE: 'COMPLETED',
-      NO_SHOW: 'NO_SHOW',
-    };
-    const allowed: Record<string, string[]> = {
-      REQUESTED: ['ACCEPT', 'DECLINE'],
-      CONFIRMED: ['SEAT', 'NO_SHOW', 'DECLINE'],
-      SEATED: ['COMPLETE', 'NO_SHOW'],
-    };
-    if (!allowed[row.status]?.includes(parsed.data.decision)) {
-      throw new HttpError(409, 'CONFLICT', 'That booking has already moved on.', { status: row.status });
-    }
-    const toStatus = next[parsed.data.decision] as string;
-    const reason = parsed.data.reason?.trim() ?? '';
-    if (requiresReason(toStatus) && reason.length < 3) {
-      throw HttpError.validation([{ path: ['reason'], message: 'Say why, so the student knows.' }]);
-    }
-    const updated = await prisma.$transaction(async (tx) => {
-      /* Conditional on the status we read: two taps cannot both move it. */
-      const moved = await tx.reservation.updateMany({
-        where: { id: row.id, status: row.status },
-        data: {
-          status: toStatus as never,
-          decidedAt: new Date(),
-          cancelReason: toStatus === 'DECLINED' ? reason : null,
-        },
-      });
-      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That booking moved a moment ago.');
-      await tx.reservationStatusEvent.create({
-        data: {
-          reservationId: row.id,
-          fromStatus: row.status,
-          toStatus: toStatus as never,
-          actorId: req.auth!.userId,
-          reason: reason || null,
-        },
-      });
-      return tx.reservation.findUniqueOrThrow({ where: { id: row.id } });
-    });
-    sendData(res, { reservation: { id: updated.id, reference: updated.reference, status: updated.status } });
   }),
 );
 

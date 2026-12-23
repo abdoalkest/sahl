@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { SafeImage } from '../../components/ui/SafeImage';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney } from '../../lib/format';
 import { usePublicHome } from './usePublicHome';
 import { useLocale } from '../../i18n/LocaleContext';
 import { BookIcon, BusIcon, FileIcon, HomeIcon, InfoIcon, ListIcon, TagIcon, UsersIcon } from '../../components/icons';
 import { useSceneMotion } from './variants/motion';
-import { Logo } from '../../components/layout/Shell';
+import { LanguageToggle, Logo } from '../../components/layout/Shell';
 import { useAuth } from '../../auth/AuthContext';
 import { ROLE_HOME_PATH } from '@sahl/shared';
 import { PreviewBar } from '../../components/layout/Shell';
@@ -60,12 +61,20 @@ export function HomeV6() {
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
 
   const collections = state.status === 'ready' ? state.data.collections : null;
-  const counts = {
-    housing: collections?.properties.length ?? 0,
-    rides: collections?.trips.length ?? 0,
-    offers: collections?.offers.length ?? 0,
-    study: collections?.studySpots.length ?? 0,
+  /* The live totals the API counted, not the length of the six-card lists the
+     page was handed: the hero is telling people how big the catalogue is. */
+  const totals = state.status === 'ready' ? state.data.counts : null;
+  /* null means "not counted yet", which is not the same as zero: the band used
+     to open on 0 / 0 / 0 / 0 and fill in six seconds later, so anyone on a
+     middling connection, or anyone taking a screenshot, saw an empty platform
+     (review, 23 Dec 2026). A null prints a dash and never a number. */
+  const counts: { housing: number | null; rides: number | null; offers: number | null; study: number | null } = {
+    housing: totals?.properties ?? null,
+    rides: totals?.trips ?? null,
+    offers: totals?.offers ?? null,
+    study: totals?.studySpots ?? null,
   };
+  const DASH = '—';
 
   const bestOffer = collections?.offers[0] ?? null;
 
@@ -78,10 +87,10 @@ export function HomeV6() {
       type: L('سكن', 'Housing'),
       title: L('أوضة أو شقة قريبة من الجامعة', 'A room or flat near campus'),
       provider: L('من أصحاب عقارات موثّقين', 'from verified owners'),
-      meta: counts.housing > 0 ? L(`${counts.housing} وحدة منشورة`, `${counts.housing} published`) : L('لسه مفيش منشور', 'nothing published yet'),
+      meta: counts.housing === null ? DASH : counts.housing > 0 ? `${counts.housing} ${countLabel(counts.housing, { ar: { one: 'وحدة منشورة', two: 'وحدتين منشورتين', few: 'وحدات منشورة', many: 'وحدة منشورة' }, en: { one: 'published', many: 'published' } }, locale)}` : L('لسه مفيش منشور', 'nothing published yet'),
       price: collections?.properties[0]?.monthlyRent ?? null,
       unit: L('في الشهر', 'per month'),
-      live: counts.housing > 0,
+      live: counts.housing !== null && counts.housing > 0,
     },
     {
       key: 'rides',
@@ -91,10 +100,10 @@ export function HomeV6() {
       type: L('رحلات', 'Rides'),
       title: L('مقعد في رحلة بين طنطا والجامعة', 'A seat between Tanta and the university'),
       provider: L('من سواقين موثّقين', 'from verified drivers'),
-      meta: counts.rides > 0 ? L(`${counts.rides} رحلة منشورة`, `${counts.rides} published`) : L('لسه مفيش منشور', 'nothing published yet'),
+      meta: counts.rides === null ? DASH : counts.rides > 0 ? `${counts.rides} ${countLabel(counts.rides, { ar: { one: 'رحلة منشورة', two: 'رحلتين منشورتين', few: 'رحلات منشورة', many: 'رحلة منشورة' }, en: { one: 'published', many: 'published' } }, locale)}` : L('لسه مفيش منشور', 'nothing published yet'),
       price: collections?.trips[0]?.seatPrice ?? null,
       unit: L('للمقعد', 'per seat'),
-      live: counts.rides > 0,
+      live: counts.rides !== null && counts.rides > 0,
     },
     {
       key: 'offers',
@@ -104,10 +113,10 @@ export function HomeV6() {
       type: L('عروض', 'Offers'),
       title: L('عروض من مطاعم موثّقة', 'Offers from verified kitchens'),
       provider: L('من مطاعم موثّقة', 'from verified restaurants'),
-      meta: counts.offers > 0 ? L(`${counts.offers} عرض متاح`, `${counts.offers} live`) : L('لسه مفيش منشور', 'nothing published yet'),
+      meta: counts.offers === null ? DASH : counts.offers > 0 ? `${counts.offers} ${countLabel(counts.offers, { ar: { one: 'عرض متاح', two: 'عرضين متاحين', few: 'عروض متاحة', many: 'عرض متاح' }, en: { one: 'live', many: 'live' } }, locale)}` : L('لسه مفيش منشور', 'nothing published yet'),
       price: collections?.offers[0]?.price ?? null,
       unit: L('للعرض', 'per offer'),
-      live: counts.offers > 0,
+      live: counts.offers !== null && counts.offers > 0,
     },
     {
       key: 'study',
@@ -117,10 +126,10 @@ export function HomeV6() {
       type: L('مذاكرة', 'Study spots'),
       title: L('أماكن مذاكرة بالصور والمواعيد', 'Study spots with photos and hours'),
       provider: L('أماكن قريبة من الجامعة', 'places near campus'),
-      meta: counts.study > 0 ? `${counts.study} ${countLabel(counts.study, { ar: { one: 'مكان منشور', two: 'مكانين منشورين', few: 'أماكن منشورة', many: 'مكان منشور' }, en: { one: 'published place', many: 'published places' } }, locale)}` : L('لسه مفيش منشور', 'nothing published yet'),
+      meta: counts.study === null ? DASH : counts.study > 0 ? `${counts.study} ${countLabel(counts.study, { ar: { one: 'مكان منشور', two: 'مكانين منشورين', few: 'أماكن منشورة', many: 'مكان منشور' }, en: { one: 'published place', many: 'published places' } }, locale)}` : L('لسه مفيش منشور', 'nothing published yet'),
       price: collections?.studySpots[0]?.priceFrom ?? null,
       unit: L('للدخول', 'entry'),
-      live: counts.study > 0,
+      live: counts.study !== null && counts.study > 0,
     },
   ];
 
@@ -140,6 +149,7 @@ export function HomeV6() {
             <Link to="/about">{L('عن سهل', 'About')}</Link>
           </nav>
           <div className="s6__headeractions">
+            <LanguageToggle compact />
             <form
               className={`sahl-search${searchOpen ? ' is-open' : ''}`}
               role="search"
@@ -149,9 +159,10 @@ export function HomeV6() {
                 const term = typeof value === 'string' ? value.trim() : '';
                 if (term.length < 2) return;
                 setSearchOpen(false);
-                navigate(`/search?q=${encodeURIComponent(term)}`);
+                navigate(`/assistant?q=${encodeURIComponent(term)}`);
               }}
-            >
+            noValidate
+          >
               <label className="sahl-search__label" htmlFor="home-search">
                 {L('بحث في سهل', 'Search SAHL')}
               </label>
@@ -277,10 +288,22 @@ export function HomeV6() {
           </h1>
           <p className="s6__herosub" data-reveal style={{ ['--d' as string]: '120ms' }}>
             {L(
-              'منصة طلاب طنطا: مقعد في رحلة، أوضة قريبة من الجامعة، وأكل بسعر الطلبة. السعر بيظهر قبل الطلب، وصاحب الخدمة لازم يكون موثّق.',
-              'For Tanta’s students: a seat on a ride, a room near campus, and food at student prices. The price shows before you ask, and every provider is verified.',
+              'منصة طلاب طنطا: مقعد في رحلة، أوضة قريبة من الجامعة، وأكل بسعر الطلبة.',
+              'For Tanta’s students: a seat on a ride, a room near campus, and food at student prices.',
             )}
           </p>
+          <p className="s6__heroline" data-reveal style={{ ['--d' as string]: '150ms' }}>
+            {L(
+              'السعر بيظهر قبل الطلب، وصاحب الخدمة لازم يكون موثّق، وكل حاجة على الخريطة جوّه طنطا.',
+              'The price shows before you ask, every provider is verified, and everything sits on the map inside Tanta.',
+            )}
+          </p>
+          <ul className="s6__heropills" data-reveal style={{ ['--d' as string]: '170ms' }}>
+            <li>{L('سكن', 'Housing')}</li>
+            <li>{L('رحلات', 'Rides')}</li>
+            <li>{L('عروض', 'Offers')}</li>
+            <li>{L('أماكن مذاكرة', 'Study spots')}</li>
+          </ul>
           <div className="s6__heroact" data-reveal style={{ ['--d' as string]: '180ms' }}>
             <Link className="s6__btn s6__btn--onphoto" to={account ? ROLE_HOME_PATH[account.role] : '/register'}>
               {account ? L('حسابي', 'My account') : L('ابدأ بحساب', 'Start an account')}
@@ -291,22 +314,30 @@ export function HomeV6() {
           </div>
           <p className="s6__herocounts" data-reveal style={{ ['--d' as string]: '240ms' }}>
             <span>
-              <b data-count data-to={String(counts.housing)}>
-                {counts.housing}
+              <b data-count data-to={counts.housing === null ? undefined : String(counts.housing)}>
+                {counts.housing ?? DASH}
               </b>{' '}
               {L('عقار منشور', counts.housing === 1 ? 'property published' : 'properties published')}
             </span>
             <span>
-              <b data-count data-to={String(counts.rides)}>
-                {counts.rides}
+              <b data-count data-to={counts.rides === null ? undefined : String(counts.rides)}>
+                {counts.rides ?? DASH}
               </b>{' '}
               {L('رحلة منشورة', counts.rides === 1 ? 'ride published' : 'rides published')}
             </span>
             <span>
-              <b data-count data-to={String(counts.offers)}>
-                {counts.offers}
+              <b data-count data-to={counts.offers === null ? undefined : String(counts.offers)}>
+                {counts.offers ?? DASH}
               </b>{' '}
               {L('عرض متاح', counts.offers === 1 ? 'offer live' : 'offers live')}
+            </span>
+            {/* The fourth service had no number of its own, so the hero counted
+                three of the four things the site offers (review, 22 Dec 2026). */}
+            <span>
+              <b data-count data-to={counts.study === null ? undefined : String(counts.study)}>
+                {counts.study ?? DASH}
+              </b>{' '}
+              {L('مكان مذاكرة', counts.study === 1 ? 'study spot' : 'study spots')}
             </span>
           </p>
         </div>
@@ -419,17 +450,20 @@ export function HomeV6() {
                       <span className="s6__cardprice">{formatMoney(property.monthlyRent, locale)}</span>
                       <span>{L('في الشهر', 'per month')}</span>
                       <span className="s6__dot">
-                        {property.rooms} {L('غرف', 'rooms')}
-                      </span>
-                      <span className="s6__dot">
-                        <span className="s6__badge s6__badge--quiet">{L('تجريبي', 'test row')}</span>
+                        {property.rooms} {property.rooms === 1 ? L('غرفة', 'room') : L('غرف', 'rooms')}
                       </span>
                     </span>
                   </span>
                 </Link>
               ))
             ) : (
-              <p className="s6__sectionline">{L('مفيش وحدات منشورة دلوقتي.', 'Nothing published right now.')}</p>
+              /* The counter above already says how many are published; an empty
+                 rail here is a short list, not an empty platform. */
+              <p className="s6__sectionline">
+                {counts.housing && counts.housing > 0
+                  ? L('الوحدات معروضة في صفحة السكن.', 'The units are on the housing page.')
+                  : L('مفيش وحدات منشورة دلوقتي.', 'Nothing published right now.')}
+              </p>
             )}
           </div>
 
@@ -440,7 +474,7 @@ export function HomeV6() {
                   <span className="s6__cardbody">
                     <span className="s6__cardtype">{L('رحلة', 'Ride')}</span>
                     <span className="s6__cardtitle">
-                      {placeLabel(trip.originLabel, locale)} ← {placeLabel(trip.destinationLabel, locale)}
+                      {placeLabel(trip.originLabel, locale)} {locale === 'ar' ? '←' : '→'} {placeLabel(trip.destinationLabel, locale)}
                     </span>
                     <span className="s6__cardprovider">{localized(trip.driverName, trip.driverNameEn, locale)}</span>
                     <span className="s6__cardmeta">
@@ -454,7 +488,11 @@ export function HomeV6() {
                 </Link>
               ))
             ) : (
-              <p className="s6__sectionline">{L('مفيش رحلات منشورة دلوقتي.', 'Nothing published right now.')}</p>
+              <p className="s6__sectionline">
+                {counts.rides && counts.rides > 0
+                  ? L('الرحلات معروضة في صفحة المواصلات.', 'The rides are on the transport page.')
+                  : L('مفيش رحلات منشورة دلوقتي.', 'Nothing published right now.')}
+              </p>
             )}
           </div>
 
@@ -522,17 +560,17 @@ export function HomeV6() {
             <h2 data-reveal>{L('أرقام من الجداول، مش أمثلة.', 'Figures from the tables, not examples.')}</h2>
             <p>
               {L(
-                'كل رقم هنا مقروء من قاعدة البيانات لحظة فتح الصفحة، والصفوف التجريبية معلّمة على الصفحة.',
-                'Every figure here is read from the database as the page opens, and the test rows are labelled on the page.',
+                'كل رقم هنا مقروء من قاعدة البيانات لحظة فتح الصفحة.',
+                'Every figure here is read from the database as the page opens.',
               )}
             </p>
           </div>
           <div className="s6__statsgrid">
             {[
-              [counts.housing, L('عقار منشور', 'properties published')],
-              [counts.rides, L('رحلة منشورة', 'rides published')],
-              [counts.offers, L('عرض متاح', 'offers live')],
-              [counts.study, L('مكان مذاكرة', 'study spots')],
+              [counts.housing ?? DASH, L('عقار منشور', 'properties published')],
+              [counts.rides ?? DASH, L('رحلة منشورة', 'rides published')],
+              [counts.offers ?? DASH, L('عرض متاح', 'offers live')],
+              [counts.study ?? DASH, L('مكان مذاكرة', 'study spots')],
             ].map(([value, label]) => (
               <div className="s6__stat" key={String(label)}>
                 <b data-count data-to={String(value)}>
@@ -622,9 +660,9 @@ export function HomeV6() {
                 </span>
               </Link>
               {[
-                { href: '/transport', Icon: BusIcon, title: L('المواصلات', 'Rides'), meta: counts.rides > 0 ? `${counts.rides} ${countLabel(counts.rides, { ar: { one: 'رحلة منشورة', two: 'رحلتين منشورتين', few: 'رحلات منشورة', many: 'رحلة منشورة' }, en: { one: 'published ride', many: 'published rides' } }, locale)}` : L('لسه مفيش رحلات', 'no rides yet') },
-                { href: '/housing', Icon: HomeIcon, title: L('السكن', 'Housing'), meta: counts.housing > 0 ? `${counts.housing} ${countLabel(counts.housing, { ar: { one: 'وحدة منشورة', two: 'وحدتين منشورتين', few: 'وحدات منشورة', many: 'وحدة منشورة' }, en: { one: 'published home', many: 'published homes' } }, locale)}` : L('لسه مفيش وحدات', 'no units yet') },
-                { href: '/study-spots', Icon: BookIcon, title: L('المذاكرة', 'Study spots'), meta: counts.study > 0 ? `${counts.study} ${countLabel(counts.study, { ar: { one: 'مكان منشور', two: 'مكانين منشورين', few: 'أماكن منشورة', many: 'مكان منشور' }, en: { one: 'published place', many: 'published places' } }, locale)}` : L('لسه مفيش أماكن', 'no places yet') },
+                { href: '/transport', Icon: BusIcon, title: L('المواصلات', 'Rides'), meta: counts.rides === null ? DASH : counts.rides > 0 ? `${counts.rides} ${countLabel(counts.rides, { ar: { one: 'رحلة منشورة', two: 'رحلتين منشورتين', few: 'رحلات منشورة', many: 'رحلة منشورة' }, en: { one: 'published ride', many: 'published rides' } }, locale)}` : L('لسه مفيش رحلات', 'no rides yet') },
+                { href: '/housing', Icon: HomeIcon, title: L('السكن', 'Housing'), meta: counts.housing === null ? DASH : counts.housing > 0 ? `${counts.housing} ${countLabel(counts.housing, { ar: { one: 'وحدة منشورة', two: 'وحدتين منشورتين', few: 'وحدات منشورة', many: 'وحدة منشورة' }, en: { one: 'published home', many: 'published homes' } }, locale)}` : L('لسه مفيش وحدات', 'no units yet') },
+                { href: '/study-spots', Icon: BookIcon, title: L('المذاكرة', 'Study spots'), meta: counts.study === null ? DASH : counts.study > 0 ? `${counts.study} ${countLabel(counts.study, { ar: { one: 'مكان منشور', two: 'مكانين منشورين', few: 'أماكن منشورة', many: 'مكان منشور' }, en: { one: 'published place', many: 'published places' } }, locale)}` : L('لسه مفيش أماكن', 'no places yet') },
               ].map(({ href, Icon, title, meta }) => (
                 <Link className="s6__quickcard" to={href} key={href} data-reveal>
                   <span className="s6__quicktop">
@@ -698,16 +736,19 @@ export function HomeV6() {
               <Link to="/payment-policy">{L('سياسة الدفع', 'Payment policy')}</Link>
               <Link to="/privacy">{L('الخصوصية', 'Privacy')}</Link>
             </div>
+            {/* The fifth column, beside the other four: an invented address or
+                number is a promise the platform cannot keep, so the column
+                points at the pages that answer a question (review, 22 Dec 2026). */}
+            <div className="s6__footcol s6__footcol--contact">
+              <p className="s6__foothead">{L('تواصل معنا', 'Contact us')}</p>
+              <Link to="/contact">{L('صفحة التواصل', 'Contact page')}</Link>
+              <Link to="/faq">{L('الأسئلة الشائعة', 'FAQ')}</Link>
+              <Link to="/about">{L('عن سهل', 'About SAHL')}</Link>
+            </div>
           </div>
           <div className="s6__footbottom">
             <span>{L('سهل · منصة طلاب طنطا · الغربية', 'SAHL · for Tanta’s students · Gharbia')}</span>
             <span>{L('عربي · إنجليزي', 'Arabic · English')}</span>
-            <span className="s6__footdemo">
-              {L(
-                'المحتوى المعروض هنا بيانات تجريبية لعرض المنصة، وليس حجوزات حقيقية من مزوّدين.',
-                'What you see here is sample content for showing the platform, not real bookings from real providers.',
-              )}
-            </span>
           </div>
         </div>
       </footer>

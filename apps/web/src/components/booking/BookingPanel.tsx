@@ -3,7 +3,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, newAttemptKey } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
-import { Badge, Button, Input, Select, Textarea } from '../ui/primitives';
+import { Badge, Button, Input, Select, Textarea , DateField } from '../ui/primitives';
 
 /**
  * The three commitments a student can make from a listing: ask for a seat on a
@@ -11,7 +11,7 @@ import { Badge, Button, Input, Select, Textarea } from '../ui/primitives';
  * decides who may do this - it sends the request and shows what the API answered,
  * including the refusals (unverified account, no seats left, kitchen closed).
  */
-type Mode = 'ride' | 'housing' | 'order' | 'reserve';
+type Mode = 'ride' | 'housing' | 'order';
 
 type Done = { reference: string; note: string };
 
@@ -55,12 +55,8 @@ const COPY = {
     'Your reference is saved in your dashboard, where you can follow the status.',
   ],
   dashboard: ['افتح لوحة حسابي', 'Open my dashboard'],
-  reserveTitle: ['احجز ترابيزة', 'Book a table'],
   when: ['اليوم والوقت', 'Day and time'],
   party: ['عدد الأفراد', 'How many'],
-  submitReserve: ['ابعت الحجز', 'Send the booking'],
-  doneReserve: ['الحجز وصل للمكان', 'Your booking reached the place'],
-  reserveFine: ['الحجز بيتأكد من المكان، وتقدر تلغي قبلها بساعتين.', 'The place confirms it, and you can cancel up to two hours before.'],
   full: ['الوقت ده متملي. جرّب وقت تاني.', 'That time is full. Try another.'],
   total: ['الإجمالي', 'Total'],
   deliveryFee: ['رسوم التوصيل', 'Delivery fee'],
@@ -116,7 +112,7 @@ export function BookingPanel({
 
   /* The API lets a student book on a confirmed email alone; the screen must
      not ask for more than the server does. A provider needs the mobile too. */
-  if (!user.emailVerified || (user.role !== 'STUDENT' && !user.phoneVerified)) {
+  if (!user.emailVerified && user.role !== 'ADMIN') {
     return (
       <section className="booking" aria-labelledby="booking-title">
         <h2 id="booking-title" className="booking__title">{T('verifyTitle', ar)}</h2>
@@ -133,7 +129,7 @@ export function BookingPanel({
       <section className="booking booking--done" aria-live="polite">
         <Badge tone="success">{ar ? 'تم' : 'Sent'}</Badge>
         <h2 className="booking__title">
-          {T(mode === 'ride' ? 'doneRide' : mode === 'housing' ? 'doneHousing' : mode === 'reserve' ? 'doneReserve' : 'doneOrder', ar)}
+          {T(mode === 'ride' ? 'doneRide' : mode === 'housing' ? 'doneHousing' : 'doneOrder', ar)}
         </h2>
         <p className="booking__ref">
           <span>{ar ? 'الرقم المرجعي' : 'Reference'}</span>
@@ -181,16 +177,6 @@ export function BookingPanel({
         }, attemptKey);
         attemptKeyRef.current = null;
         setDone({ reference: answer.request.reference, note: T('doneBody', ar) });
-      } else if (mode === 'reserve') {
-        const answer = await api.reserveTable({
-          restaurantId: String(restaurantId ?? ''),
-          startsAt: new Date(String(form.get('startsAt'))).toISOString(),
-          partySize: Number(form.get('party') ?? 2),
-          contactPhone: String(form.get('phone') ?? ''),
-          note: String(form.get('note') ?? '') || undefined,
-        }, attemptKey);
-        attemptKeyRef.current = null;
-        setDone({ reference: answer.reservation.reference, note: T('reserveFine', ar) });
       } else {
         const delivery = how === 'DELIVERY';
         const answer = await api.orderFood({
@@ -216,13 +202,17 @@ export function BookingPanel({
       }
     } catch (error) {
       if (error instanceof ApiRequestError && error.code === 'CONFLICT') {
-        setConflict(error.message);
-      } else if (error instanceof ApiRequestError && error.code === 'PHONE_PENDING') {
-        setFailure(
-          ar
-            ? 'موبايلك قيد المراجعة، هنفعّله قريب.'
-            : 'Your mobile number is under review. We will activate it soon.',
-        );
+        /* The API answers in English codes; the screen answers in Arabic. An
+           English sentence under an Arabic button reads as a broken page. */
+        const known: Record<string, [string, string]> = {
+          'You already have a seat request on that ride.': [
+            'انت عملت طلب على الرحلة دي بالفعل. تقدر تلاقيه في حسابك.',
+            'You already asked for a seat on that ride. It is in your account.',
+          ],
+          'That ride is full.': ['الرحلة اتملت.', 'That ride is full.'],
+        };
+        const translated = known[error.message];
+        setConflict(translated ? translated[ar ? 0 : 1] : ar ? 'الطلب مش متاح دلوقتي.' : error.message);
       } else if (error instanceof ApiRequestError && error.code === 'FORBIDDEN') {
         setFailure(ar ? 'لازم توثّق حسابك قبل الطلب.' : 'Verify your account before sending this.');
       } else if (error instanceof ApiRequestError && error.code === 'UNAUTHORIZED') {
@@ -235,13 +225,17 @@ export function BookingPanel({
     }
   }
 
-  const line = mode === 'order' && price ? Number(price) * Number(quantity || 0) : null;
-  const fee = mode === 'order' && how === 'DELIVERY' && deliveryFee ? Number(deliveryFee) : 0;
+  /* Money is counted in piastres, not in floating point: 19.99 × 3 used to read
+     59.970000000000006 on the checkout line (review, 22 Dec 2026). */
+  const piastres = (value: string | number | null | undefined) => Math.round(Number(value ?? 0) * 100);
+  const line = mode === 'order' && price ? piastres(price) * Math.round(Number(quantity || 0)) : null;
+  const fee = mode === 'order' && how === 'DELIVERY' && deliveryFee ? piastres(deliveryFee) : 0;
+  const money = (cents: number) => (cents / 100).toFixed(2);
 
   return (
-    <form className="booking" onSubmit={submit} aria-labelledby="booking-title">
+    <form className="booking" onSubmit={submit} aria-labelledby="booking-title" noValidate>
       <h2 id="booking-title" className="booking__title">
-        {T(mode === 'ride' ? 'rideTitle' : mode === 'housing' ? 'housingTitle' : mode === 'reserve' ? 'reserveTitle' : 'orderTitle', ar)}
+        {T(mode === 'ride' ? 'rideTitle' : mode === 'housing' ? 'housingTitle' : 'orderTitle', ar)}
       </h2>
       {price && (
         <p className="booking__price">
@@ -258,16 +252,8 @@ export function BookingPanel({
       {mode === 'housing' && (
         <>
           <Input name="phone" type="tel" required defaultValue={user.phone ?? ''} label={T('phone', ar)} hint={ar ? 'بتبعت لصاحب العقار بس.' : 'Shared with the owner only.'} />
-          <Input name="moveIn" type="date" label={T('moveIn', ar)} />
+          <DateField name="moveIn" label={T('moveIn', ar)} locale={ar ? 'ar' : 'en'} />
           <Textarea name="message" rows={4} maxLength={600} label={T('message', ar)} />
-        </>
-      )}
-      {mode === 'reserve' && (
-        <>
-          <Input name="startsAt" type="datetime-local" required label={T('when', ar)} />
-          <Input name="party" type="number" min={1} max={12} defaultValue={2} required label={T('party', ar)} />
-          <Input name="phone" type="tel" required defaultValue={user.phone ?? ''} label={T('phone', ar)} hint={ar ? 'بيتبعت للمكان بس.' : 'Shared with the place only.'} />
-          <Textarea name="note" rows={3} maxLength={400} label={T('orderNote', ar)} />
         </>
       )}
       {mode === 'order' && (
@@ -289,9 +275,9 @@ export function BookingPanel({
           <Textarea name="note" rows={3} maxLength={400} label={T('orderNote', ar)} />
           {line !== null && (
             <dl className="booking__total">
-              <div><dt>{T('subtotal', ar)}</dt><dd>{formatMoney(String(line), locale)}</dd></div>
-              {fee > 0 && <div><dt>{T('deliveryFee', ar)}</dt><dd>{formatMoney(String(fee), locale)}</dd></div>}
-              <div className="booking__grand"><dt>{T('total', ar)}</dt><dd>{formatMoney(String(line + fee), locale)}</dd></div>
+              <div><dt>{T('subtotal', ar)}</dt><dd>{formatMoney(money(line), locale)}</dd></div>
+              {fee > 0 && <div><dt>{T('deliveryFee', ar)}</dt><dd>{formatMoney(money(fee), locale)}</dd></div>}
+              <div className="booking__grand"><dt>{T('total', ar)}</dt><dd>{formatMoney(money(line + fee), locale)}</dd></div>
             </dl>
           )}
         </>
@@ -299,13 +285,12 @@ export function BookingPanel({
       {conflict && <p className="booking__conflict" role="alert">{conflict}</p>}
       {failure && <p className="booking__conflict" role="alert">{failure}</p>}
       <Button type="submit" loading={busy} block>
-        {busy ? T('working', ar) : T(mode === 'ride' ? 'submitRide' : mode === 'housing' ? 'submitHousing' : mode === 'reserve' ? 'submitReserve' : 'submitOrder', ar)}
+        {busy ? T('working', ar) : T(mode === 'ride' ? 'submitRide' : mode === 'housing' ? 'submitHousing' : 'submitOrder', ar)}
       </Button>
       <p className="booking__fine">
         {mode === 'ride' && (ar ? 'السواق بيرد على الطلب، والدفع مش مطلوب في النسخة دي.' : 'The driver answers the request. No payment is taken in this build.')}
         {mode === 'housing' && (ar ? 'الطلب مش حجز. صاحب العقار بيرد، وبعدها تتكلموا في التفاصيل.' : 'A request is not a booking. The owner answers, then you agree the details.')}
         {mode === 'order' && (ar ? 'الدفع كاش عند الاستلام في النسخة دي.' : 'Payment is cash on collection in this build.')}
-        {mode === 'reserve' && T('reserveFine', ar)}
       </p>
     </form>
   );

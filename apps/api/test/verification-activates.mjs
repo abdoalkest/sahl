@@ -91,7 +91,7 @@ try {
   created.users.push(driver.id);
   const profile = await prisma.driverProfile.create({ data: { userId: driver.id, city: 'Tanta' }, select: { id: true } });
   const vehicle = await prisma.vehicle.create({
-    data: { driverProfileId: profile.id, make: 'Toyota', model: 'Hiace', year: 2019, plateNumber: `ط ف ${Math.floor(Math.random() * 9000 + 1000)}`, color: 'White', seats: 14, status: 'PENDING_REVIEW' },
+    data: { driverProfileId: profile.id, make: 'Toyota', model: 'Hiace', year: 2019, plateNumber: `ط ف ${Math.floor(Math.random() * 9000 + 1000)}`, photoUrl: 'https://example.invalid/car.png', color: 'White', seats: 14, status: 'PENDING_REVIEW' },
     select: { id: true },
   });
   const driverRequest = await prisma.verificationRequest.create({

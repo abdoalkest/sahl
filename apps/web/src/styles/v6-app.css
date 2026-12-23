@@ -54,7 +54,7 @@
   --a-orange-hover: #a1450a;
   --a-ink: #0b1512;
   --a-ink-2: #3d4a45;
-  --a-ink-3: #6b7a74;
+  --a-ink-3: #5c6b65;
   --a-radius-pill: 9999px;
 
   /* Type scale, 12 to 60. Headings are tight; body stays at 16 or more. */
@@ -640,6 +640,31 @@ h3 {
   color: var(--a-green);
 }
 
+/* The discount rides on the picture, where a shopper looks first: a green
+   badge with the figure, not a line of small type under the title (owner,
+   22 Dec 2026). */
+.result-card__mediawrap {
+  position: relative;
+  display: block;
+  line-height: 0;
+}
+.result-card__dealbadge {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 10px;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--a-green);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  box-shadow: 0 6px 16px rgba(4, 30, 23, 0.28);
+}
+
 .result-card__body {
   display: flex;
   flex-direction: column;
@@ -1025,23 +1050,48 @@ textarea.sahl-input,
   max-width: 68ch;
 }
 
+/* Each question is a wide card you press, not a line in a list: the answer
+   opens under it and the same press closes it (owner, 22 Dec 2026). */
 .info__faq {
   display: grid;
-  gap: 0;
-  border-block-start: 1px solid var(--a-rule);
+  gap: var(--a-3);
 }
 
 .info__faq details {
-  border-block-end: 1px solid var(--a-rule);
-  padding-block: var(--a-4);
+  background: #fff;
+  border: 1px solid var(--a-rule);
+  border-radius: 14px;
+  padding: var(--a-4) var(--a-5);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.info__faq details[open] {
+  border-color: var(--a-green);
+  box-shadow: 0 10px 30px rgba(4, 30, 23, 0.06);
 }
 
 .info__faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--a-3);
   font-size: var(--a-18);
   font-weight: 600;
   color: var(--a-green);
   cursor: pointer;
   list-style: none;
+}
+
+.info__faq summary::after {
+  content: '+';
+  font-size: 22px;
+  line-height: 1;
+  color: var(--a-ink-3);
+  transition: transform 0.15s ease;
+}
+
+.info__faq details[open] summary::after {
+  content: '–';
 }
 
 .info__faq summary::-webkit-details-marker {
@@ -1066,6 +1116,11 @@ textarea.sahl-input,
 @media (min-width: 900px) {
   .auth {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  /* The account form carries no brand panel, so it takes the whole width and
+     the form itself is centred in it. */
+  .auth.auth--bare {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1448,10 +1503,15 @@ textarea.sahl-input,
 
 /* ---------- footer -------------------------------------------------------- */
 
+/* The footer is the dark band the rest of the site is built on; this file used
+   to repaint it white while the word and the tag stayed white too, so the logo
+   vanished on every public page (review, 22 Dec 2026). */
 .sahl-footer {
-  background: #fff;
+  background: #06372a;
   border-block-start: 1px solid var(--a-rule);
-  padding-block: var(--a-8) var(--a-5);
+  /* The floating assistant sits over the bottom-left corner, so the last line
+     keeps a strip clear for it instead of being covered by it (22 Dec 2026). */
+  padding-block: var(--a-8) calc(var(--a-5) + 78px);
   margin-block-start: var(--a-8);
 }
 
@@ -1481,7 +1541,7 @@ textarea.sahl-input,
 
 .sahl-footer__brand p {
   font-size: var(--a-14);
-  color: var(--a-ink-2);
+  color: rgb(255 255 255 / 0.82);
   max-width: 40ch;
 }
 
@@ -1490,7 +1550,7 @@ textarea.sahl-input,
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--a-ink-3);
+  color: rgb(255 255 255 / 0.72);
   margin-block-end: var(--a-3);
 }
 
@@ -1504,12 +1564,12 @@ textarea.sahl-input,
 .sahl-footer__list a {
   display: block;
   font-size: var(--a-14);
-  color: var(--a-ink-2);
+  color: rgb(255 255 255 / 0.86);
   padding-block: 6px;
 }
 
 .sahl-footer__list a:hover {
-  color: var(--a-green);
+  color: #fff;
 }
 
 .sahl-footer__bottom {
@@ -1521,7 +1581,7 @@ textarea.sahl-input,
   gap: var(--a-3);
   justify-content: space-between;
   font-size: var(--a-12);
-  color: var(--a-ink-3);
+  color: rgb(255 255 255 / 0.62);
 }
 
 .sahl-footer__bottom span {
@@ -1555,16 +1615,10 @@ textarea.sahl-input,
   border-block-start: 3px solid var(--a-green);
 }
 
-/* A listing with no photo yet still has to hold its place in the grid: without
-   this the card was half the height of its neighbours and the row read as a
-   mistake. The block is the same 16:10 as a photo, in the muted surface colour,
-   so it is visibly "no photo" rather than a broken one. */
-.result-card--notext::before {
-  content: '';
-  display: block;
-  aspect-ratio: 16 / 10;
-  background: var(--a-paper-2, var(--ink-50));
-}
+/* A listing with no photograph carries no band at all. A grey 16:10 block was
+   there to keep the grid rows even, but on a ride — which never has a photo —
+   it read as a picture that failed to load (owner, 22 Dec 2026). The green top
+   border and the type-first body carry the card instead. */
 
 .result-card--notext .result-card__body {
   padding: var(--a-5);
@@ -1597,9 +1651,13 @@ textarea.sahl-input,
 }
 
 /* A ride has no photograph, so its card is drawn from the route itself. */
+.result-card__transporthead { display: block; }
+
 .result-card__route {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  /* minmax(0, 1fr), not 1fr: two long place names otherwise hold their
+     min-content width and the strip runs out of the card. */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 4px 10px;
   padding: var(--a-4) var(--a-4) var(--a-3);
@@ -1748,12 +1806,24 @@ textarea.sahl-input,
   appearance: none;
 }
 .sahl-search__input {
-  inline-size: 180px;
+  flex: 1;
+  inline-size: 100%;
   min-inline-size: 0;
   border: 0;
   background: transparent;
   font-size: var(--a-14);
   color: var(--a-ink);
+  text-align: start;
+  padding: 0;
+}
+
+/* The magnifier sits at the start of the field, and the words start next to it:
+   a centred placeholder with the icon floating mid-box read as a broken
+   search (owner, 22 Dec 2026). */
+.sahl-search__go {
+  order: -1;
+  display: inline-flex;
+  color: var(--a-ink-3);
 }
 
 .sahl-search__input:focus {
@@ -2224,10 +2294,31 @@ textarea:focus-visible {
   min-inline-size: 0;
 }
 
+/* One quiet line under a catalogue heading, in place of a badge on every card. */
+.catalog__sample {
+  margin-block: 0 var(--a-2);
+  font-size: var(--a-13, 13px);
+  color: var(--a-ink-3);
+}
+
 .housing-actions__row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--a-3);
+}
+
+/* The buttons a visitor gets instead of a dead end. */
+.housing-actions__signin {
+  display: grid;
+  gap: var(--a-3);
+  margin-block-start: var(--a-3);
+}
+
+.housing-actions__signin .sahl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
 }
 
 .housing-actions__send {
@@ -2758,4 +2849,592 @@ html {
 .dsh__pick {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/* A listing without photos keeps the frame and says why it is empty, so the
+   page reads as complete instead of half-loaded. */
+.detail-gallery__main--empty {
+  /* A band the size of an ordinary card photo, not a screen: an empty frame the
+     height of the page shouted louder than the listing itself. */
+  aspect-ratio: auto;
+  block-size: 320px;
+  max-block-size: 320px;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(120% 90% at 30% 20%, rgba(29, 59, 44, 0.08), transparent 60%),
+    var(--a-surface-2, #f4f1ec);
+  border: 1px dashed rgba(29, 59, 44, 0.18);
+  color: rgba(29, 59, 44, 0.62);
+  font-size: var(--a-14, 14px);
+  font-weight: 600;
+}
+
+/* A card for a listing without a photo, and the skeleton while it loads: a calm
+   surface with a soft sweep, and no picture glyph. The glyph read as a photo
+   that failed to load (owner, 23 Dec 2026). */
+div.result-card__media {
+  background-color: #eef2ec;
+  background-image: none;
+  border-block-end: 1px solid rgba(29, 59, 44, 0.06);
+}
+div.result-card__media.skel {
+  background-image: linear-gradient(100deg, #eceee9 0%, #f6f7f4 45%, #eceee9 90%);
+  background-size: 220% 100%;
+  animation: skel-sweep 1.6s ease-in-out infinite;
+}
+
+/* A listing with no photograph has no band at all: the grey block with a
+   picture mark read as an image that failed to load, and a ride never has a
+   photo in the first place (owner, 22 Dec 2026). */
+
+/* One search box, drawn as a search: the magnifier inside the field and a clear
+   button beside it. */
+.catalog__search { display: grid; gap: 6px; margin-block-end: var(--a-4); }
+.catalog__searchstate { margin: 0; font-size: var(--a-13, 13px); color: var(--a-ink-3); }
+.catalog__searchclear {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--a-ink-3);
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+/* ---------------------------------------------------- the floating assistant */
+/* A helper on the glass, not a row in the menu (owner, 22 Dec 2026). It sits
+   above the page, clears the bottom edge of a phone, and can be dragged
+   anywhere the thumb can reach. */
+.fab {
+  position: fixed;
+  inset-block-end: calc(18px + env(safe-area-inset-bottom, 0px));
+  inset-inline-start: 18px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--green-700, #0d4b3c);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  box-shadow: 0 12px 28px rgba(4, 30, 23, 0.28), 0 2px 6px rgba(4, 30, 23, 0.2);
+  cursor: grab;
+  touch-action: none;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.fab:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(4, 30, 23, 0.32); }
+.fab:focus-visible { outline: 3px solid var(--mint, #9fe6c8); outline-offset: 3px; }
+.fab--dragging { cursor: grabbing; transition: none; transform: none; }
+.fab--placed { inset-block-end: auto; inset-inline-start: auto; }
+.fab__label { white-space: nowrap; }
+@media (max-width: 520px) {
+  /* On a phone the pill sat over a whole card and over the pictures on a listing.
+     The icon alone still says what it is, and covers a fraction of the page. */
+  .fab { padding: 0; inline-size: 56px; min-height: 56px; justify-content: center; }
+  .fab__label { display: none; }
+}
+
+/* ------------------------------------------------- one border per search field */
+/* A search box was drawing its own edge inside the edge of its wrapper: two
+   rounded rectangles around one field (owner, 22 Dec 2026). The wrapper owns the
+   border; nothing inside it draws another. */
+.sahl-search__input,
+.sahl-input .sahl-input__control,
+.sahl-input > input,
+.sahl-input > textarea,
+.sahl-input > select,
+.catalog__search input,
+.catalog__search .sahl-input__control,
+.sahl-header .sahl-search input {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  outline: none;
+}
+.catalog__search .sahl-field,
+.catalog__search .sahl-input {
+  box-shadow: none;
+}
+
+/* ------------------------------------------- the desk on a phone */
+/* A sidebar that stays open on a phone eats the screen (owner, 22 Dec 2026):
+   on a small viewport the menu is a drawer behind the ☰ button, and the page
+   has the whole width. */
+@media (max-width: 900px) {
+  .sahl-dash { display: block; }
+  .sahl-dash__sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    width: min(86vw, 320px);
+    flex: 0 0 auto;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 200ms ease, visibility 200ms ease;
+    z-index: 70;
+  }
+  :root[dir='rtl'] .sahl-dash__sidebar { transform: translateX(100%); }
+  .sahl-dash__sidebar.is-open,
+  :root[dir='rtl'] .sahl-dash__sidebar.is-open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .sahl-dash__main { inline-size: 100%; }
+}
+
+/* ------------------------------------- the desk's head on a phone */
+/* The title and the account block were fighting for one row on a phone, so both
+   were squeezed into a narrow column (owner, 22 Dec 2026). The title takes the
+   row, the rest sits under it. */
+@media (max-width: 760px) {
+  .sahl-dash__topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 8px;
+    padding-block: 10px;
+  }
+  .sahl-dash__topbar-start { flex: 1 1 100%; align-items: flex-start; }
+  .sahl-dash__topbar-end { flex: 1 1 100%; justify-content: flex-start; flex-wrap: wrap; row-gap: 6px; }
+  .sahl-dash__title { font-size: 1.05rem; line-height: 1.35; }
+  .sahl-dash__subtitle { font-size: 0.78rem; line-height: 1.6; }
+  .sahl-dash__account { font-size: 0.8rem; }
+}
+
+/* ----------------------------------- one section that failed, not the page */
+.section-error {
+  margin: 24px auto;
+  max-width: 560px;
+  padding: 22px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  text-align: center;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.section-error__title { font-weight: 600; font-size: 1.02rem; }
+.section-error__body { font-size: 0.88rem; color: var(--color-text-muted); line-height: 1.7; }
+.section-error .sahl-btn { margin-top: 6px; }
+
+/* --------------------------------- the language switch, as two words */
+.sahl-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.86rem;
+  color: var(--color-text-muted);
+}
+.sahl-lang button {
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  font: inherit;
+  font-size: 0.86rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.sahl-lang button:hover { color: var(--color-text); }
+.sahl-lang button.is-on {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sahl-lang > span { color: var(--color-border-strong, #c9c4bc); font-size: 0.8rem; }
+
+/* ------------------------------- the student's bar carries the site, not a title */
+.sahl-dash__mark { display: inline-flex; align-items: center; flex: 0 0 auto; }
+.sahl-dash__mark .sahl-logo__word { display: none; }
+.sahl-dash__sitebar {
+  display: none;
+  align-items: center;
+  gap: 14px;
+  margin-inline-start: 18px;
+  min-width: 0;
+}
+.sahl-dash__sitebar-link {
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sahl-dash__sitebar-link:hover { color: var(--color-text); }
+.sahl-dash__sitebar-link.is-active { color: var(--color-text); font-weight: 600; }
+@media (min-width: 900px) {
+  .sahl-dash__sitebar { display: flex; }
+}
+@media (max-width: 899px) {
+  .sahl-dash__mark .sahl-logo__mark { width: 26px; height: 26px; }
+}
+
+/* ------------------------------------ the student's bar, once they are in */
+.day__top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-block-end: 1px solid var(--color-border);
+  background: #fff;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-sticky);
+}
+.day__nav { display: none; align-items: center; gap: 16px; flex: 1 1 auto; min-width: 0; }
+.day__navlink { font-size: 0.9rem; color: var(--color-text-muted); text-decoration: none; white-space: nowrap; }
+.day__navlink:hover { color: var(--color-text); }
+.day__topside { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; }
+.day__search { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; color: var(--color-text-muted); }
+.day__search:hover { background: var(--color-surface-alt, #f4f2ee); color: var(--color-text); }
+.day__account { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; color: var(--color-text); text-decoration: none; }
+.day__account span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 860px) { .day__nav { display: flex; } }
+@media (max-width: 859px) { .day__nav { order: 3; flex: 1 1 100%; overflow-x: auto; gap: 12px; padding-block-start: 8px; display: flex; } .day__navlink { font-size: 0.82rem; } }
+
+/* ------------------------------------ the student's own page, one screen tall */
+.profile { min-height: 100vh; background: var(--color-surface, #faf8f4); }
+.profile__bar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 12px 18px; background: #fff; border-block-end: 1px solid var(--color-border);
+  position: sticky; inset-block-start: 0; z-index: var(--z-sticky);
+}
+.profile__nav { display: flex; gap: 16px; flex: 1 1 auto; }
+.profile__nav a, .profile__bar-end a { font-size: 0.88rem; color: var(--color-text-muted); text-decoration: none; white-space: nowrap; }
+.profile__nav a:hover, .profile__bar-end a:hover { color: var(--color-text); }
+.profile__bar-end { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; }
+.profile__signout { border: 0; background: none; font: inherit; font-size: 0.86rem; color: var(--color-text-muted); cursor: pointer; }
+.profile__body {
+  display: grid; gap: 14px; padding: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  max-width: 1080px; margin-inline: auto;
+}
+.profile__card {
+  background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  padding: 16px 16px 14px; display: grid; gap: 8px; align-content: start;
+}
+.profile__card--who { grid-column: 1 / -1; }
+.profile__eyebrow { font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.profile__name { font-size: 1.24rem; font-weight: 600; }
+.profile__meta { font-size: 0.9rem; color: var(--color-text-muted); }
+.profile__chips { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 4px; }
+.profile__chip { font-size: 0.76rem; padding: 3px 9px; border-radius: 999px; background: #f2efe9; color: var(--color-text-muted); }
+.profile__chip.is-on { background: #e7f2e9; color: #2f6b3c; }
+.profile__links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.88rem; }
+.profile__links a { color: var(--color-accent, #1d5c3a); text-decoration: none; }
+.profile__cardhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.profile__count { font-size: 0.82rem; color: var(--color-text-muted); }
+.profile__list { display: grid; gap: 6px; font-size: 0.9rem; }
+.profile__list li { display: flex; justify-content: space-between; gap: 10px; }
+.profile__aside { color: var(--color-text-muted); font-size: 0.82rem; white-space: nowrap; }
+.profile__empty { font-size: 0.88rem; color: var(--color-text-muted); }
+.profile__more { font-size: 0.84rem; color: var(--color-accent, #1d5c3a); text-decoration: none; }
+
+/* ---------------------------- the profile on a phone: mark, two icons, a menu */
+.profile__who { display: flex; align-items: center; gap: 14px; }
+.profile__face { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
+.profile__face--letter {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--color-accent, #1d5c3a); color: #fff; font-weight: 600; font-size: 1.3rem;
+}
+.profile__edit { display: grid; gap: 10px; }
+.profile__field { display: grid; gap: 4px; font-size: 0.82rem; color: var(--color-text-muted); }
+.profile__field input {
+  border: 1px solid var(--color-border); border-radius: 10px; padding: 9px 11px; font: inherit; font-size: 0.92rem;
+  background: #fff; color: var(--color-text);
+}
+.profile__editfoot { display: flex; align-items: center; gap: 12px; }
+.profile__editbtn, .profile__cancel {
+  border: 0; background: none; padding: 0; font: inherit; font-size: 0.88rem;
+  color: var(--color-accent, #1d5c3a); cursor: pointer;
+}
+.profile__menu {
+  display: none; border: 1px solid var(--color-border); background: #fff; border-radius: 10px;
+  width: 36px; height: 36px; align-items: center; justify-content: center; cursor: pointer; color: var(--color-text);
+}
+.profile__icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: var(--color-text-muted); }
+.profile__drawer { position: fixed; inset: 0; z-index: 60; }
+.profile__scrim { position: absolute; inset: 0; border: 0; background: rgba(0, 0, 0, 0.35); }
+.profile__panel {
+  position: absolute; inset-block: 0; inset-inline-start: 0; width: 78%; max-width: 300px;
+  background: #fff; padding: 18px; display: grid; gap: 6px; align-content: start;
+}
+.profile__panelnav { display: grid; gap: 12px; font-size: 0.95rem; }
+.profile__panelnav a { color: var(--color-text); text-decoration: none; }
+@media (max-width: 720px) {
+  .profile__menu { display: inline-flex; }
+  .profile__nav { display: none; }
+  .profile__bar { flex-wrap: nowrap; }
+  .profile__bar-end { margin-inline-start: auto; gap: 8px; }
+}
+@media (min-width: 721px) {
+  .profile__bar-end a:not(.profile__icon) { display: inline; }
+}
+
+/* A guest reading a cafe card learns why the code needs an account. */
+.cafe-card__hint { font-size: 0.8rem; color: var(--color-text-muted); width: 100%; }
+
+/* ---------------------------------------------- the desk's reports */
+.rep { display: grid; gap: 16px; }
+.rep__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.rep__title { font-size: 1.24rem; font-weight: 600; }
+.rep__sub { font-size: 0.84rem; color: var(--color-text-muted); margin-block-start: 4px; }
+.rep__windows { display: inline-flex; gap: 4px; background: #f2efe9; border-radius: 999px; padding: 3px; }
+.rep__windows button {
+  border: 0; background: none; font: inherit; font-size: 0.82rem; padding: 6px 12px; border-radius: 999px;
+  color: var(--color-text-muted); cursor: pointer;
+}
+.rep__windows button.is-on { background: #fff; color: var(--color-text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.rep__grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.rep__card { background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 16px; display: grid; gap: 10px; align-content: start; }
+.rep__card--wide { grid-column: 1 / -1; }
+.rep__card h3 { font-size: 0.95rem; font-weight: 600; }
+.rep__bars { display: grid; gap: 8px; }
+.rep__bars li { display: grid; grid-template-columns: 90px 1fr 34px; align-items: center; gap: 8px; font-size: 0.84rem; }
+.rep__barlabel { color: var(--color-text-muted); }
+.rep__bartrack { background: #f2efe9; border-radius: 999px; height: 8px; overflow: hidden; }
+.rep__barfill { display: block; height: 100%; background: var(--color-accent, #1d5c3a); border-radius: 999px; }
+.rep__barvalue { text-align: end; font-variant-numeric: tabular-nums; }
+.rep__line svg { width: 100%; height: 90px; display: block; }
+.rep__linefoot { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--color-text-muted); }
+.rep__donut { display: flex; align-items: center; gap: 14px; }
+.rep__donut svg { width: 96px; height: 96px; }
+.rep__legend { display: grid; gap: 4px; font-size: 0.82rem; }
+.rep__legend li { display: flex; align-items: center; gap: 6px; }
+.rep__dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.rep__note { font-size: 0.8rem; color: var(--color-text-muted); }
+.rep__big { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rep__list { display: grid; gap: 6px; font-size: 0.86rem; }
+.rep__list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rep__occ { display: grid; gap: 6px; font-size: 0.8rem; }
+.rep__occ li { display: grid; grid-template-columns: 1fr 90px 40px; align-items: center; gap: 8px; }
+.rep__occtrack { background: #f2efe9; border-radius: 999px; height: 6px; overflow: hidden; }
+.rep__occfill { display: block; height: 100%; background: #c9772f; border-radius: 999px; }
+.rep__occvalue { text-align: end; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.rep__empty { font-size: 0.86rem; color: var(--color-text-muted); padding-block: 6px; }
+
+/* The assistant says which answer the reader is looking at. */
+.assistant__source { font-size: 0.76rem; color: var(--color-text-muted); margin-block-start: 6px; }
+
+/* ------------------------------------------ one person's numbers */
+.rrep { display: grid; gap: 12px; margin-block-start: 18px; }
+.rrep__title { font-size: 1.05rem; font-weight: 600; }
+.rrep__grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.rrep__card { background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px; display: grid; gap: 8px; align-content: start; }
+.rrep__card h3 { font-size: 0.9rem; font-weight: 600; }
+.rrep__bars { display: grid; gap: 6px; font-size: 0.82rem; }
+.rrep__bars li { display: grid; grid-template-columns: minmax(86px, max-content) 1fr 30px; align-items: center; gap: 8px; }
+/* A status reads as one phrase: «في الطريق» broke over three lines in an 80px
+   column, so the label keeps its own line and the bar takes what is left
+   (owner, 23 Dec 2026). */
+.rrep__bars li > span:first-child,
+.rrep__bars li > a > span:first-child { white-space: nowrap; }
+.rrep__track { background: #f2efe9; border-radius: 999px; height: 7px; overflow: hidden; display: block; }
+.rrep__fill { display: block; height: 100%; background: var(--color-accent, #1d5c3a); border-radius: 999px; }
+.rrep__occ { display: grid; gap: 6px; font-size: 0.8rem; }
+.rrep__occ li { display: grid; grid-template-columns: 1fr 70px 34px; align-items: center; gap: 8px; }
+.rrep__list { display: grid; gap: 4px; font-size: 0.84rem; }
+.rrep__list li { display: flex; justify-content: space-between; gap: 10px; }
+.rrep__note { font-size: 0.78rem; color: var(--color-text-muted); }
+.rrep__big { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rrep__empty { font-size: 0.84rem; color: var(--color-text-muted); }
+
+/* A student can drop a request before the other side answers. */
+.profile__cancel {
+  border: 0; background: none; padding: 0; font: inherit; font-size: 0.8rem;
+  color: #a4462f; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+.profile__note { grid-column: 1 / -1; font-size: 0.84rem; color: var(--color-text-muted); }
+
+
+/* A section heading inside the dark band is white: the global heading colour
+   was painting #06372a on #06372a, a heading nobody could read (review,
+   22 Dec 2026). */
+.s6__band h1,
+.s6__band h2,
+.s6__band h3 {
+  color: #fff;
+}
+
+/* A route whose chunk is still on its way shows the shape of the page it is
+   about to draw. Before this, the fallback was a spinner whose only label was
+   for screen readers, so a slow connection got a white screen (review,
+   23 Dec 2026). */
+.route-loading {
+  padding-block: var(--space-8) var(--space-10);
+}
+.route-loading__bar {
+  height: 14px;
+  border-radius: var(--radius-sm);
+  margin-block-end: 12px;
+  background: linear-gradient(90deg, var(--ink-50) 0%, var(--ink-75) 40%, var(--ink-50) 80%);
+  background-size: 200% 100%;
+  animation: sahl-shimmer 1.4s var(--ease-in-out) infinite;
+}
+.route-loading__bar--title {
+  height: 34px;
+  width: 46%;
+  margin-block-end: 22px;
+}
+.route-loading__bar--short {
+  width: 62%;
+}
+
+/* The public links in the desk's head need room the phone does not have: they
+   sat in the same row as the language pill and the sign-out, and the pill
+   landed on the word "Offers" (review, 23 Dec 2026). The links only appear when
+   the head is wide enough to hold them without touching anything. */
+@media (max-width: 1100px) {
+  .sahl-dash__sitebar { display: none; }
+}
+.sahl-dash__topbar-start { min-inline-size: 0; flex-wrap: wrap; }
+.sahl-dash__topbar-end { flex-wrap: wrap; row-gap: 6px; }
+
+/* On a phone the site links under the desk's head are the drawer's job: the
+   language pill and sign-out sat on top of the word "Offers" because the head's
+   actions and this row shared a line (review, 23 Dec 2026). */
+@media (max-width: 760px) {
+  .ops__nav { display: none; }
+}
+
+/* ------------------------- the profile, one section at a time */
+/* A list of sections beside the content, on the reading side: right in Arabic,
+   left in English. On a phone the same list lies flat and scrolls sideways
+   instead of stacking six buttons on top of the content (owner, 23 Dec 2026). */
+.profile__split {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: clamp(16px, 2.4vw, 28px);
+  align-items: start;
+}
+.profile__tabs {
+  position: sticky;
+  inset-block-start: 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.profile__tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  inline-size: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  font: inherit;
+  color: var(--ink-70, #4a463f);
+  text-align: start;
+  cursor: pointer;
+}
+.profile__tab:hover { background: var(--ink-25, #efece5); }
+.profile__tab.is-active {
+  background: #e8f2ec;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.profile__tabcount {
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-60, #6b655c);
+}
+.profile__tab.is-active .profile__tabcount { color: var(--color-primary); }
+.profile__panes { display: grid; gap: 18px; min-inline-size: 0; }
+.profile__dl { display: grid; gap: 14px; margin: 0; }
+.profile__dl dt { font-size: 0.8rem; color: var(--ink-60, #6b655c); margin-block-end: 3px; }
+.profile__dl dd { margin: 0; }
+
+@media (max-width: 760px) {
+  .profile__split { grid-template-columns: 1fr; }
+  .profile__tabs {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 8px;
+    padding-block-end: 4px;
+    scrollbar-width: none;
+  }
+  .profile__tabs::-webkit-scrollbar { display: none; }
+  .profile__tab {
+    inline-size: auto;
+    white-space: nowrap;
+    border: 1px solid var(--line-soft, #e8e4db);
+    border-radius: 999px;
+    padding: 9px 15px;
+  }
+}
+
+/* The body is an auto-fit grid for the old stacked cards; the new split takes
+   the whole width of it. */
+.profile__body > .profile__split { grid-column: 1 / -1; }
+
+/* ---- touch targets on a phone: nothing smaller than 44px to hit */
+@media (max-width: 640px) {
+  .sahl-header a,
+  .sahl-header button,
+  .sahl-footer a,
+  .day__nav a,
+  .day__topside a,
+  .day__topctl a,
+  .day__topctl button,
+  .auth__reveal,
+  .s6__textlink,
+  .profile__links a,
+  .profile__tab {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .day__nav a { padding-block: 11px; }
+  .sahl-logo { min-height: 44px; display: inline-flex; align-items: center; }
+}
+
+/* The hero's decoration is four pixels wider than a 360px screen; it is inside
+   a clipping box, so this only stops the text from touching the cut. */
+.s6__hero { max-inline-size: 100%; }
+
+/* A picture that did not load is the brand's surface with the listing's first
+   letter, never a torn-image glyph in a grey square. */
+.safe-image {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(140deg, #0e7357 0%, #0b5a44 100%);
+  color: #eaf5ef;
+  font-weight: 600;
+  font-size: 1.1rem;
+  overflow: hidden;
+}
+.safe-image[data-fallback='true'] > span {
+  opacity: 0.9;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* A card whose picture did not load keeps the brand's surface in the same box:
+   the image hides itself and its wrapper takes over. */
+.result-card__mediawrap.is-media-failed,
+.result-card__transporthead.is-media-failed {
+  background: linear-gradient(140deg, #0e7357 0%, #0b5a44 100%);
+  border-radius: inherit;
+}
+.is-media-failed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 55%, rgba(255, 255, 255, 0.16) 0 18%, transparent 19%);
 }

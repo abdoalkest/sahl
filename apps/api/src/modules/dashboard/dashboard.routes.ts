@@ -34,7 +34,11 @@ dashboardRouter.get(
 
     const [bookings, housing, orders, notifications, counts] = await Promise.all([
       prisma.rideBooking.findMany({
-        where: { studentId: userId, status: { in: [...ACTIVE_BOOKING] } },
+        /* Only a ride that has not left yet can be the next ride. A booking the
+           driver never closed kept a December trip at the top of the page in
+           January (review, 22 Dec 2026). An hour of grace covers a ride that is
+           leaving now. */
+        where: { studentId: userId, status: { in: [...ACTIVE_BOOKING] }, trip: { departAt: { gte: new Date(Date.now() - 900_000) } } },
         orderBy: { trip: { departAt: 'asc' } },
         take: 3,
         include: { trip: { include: { driverProfile: { include: { user: true } } } } },
@@ -82,7 +86,10 @@ dashboardRouter.get(
         _sum: { totalAmount: true },
       }),
       prisma.order.aggregate({
-        where: { studentId: userId, status: { not: 'CANCELLED' }, createdAt: { gte: since } },
+        /* A preview order is an admin trying the journey, not the student's
+           money. Counting it here made the dashboard and the reports page show
+           two different totals for the same person (review, 23 Dec 2026). */
+        where: { studentId: userId, status: { not: 'CANCELLED' }, preview: false, createdAt: { gte: since } },
         _sum: { total: true },
       }),
     ]);

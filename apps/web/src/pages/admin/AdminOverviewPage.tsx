@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Navigate, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, catalogRequest, type AdminComplaintRow, type AdminOverview } from '../../lib/api';
-import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { DashboardShell } from '../../components/layout/Shell';
+import { countLabel } from '../../lib/plural';
 import { FinancePanel } from './FinancePanel';
+import { AdminReportsPage } from './AdminReportsPage';
 import { COMPLAINT, COMPLAINT_CATEGORY, DOCUMENT, ROLE, VERIFICATION, dayLine, phone, today, waited, word } from '../../lib/opsText';
 import { AdminOffersPanel } from '../dashboard/AdminOffersPanel';
+import { AdminAuditPanel } from '../../components/admin/AdminAuditPanel';
+import { AdminCouponsPanel } from '../../components/admin/AdminCouponsPanel';
 import { AdminInboxPanel } from '../dashboard/AdminInboxPanel';
 import { AdminPagesPanel } from '../dashboard/AdminPagesPanel';
 import { AdminEscalationsPanel, AdminOptionsPanel, AdminReviewsPanel, AdminUsersPanel, ComplaintRecording } from '../dashboard/AdminDeskPanels';
+import { AdminOpsPanel } from '../dashboard/AdminOpsPanel';
+import { AdminBusinessesPanel, AdminOrdersPanel, AdminStudySpotsPanel } from './AdminCatalogPanels';
+import { AdminCharts } from './AdminCharts';
 import { CafeFeeField } from '../../components/cafe/CafeFeeField';
 import { Button } from '../../components/ui/primitives';
 
@@ -16,26 +25,24 @@ const STATE_ORDER = ['PENDING_REVIEW', 'VERIFIED', 'REJECTED', 'ADDITIONAL_DOCUM
 
 export function AdminOverviewPage() {
   const { locale } = useLocale();
-  const [previewBusy, setPreviewBusy] = useState(false);
-  /* A real session with the student role, not a link: the admin desk closes
-     behind it and the preview bar stays until it is ended. */
-  const startPreview = async () => {
-    setPreviewBusy(true);
-    try {
-      await catalogRequest('/admin/preview/start', { method: 'POST' });
-      window.location.href = '/';
-    } finally {
-      setPreviewBusy(false);
-    }
-  };
+  /* One section, one page: the board was a single scroll with everything on it
+     (owner, 22 Dec 2026). The sidebar picks the section, and only its own work
+     is on the page. */
+  const { section = 'overview' } = useParams();
+  const show = (key: string) => section === key;
+  /* Every key the sidebar can send. A key outside this list used to render a
+     header and nothing else, which reads as a broken screen; now it says so
+     (review, 23 Dec 2026). */
+  const HANDLED = new Set([
+    'overview','verification','users','complaints','transport','housing','study-spots',
+    'restaurants','orders','offers','content','notifications','reports','settings','audit','coupons',
+  ]);
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const [state, setState] = useState<{
     status: 'loading' | 'ready' | 'error';
     data?: AdminOverview;
     message?: string;
   }>({ status: 'loading' });
-  const [phones, setPhones] = useState<{ id: string; fullName: string; phone: string; email: string }[]>([]);
-  const [phoneNote, setPhoneNote] = useState<string>('');
   const [complaints, setComplaints] = useState<AdminComplaintRow[] | null>(null);
   const [complaintOpen, setComplaintOpen] = useState<string | null>(null);
   const [resolution, setResolution] = useState('');
@@ -55,10 +62,6 @@ export function AdminOverviewPage() {
         });
       });
     api
-      .pendingPhones()
-      .then((data) => !cancelled && setPhones(data.users))
-      .catch(() => undefined);
-    api
       .adminComplaints('OPEN')
       .then((data) => !cancelled && setComplaints(data.complaints))
       .catch(() => undefined);
@@ -67,18 +70,6 @@ export function AdminOverviewPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const confirmPhone = async (userId: string) => {
-    try {
-      await api.verifyPhone(userId);
-      setPhones((rows) => rows.filter((row) => row.id !== userId));
-      setPhoneNote(L('اتوثّق الموبايل، واتسجل في سجل المراجعة.', 'Mobile verified and written to the audit log.'));
-    } catch (error) {
-      setPhoneNote(
-        error instanceof ApiRequestError ? error.message : L('مش قادر أوثّق الموبايل دلوقتي.', 'Could not verify that number.'),
-      );
-    }
-  };
 
   const loadComplaints = async () => {
     try {
@@ -144,70 +135,31 @@ export function AdminOverviewPage() {
   );
 
   return (
-    <OpsShell
-      eyebrow={L('لوحة المنصة · طنطا', 'The platform board · Tanta')}
+    <DashboardShell
+      role="ADMIN"
+      activeKey={section}
       title={L('إدارة سهل', 'SAHL admin')}
-      meta={
-        data ? (
-          <>
-            <span>{today(locale)}</span>
-            <span>
-              <b>{data.totals.accounts}</b> {L('حساب على المنصة', 'accounts on the platform')}
-            </span>
-            <span>
-              <b>{data.queue.length}</b> {L('مستني مراجعة', 'waiting for review')}
-            </span>
-          </>
-        ) : (
-          <span>{today(locale)}</span>
-        )
+      subtitle={
+        data
+          ? `${today(locale)} · ${data.totals.accounts} ${L('حساب', 'accounts')} · ${data.queue.length} ${L('مستني مراجعة', 'waiting')}`
+          : today(locale)
       }
-      status={{
-        text: data
-          ? data.queue.length > 0
-            ? L(`${data.queue.length} طلب مستني قرارك`, `${data.queue.length} waiting on your decision`)
-            : L('مفيش حاجة مستنية', 'Nothing waiting')
-          : '',
-        tone: data && data.queue.length > 0 ? 'warn' : 'ok',
-        to: '/admin/queue',
-      }}
     >
-      {state.status === 'loading' && <p className="ops__state-line">{L('بنجهز الصفحة', 'Reading the platform')}</p>}
+      {/* The overview's own wait line belongs to the overview. On the other
+          tabs it read as if the page had stalled even after their list arrived
+          (review, 23 Dec 2026). */}
+      {state.status === 'loading' && show('overview') && <p className="ops__state-line">{L('بنجهز الصفحة', 'Reading the platform')}</p>}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
 
-      {phones.length > 0 && (
-        <OpsSection
-          title={L('موبايلات محتاجة توثيق', 'Mobiles waiting to be verified')}
-          note={L(
-            'مفيش رسايل SMS متوصّلة، فالتوثيق بيتم هنا بضغطة، وكل ضغطة بتتسجل باسمك ووقتها.',
-            'No SMS is connected, so numbers are confirmed here by hand. Every click is logged with your name and the time.',
-          )}
-        >
-          {phoneNote && <p className="ops__note">{phoneNote}</p>}
-          <div className="ops__list">
-            {phones.map((row) => (
-              <div className="ops__row" key={row.id}>
-                <div>
-                  <b>{row.fullName}</b>
-                  <span className="ops__muted"> · {phone(row.phone)} · {row.email}</span>
-                </div>
-                <button className="ops__act ops__act--solid" type="button" onClick={() => confirmPhone(row.id)}>
-                  {L('وثّق الموبايل', 'Verify the mobile')}
-                </button>
-              </div>
-            ))}
-          </div>
-        </OpsSection>
-      )}
+      {show('verification') && <AdminOptionsPanel />}
+      {show('complaints') && <AdminEscalationsPanel />}
 
-      <AdminOptionsPanel />
-      <AdminEscalationsPanel />
-
+      {show('complaints') && (
       <OpsSection
         title={L('الشكاوى المفتوحة', 'Open complaints')}
         note={
           complaints && complaints.length > 0
-            ? L(`${complaints.length} شكوى مستنية رد`, `${complaints.length} waiting on an answer`)
+            ? `${complaints.length} ${countLabel(complaints.length, { ar: { one: 'شكوى مستنية رد', two: 'شكوتين مستنيتين رد', few: 'شكاوى مستنية رد', many: 'شكوى مستنية رد' }, en: { one: 'waiting on an answer', many: 'waiting on an answer' } }, locale)}`
             : undefined
         }
       >
@@ -300,11 +252,19 @@ export function AdminOverviewPage() {
           </div>
         )}
       </OpsSection>
+      )}
 
-      <AdminUsersPanel />
-      <AdminReviewsPanel />
+      {(show('housing') || show('transport')) && <AdminOpsPanel section={section === 'transport' ? 'transport' : 'housing'} />}
 
-      {data && (
+      {show('users') && <AdminUsersPanel />}
+      {/* The three tabs that answered with an empty screen before: their keys
+          were in the sidebar and no panel was listening (review, 23 Dec 2026). */}
+      {show('orders') && <AdminOrdersPanel />}
+      {show('restaurants') && <AdminBusinessesPanel />}
+      {show('study-spots') && <AdminStudySpotsPanel />}
+      {show('reviews') && <AdminReviewsPanel />}
+
+      {data && (show('overview') || show('verification')) && (
         <div className="ops__two">
           <div className="ops__side">
             {oldest ? (
@@ -427,7 +387,7 @@ export function AdminOverviewPage() {
                   [data.totals.orders, L('أوردر', 'orders')],
                 ].map(([value, label]) => (
                   <span className="ops__tallyitem" key={String(label)}>
-                    <b>{value as number}</b>
+                    <b>{(value as number) === 0 ? L('مفيش', 'none') : value as number}</b>
                     <span>{label as string}</span>
                   </span>
                 ))}
@@ -437,27 +397,31 @@ export function AdminOverviewPage() {
         </div>
       )}
 
-      <OpsSection
-        title={L('تجربة العميل', 'The customer side')}
-        note={L(
-          'افتح الموقع زي أي طالب وشوف اللي هو شايفه، وارجع للوحة من «حسابي» في نفس الناف.',
-          'Open the site as any student would, and come back to the desk from My account in the same bar.',
-        )}
-      >
-        <div className="ops__arow">
-          <Button onClick={() => void startPreview()} loading={previewBusy}>{L('جرّب كواجهة الطالب', 'Try the customer view')}</Button>
-          <Button variant="secondary" to="/offers">
-            {L('شوف صفحة العروض', 'See the offers page')}
-          </Button>
-        </div>
-      </OpsSection>
 
-      <FinancePanel />
+      {show('overview') && <AdminCharts />}
 
-      <AdminInboxPanel />
-      <AdminPagesPanel />
-      <AdminOffersPanel />
-      <CafeFeeField />
-    </OpsShell>
+      {show('reports') && (
+        <>
+          <AdminReportsPage />
+          <FinancePanel />
+        </>
+      )}
+
+      {show('notifications') && <AdminInboxPanel />}
+      {show('content') && <AdminPagesPanel />}
+      {show('offers') && <AdminOffersPanel />}
+      {show('settings') && <CafeFeeField />}
+      {/* An address someone bookmarked before the queue moved still has to
+          land somewhere: the queue, not a "no such section" line (deploy
+          review, 23 Dec 2026). */}
+      {['review-queue', 'queue', 'review'].includes(section) && <Navigate to="/admin/queue" replace />}
+      {show('audit') && <AdminAuditPanel />}
+      {show('coupons') && <AdminCouponsPanel />}
+      {!HANDLED.has(section) && !['review-queue', 'queue', 'review'].includes(section) && (
+        <p className="ops__state-line">
+          {L('القسم ده مش موجود في لوحة الإدارة.', 'That section is not part of the admin board.')}
+        </p>
+      )}
+    </DashboardShell>
   );
 }

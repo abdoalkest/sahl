@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
+import { statusText } from '../../lib/statusText';
 
 type Message = {
   id: string;
@@ -108,7 +109,7 @@ export function AdminInboxPanel() {
           {messages.map((message) => (
             <article className="ops__row" key={message.id}>
               <p className="ops__rowwhen">
-                {new Date(message.createdAt).toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-GB')} ·{' '}
+                {new Date(message.createdAt).toLocaleDateString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')} ·{' '}
                 {TOPIC[message.topic]?.[locale === 'ar' ? 0 : 1] ?? message.topic}
               </p>
               <div>
@@ -145,7 +146,7 @@ export function AdminInboxPanel() {
                   </div>
                 ) : (
                   <div className="ops__arow">
-                    <span className="ops__pill">{STATUS[message.status]?.[locale === 'ar' ? 0 : 1] ?? message.status}</span>
+                    <span className="ops__pill">{statusText(STATUS, message.status, locale)}</span>
                     {message.status !== 'CLOSED' && (
                       <>
                         <button

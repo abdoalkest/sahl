@@ -9,7 +9,9 @@ import {
   type AdminUserRow,
 } from '../../lib/api';
 import { OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
-import { dayLine, word } from '../../lib/opsText';
+import { useAuth } from '../../auth/AuthContext';
+import { dayLine } from '../../lib/opsText';
+import { countLabel } from '../../lib/plural';
 
 const KIND: Record<AdminOptionRow['kind'], [string, string]> = {
   CAR: ['عندي عربية', 'Has a car'],
@@ -44,12 +46,17 @@ export function AdminOptionsPanel() {
     void load();
   }, []);
 
+  /* One click decides. A reason is written for the desk when nobody typed one —
+     the student should always read why — and a typed reason is used as it is
+     (owner, 22 Dec 2026). */
   async function decide(row: AdminOptionRow, decision: 'APPROVED' | 'REJECTED') {
-    const reason = (answer[row.id] ?? '').trim();
-    if (reason.length < 3) {
-      setNote(L('اكتب سبب القرار، الطالب هيقراه.', 'Write the reason, the student reads it.'));
-      return;
-    }
+    const typed = (answer[row.id] ?? '').trim();
+    const reason =
+      typed.length >= 3
+        ? typed
+        : decision === 'APPROVED'
+          ? L('تمت الموافقة بعد مراجعة الطلب.', 'Approved after the request was reviewed.')
+          : L('تم الرفض بعد مراجعة الطلب.', 'Rejected after the request was reviewed.');
     setBusy(row.id);
     setNote(null);
     try {
@@ -96,6 +103,7 @@ export function AdminOptionsPanel() {
                     {L('سبب القرار (الطالب هيقراه)', 'The reason (the student reads it)')}
                     <textarea
                       rows={2}
+                      placeholder={L('لو سيبتها فاضية، بيتكتب سبب افتراضي.', 'Leave it empty and a default reason is written.')}
                       value={answer[row.id] ?? ''}
                       onChange={(event) => setAnswer({ ...answer, [row.id]: event.target.value })}
                     />
@@ -225,6 +233,8 @@ export function AdminEscalationsPanel() {
 /** People: find one, stop him, bring him back, change what he is. */
 export function AdminUsersPanel() {
   const { locale } = useLocale();
+  const { state: authState } = useAuth();
+  const me = authState.status === 'signedIn' ? authState.me.user : null;
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('');
@@ -248,6 +258,39 @@ export function AdminUsersPanel() {
     void search('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /* A desk account that lost its phone: another admin clears the second factor,
+     with their own code in hand, and the owner is told it happened. An admin
+     who is looking at his own row is pointed at the twenty-four hour path
+     instead of being refused without an explanation. */
+  async function resetFactor(row: AdminUserRow) {
+    if (row.id === me?.id) {
+      setNote(
+        L(
+          'ده حسابك انت. مينفعش تشيل التحقق بنفسك — استخدم «ضيّعت التليفون؟» في صفحة حسابك، وهيستنى ٢٤ ساعة وبعدها يتنفّذ.',
+          'That is your own account. You cannot clear your own factor: use "Lost your phone?" on your account page, which waits twenty-four hours.',
+        ),
+      );
+      return;
+    }
+    if (reason.trim().length < 5) {
+      setNote(L('اكتب سبب إعادة الضبط، وهيتسجل في السجل باسمك.', 'Write the reason; it is recorded against your name.'));
+      return;
+    }
+    setBusy(row.id);
+    setNote(null);
+    try {
+      await api.resetUserMfa(row.id, reason.trim());
+      setReason('');
+      setOpenRow(null);
+      setNote(L(`اتشال التحقق بخطوتين عن ${row.name}، واتسجّل باسمك، ووصلته رسالة إن ده حصل.`, `The second factor is off for ${row.name}, recorded against your name, and they were told it happened.`));
+      await search();
+    } catch (error) {
+      setNote(error instanceof ApiRequestError ? error.message : L('إعادة الضبط ما تمّتش.', 'The reset did not go through.'));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function act(row: AdminUserRow, action: 'suspend' | 'reactivate') {
     setBusy(row.id);
@@ -288,7 +331,7 @@ export function AdminUsersPanel() {
   return (
     <OpsSection
       title={L('الناس', 'People')}
-      note={rows ? L(`${rows.length} حساب`, `${rows.length} accounts`) : undefined}
+      note={rows ? `${rows.length} ${countLabel(rows.length, { ar: { one: 'حساب', two: 'حسابين', few: 'حسابات', many: 'حساب' }, en: { one: 'account', many: 'accounts' } }, locale)}` : undefined}
     >
       <div className="ops__form">
         <label>
@@ -328,8 +371,12 @@ export function AdminUsersPanel() {
               <div>
                 <p className="ops__rowtitle">{row.name}</p>
                 <p className="ops__rowmeta">
-                  {row.email} · {row.phone} · {L(ROLE_LABEL[row.role]?.[0] ?? row.role, ROLE_LABEL[row.role]?.[1] ?? row.role)}
+                  {row.phone ? <bdi dir="ltr">{row.phone}</bdi> : L('مفيش موبايل', 'No mobile')} ·{' '}
+                  {L(ROLE_LABEL[row.role]?.[0] ?? row.role, ROLE_LABEL[row.role]?.[1] ?? row.role)}
                 </p>
+                {/* The email is a detail, not the handle people are found by:
+                    these accounts sit on a reserved domain, so it reads quieter. */}
+                <p className="ops__rowmeta ops__rowsub">{row.email}</p>
                 {row.suspendedReason && <p className="ops__rowmeta">{L(`موقوف: ${row.suspendedReason}`, `Suspended: ${row.suspendedReason}`)}</p>}
                 {openRow === row.id && (
                   <div className="ops__answer">
@@ -341,6 +388,11 @@ export function AdminUsersPanel() {
                       <button className="ops__act ops__act--solid" type="button" disabled={busy === row.id} onClick={() => void act(row, 'suspend')}>
                         {L('أوقف الحساب', 'Stop the account')}
                       </button>
+                      {row.role === 'ADMIN' && (
+                        <button className="ops__act" type="button" disabled={busy === row.id} onClick={() => void resetFactor(row)}>
+                          {L('إعادة ضبط المصادقة', 'Reset two-step sign-in')}
+                        </button>
+                      )}
                       <button className="ops__act" type="button" onClick={() => setOpenRow(null)}>
                         {L('إلغاء', 'Cancel')}
                       </button>
@@ -400,7 +452,7 @@ export function AdminReviewsPanel() {
   }, []);
 
   return (
-    <OpsSection title={L('التقييمات', 'Reviews')} note={rows ? L(`${rows.length} تقييم`, `${rows.length} reviews`) : undefined}>
+    <OpsSection title={L('التقييمات', 'Reviews')} note={rows ? `${rows.length} ${countLabel(rows.length, { ar: { one: 'تقييم', two: 'تقييمين', few: 'تقييمات', many: 'تقييم' }, en: { one: 'review', many: 'reviews' } }, locale)}` : undefined}>
       {rows && rows.length === 0 && <OpsEmpty title={L('مفيش تقييمات', 'No reviews yet')} note={L('التقييم بيفتح بعد رحلة أو طلب مكتمل.', 'A review opens after a finished ride or order.')} />}
       {rows && rows.length > 0 && (
         <div className="ops__list">
@@ -528,6 +580,11 @@ export function ComplaintRecording({
         >
           {L('احفظ النص', 'Save the transcript')}
         </button>
+        {/* A disabled button with no reason reads as broken, so the reason is
+            written next to it. */}
+        {text.trim().length === 0 && (
+          <span className="ops__muted">{L('اكتب النص الأول عشان تحفظه.', 'Write the transcript first, then save it.')}</span>
+        )}
         {note && <span className="ops__muted">{note}</span>}
       </div>
     </div>

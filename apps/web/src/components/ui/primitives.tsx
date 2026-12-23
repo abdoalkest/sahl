@@ -1,4 +1,4 @@
-import { forwardRef, useId } from 'react';
+import { forwardRef, useId, useState } from 'react';
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
@@ -252,6 +252,234 @@ export type SelectProps = {
   error?: string;
   children: ReactNode;
 } & SelectHTMLAttributes<HTMLSelectElement>;
+
+/**
+ * A date the person can read.
+ *
+ * A native `<input type="date">` prints its format from the browser's own
+ * language, so an Arabic page showed `mm/dd/yyyy`. Three selects say the day,
+ * the month and the year in the page's own language, and the value that reaches
+ * the form is the same ISO date the input would have sent.
+ */
+export function DateField({
+  name,
+  label,
+  required,
+  defaultValue,
+  value,
+  onChange,
+  yearsBack = 0,
+  yearsForward = 1,
+  locale = 'ar',
+}: {
+  name: string;
+  label: string;
+  required?: boolean;
+  defaultValue?: string;
+  value?: string;
+  onChange?: (iso: string) => void;
+  yearsBack?: number;
+  yearsForward?: number;
+  locale?: 'ar' | 'en';
+}) {
+  const ar = locale === 'ar';
+  /* A required date starts on something real. Left empty, the three selects
+     are blank and the whole form cannot be sent: a required field should never
+     wait for the person to guess that they must pick a year. */
+  const fallback = required && !value && !defaultValue ? new Date(Date.now() + 86_400_000) : null;
+  const initial = (value || defaultValue) ? new Date(value || (defaultValue as string)) : fallback;
+  const [day, setDay] = useState(initial ? String(initial.getDate()) : '');
+  const [month, setMonth] = useState(initial ? String(initial.getMonth()) : '');
+  const [year, setYear] = useState(initial ? String(initial.getFullYear()) : '');
+  const iso =
+    day && month !== '' && year
+      ? `${year}-${String(Number(month) + 1).padStart(2, '0')}-${day.padStart(2, '0')}`
+      : '';
+  const emit = (nextDay: string, nextMonth: string, nextYear: string) => {
+    if (!onChange) return;
+    onChange(
+      nextDay && nextMonth !== '' && nextYear
+        ? `${nextYear}-${String(Number(nextMonth) + 1).padStart(2, '0')}-${nextDay.padStart(2, '0')}`
+        : '',
+    );
+  };
+  const today = new Date();
+  const years: number[] = [];
+  for (let y = today.getFullYear() - yearsBack; y <= today.getFullYear() + yearsForward; y += 1) years.push(y);
+  const months = Array.from({ length: 12 }, (_, index) =>
+    new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'long' }).format(new Date(2026, index, 1)),
+  );
+  return (
+    <div className="sahl-datefield">
+      <span className="sahl-datefield__label">
+        {label}
+        {required && <span aria-hidden="true"> *</span>}
+      </span>
+      <div className="sahl-datefield__row">
+        <select aria-label={ar ? 'اليوم' : 'Day'} value={day} onChange={(event) => { setDay(event.target.value); emit(event.target.value, month, year); }} required={required}>
+          <option value="">{ar ? 'يوم' : 'Day'}</option>
+          {Array.from({ length: 31 }, (_, index) => index + 1).map((value) => (
+            <option key={value} value={value}>{value}</option>
+          ))}
+        </select>
+        <select aria-label={ar ? 'الشهر' : 'Month'} value={month} onChange={(event) => { setMonth(event.target.value); emit(day, event.target.value, year); }} required={required}>
+          <option value="">{ar ? 'شهر' : 'Month'}</option>
+          {months.map((value, index) => (
+            <option key={value} value={index}>{value}</option>
+          ))}
+        </select>
+        <select aria-label={ar ? 'السنة' : 'Year'} value={year} onChange={(event) => { setYear(event.target.value); emit(day, month, event.target.value); }} required={required}>
+          <option value="">{ar ? 'سنة' : 'Year'}</option>
+          {years.map((value) => (
+            <option key={value} value={value}>{value}</option>
+          ))}
+        </select>
+      </div>
+      <input type="hidden" name={name} value={iso} />
+    </div>
+  );
+}
+
+/**
+ * A month the person can read.
+ *
+ * A native `<input type="month">` prints its month from the browser's own
+ * language, so an Arabic page showed "December 2026" over an Arabic statement.
+ * Two selects say the month and the year in the page's language, and the value
+ * that leaves is the same `YYYY-MM` the input would have sent (owner, 23 Dec
+ * 2026).
+ */
+export function MonthField({
+  value,
+  onChange,
+  label,
+  locale = 'ar',
+  monthsBack = 12,
+  monthsForward = 1,
+}: {
+  value: string;
+  onChange: (period: string) => void;
+  label: string;
+  locale?: 'ar' | 'en';
+  monthsBack?: number;
+  monthsForward?: number;
+}) {
+  const ar = locale === 'ar';
+  const [yearPart, monthPart] = value.split('-');
+  const year = yearPart ?? '';
+  const month = monthPart ?? '01';
+  const now = new Date();
+  const months = Array.from({ length: 12 }, (_, index) =>
+    new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'long' }).format(new Date(2026, index, 1)),
+  );
+  const years: number[] = [];
+  for (let y = now.getFullYear() - Math.ceil(monthsBack / 12); y <= now.getFullYear() + monthsForward; y += 1) years.push(y);
+  const emit = (nextMonth: string, nextYear: string) => onChange(`${nextYear}-${String(Number(nextMonth) + 1).padStart(2, '0')}`);
+  return (
+    <div className="sahl-datefield sahl-datefield--month">
+      <span className="sahl-datefield__label">{label}</span>
+      <div className="sahl-datefield__row">
+        <select aria-label={ar ? 'الشهر' : 'Month'} value={String(Number(month) - 1)} onChange={(event) => emit(event.target.value, year)}>
+          {months.map((name, index) => (
+            <option key={name} value={index}>{name}</option>
+          ))}
+        </select>
+        <select aria-label={ar ? 'السنة' : 'Year'} value={year} onChange={(event) => emit(String(Number(month) - 1), event.target.value)}>
+          {years.map((y) => (
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A date and a time the person can read. Same reason as DateField: a native
+ * datetime input printed an American format inside an Arabic page. The value
+ * that reaches the form is an ISO timestamp.
+ */
+export function DateTimeField({
+  name,
+  label,
+  required,
+  defaultValue,
+  locale = 'ar',
+}: {
+  name: string;
+  label: string;
+  required?: boolean;
+  defaultValue?: string;
+  locale?: 'ar' | 'en';
+}) {
+  const ar = locale === 'ar';
+  const initial = defaultValue ? new Date(defaultValue) : null;
+  const [day, setDay] = useState(initial ? String(initial.getDate()) : '');
+  const [month, setMonth] = useState(initial ? String(initial.getMonth()) : '');
+  const [year, setYear] = useState(initial ? String(initial.getFullYear()) : '');
+  const [hour, setHour] = useState(initial ? String(((initial.getHours() + 11) % 12) + 1) : '');
+  const [minute, setMinute] = useState(initial ? String(initial.getMinutes()).padStart(2, '0') : '');
+  const [meridiem, setMeridiem] = useState(initial && initial.getHours() >= 12 ? 'pm' : 'am');
+  const iso =
+    day && month !== '' && year && hour
+      ? (() => {
+          const h24 = (Number(hour) % 12) + (meridiem === 'pm' ? 12 : 0);
+          const local = new Date(Number(year), Number(month), Number(day), h24, Number(minute || 0));
+          return local.toISOString();
+        })()
+      : '';
+  const today = new Date();
+  const years = [today.getFullYear(), today.getFullYear() + 1];
+  const months = Array.from({ length: 12 }, (_, index) =>
+    new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'long' }).format(new Date(2026, index, 1)),
+  );
+  return (
+    <div className="sahl-datefield">
+      <span className="sahl-datefield__label">
+        {label}
+        {required && <span aria-hidden="true"> *</span>}
+      </span>
+      <div className="sahl-datefield__row">
+        <select aria-label={ar ? 'اليوم' : 'Day'} value={day} onChange={(event) => setDay(event.target.value)} required={required}>
+          <option value="">{ar ? 'يوم' : 'Day'}</option>
+          {Array.from({ length: 31 }, (_, index) => index + 1).map((value) => (
+            <option key={value} value={value}>{value}</option>
+          ))}
+        </select>
+        <select aria-label={ar ? 'الشهر' : 'Month'} value={month} onChange={(event) => setMonth(event.target.value)} required={required}>
+          <option value="">{ar ? 'شهر' : 'Month'}</option>
+          {months.map((value, index) => (
+            <option key={value} value={index}>{value}</option>
+          ))}
+        </select>
+        <select aria-label={ar ? 'السنة' : 'Year'} value={year} onChange={(event) => setYear(event.target.value)} required={required}>
+          <option value="">{ar ? 'سنة' : 'Year'}</option>
+          {years.map((value) => (
+            <option key={value} value={value}>{value}</option>
+          ))}
+        </select>
+      </div>
+      <div className="sahl-datefield__row sahl-datefield__row--time">
+        <select aria-label={ar ? 'الساعة' : 'Hour'} value={hour} onChange={(event) => setHour(event.target.value)} required={required}>
+          <option value="">{ar ? 'ساعة' : 'Hour'}</option>
+          {Array.from({ length: 12 }, (_, index) => index + 1).map((value) => (
+            <option key={value} value={value}>{value}</option>
+          ))}
+        </select>
+        <select aria-label={ar ? 'الدقيقة' : 'Minute'} value={minute} onChange={(event) => setMinute(event.target.value)}>
+          {['00', '15', '30', '45'].map((value) => (
+            <option key={value} value={value}>{value}</option>
+          ))}
+        </select>
+        <select aria-label={ar ? 'ص/م' : 'am/pm'} value={meridiem} onChange={(event) => setMeridiem(event.target.value)}>
+          <option value="am">{ar ? 'ص' : 'am'}</option>
+          <option value="pm">{ar ? 'م' : 'pm'}</option>
+        </select>
+      </div>
+      <input type="hidden" name={name} value={iso} />
+    </div>
+  );
+}
 
 export function Select({ label, hint, error, children, className, id, required, ...rest }: SelectProps) {
   const generatedId = useId();

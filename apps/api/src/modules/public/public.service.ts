@@ -29,75 +29,90 @@ function discountLabel(
 }
 
 /**
- * The price before the discount, from the one model that holds it: the offer
- * stores what the student pays and how much comes off, and this turns the two
- * into the "was / now" pair the cards show. Nothing is invented: a percentage
- * of 100 or a discount that does not lower the price gives nothing back.
+ * There is no "was" price unless a shop wrote one.
+ *
+ * This used to divide the price by the discount to work the old price out, so a
+ * 35 pound offer with ten percent off claimed it had been 39 — a number no shop
+ * ever set, shown to a student as a saving (review, 22 Dec 2026). Until the
+ * offer carries its own original price, the card shows the price and the
+ * discount, and no invented history.
  */
-export function priceBefore(
-  price: { toFixed(digits: number): string } | null,
-  type: 'PERCENTAGE' | 'FIXED_AMOUNT' | 'NONE',
-  value: { toFixed(digits: number): string } | null,
-): string | null {
-  if (!price || !value || type === 'NONE') return null;
-  const now = Number(price.toFixed(2));
-  const off = Number(value.toFixed(2));
-  if (!Number.isFinite(now) || !Number.isFinite(off) || now <= 0 || off <= 0) return null;
-  if (type === 'PERCENTAGE' && off >= 100) return null;
-  const before = type === 'PERCENTAGE' ? now / (1 - off / 100) : now + off;
-  if (!Number.isFinite(before) || before <= now) return null;
-  /* A "was" price is a price someone set, not the answer to a division: it is
-     shown in whole pounds, and it snaps to a round five when that is closer. */
-  const nearestFive = Math.round(before / 5) * 5;
-  const rounded = Math.abs(before - nearestFive) <= 1 ? nearestFive : Math.round(before);
-  if (rounded <= now) return null;
-  return rounded.toFixed(2);
+export function priceBefore(..._args: unknown[]): string | null {
+  return null;
 }
+
+import { countCatalog, loadCatalog } from './catalog.js';
 
 export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> {
   const now = new Date();
 
+  /* One rule per collection, used twice: once to take the cards the page shows
+     and once to count everything that is live. The hero used to count the cards
+     themselves, so a catalogue of ten properties said six (owner, 22 Dec 2026). */
+  const offersWhere = { status: 'APPROVED' as const, approvedAt: { not: null }, approvedBy: { role: 'ADMIN' as const }, startsAt: { lte: now }, endsAt: { gt: now }, OR: [{ kind: 'STUDENT_DISCOUNT' as const }, { quantityAvailable: { gt: 0 } }], restaurant: { isActive: true, verificationStatus: 'VERIFIED' as const, owner: { status: 'ACTIVE' as const, deletedAt: null } } };
+  const studySpotsWhere = { status: 'PUBLISHED' as const };
+  const tripsWhere = {
+    status: 'PUBLISHED' as const,
+    publishedAt: { lte: now },
+    seatsBooked: { lt: prisma.rideTrip.fields.seatsTotal },
+    vehicle: { status: 'VERIFIED' as const },
+    driverProfile: { user: { status: 'ACTIVE' as const, role: 'DRIVER' as const, deletedAt: null, verificationRequests: { some: { status: 'VERIFIED' as const, role: 'DRIVER' as const }, none: { status: 'SUSPENDED' as const, role: 'DRIVER' as const } } } },
+    departAt: { gt: now },
+  };
+  const propertiesWhere = { status: 'AVAILABLE' as const, publishedAt: { lte: now }, ownerProfile: { user: { status: 'ACTIVE' as const, role: 'PROPERTY_OWNER' as const, deletedAt: null, verificationRequests: { some: { status: 'VERIFIED' as const, role: 'PROPERTY_OWNER' as const }, none: { status: 'SUSPENDED' as const, role: 'PROPERTY_OWNER' as const } } } } };
+
   const [offers, studySpots, trips, properties] = await Promise.all([
     prisma.offer.findMany({
-      where: { status: 'APPROVED', approvedAt: { not: null }, approvedBy: { role: 'ADMIN' }, startsAt: { lte: now }, endsAt: { gt: now }, OR: [{kind: 'STUDENT_DISCOUNT'}, {quantityAvailable:{gt:0}}], restaurant: { isActive: true, verificationStatus: 'VERIFIED', owner: { status: 'ACTIVE', deletedAt: null } } },
+      where: offersWhere,
       orderBy: [{ createdAt: 'desc' }],
       take: CARD_LIMIT,
-      include: { restaurant: { select: { name: true } } },
+      include: { restaurant: { select: { name: true, nameEn: true } } },
     }),
     prisma.studySpot.findMany({
-      where: { status: 'PUBLISHED' },
+      where: studySpotsWhere,
       orderBy: [{ createdAt: 'desc' }],
       take: CARD_LIMIT,
       include: { images: { orderBy: { position: 'asc' }, take: 1 } },
     }),
     prisma.rideTrip.findMany({
-      where: {
-        status: 'PUBLISHED',
-        publishedAt: { lte: now },
-        seatsBooked: { lt: prisma.rideTrip.fields.seatsTotal },
-        vehicle: { status: 'VERIFIED' },
-        driverProfile: { user: { status: 'ACTIVE', role: 'DRIVER', deletedAt: null, verificationRequests: { some: { status: 'VERIFIED', role: 'DRIVER' }, none: { status: 'SUSPENDED', role: 'DRIVER' } } } },
-        departAt: { gt: now },
-      },
+      where: tripsWhere,
       orderBy: [{ departAt: 'asc' }],
       take: CARD_LIMIT,
       include: {
-        vehicle: { select: { make: true, model: true } },
+        vehicle: { select: { make: true, model: true, photoUrl: true } },
         driverProfile: { include: { user: { select: { fullName: true, fullNameEn: true } } } },
       },
     }),
     prisma.property.findMany({
-      where: { status: 'AVAILABLE', publishedAt: { lte: now }, ownerProfile: { user: { status: 'ACTIVE', role: 'PROPERTY_OWNER', deletedAt: null, verificationRequests: { some: { status: 'VERIFIED', role: 'PROPERTY_OWNER' }, none: { status: 'SUSPENDED', role: 'PROPERTY_OWNER' } } } } },
+      where: propertiesWhere,
       orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
       take: CARD_LIMIT,
       include: { images: { orderBy: { position: 'asc' }, take: 1 } },
     }),
+    /* The number on the front page is the number of cards the catalogue shows,
+       so it is read from the catalogue itself rather than counted in a second
+       place that can disagree with it (owner, 22 Dec 2026). */
+    Promise.resolve(0),
+    Promise.resolve(0),
+    Promise.resolve(0),
+    Promise.resolve(0),
+  ]);
+
+  /* One page, one number: the counts ask the same questions the service page
+     asks, and answer with a number instead of four full catalogues. */
+  const [offerCount, studySpotCount, tripCount, propertyCount] = await Promise.all([
+    countCatalog(prisma, 'offers'),
+    countCatalog(prisma, 'study-spots'),
+    countCatalog(prisma, 'transport'),
+    countCatalog(prisma, 'housing'),
   ]);
 
   const offerCards: OfferCard[] = offers.map((offer) => ({
     id: offer.id,
     title: offer.title,
+    titleEn: offer.titleEn ?? null,
     providerName: offer.restaurant?.name ?? '',
+    providerNameEn: offer.restaurant?.nameEn ?? null,
     businessType: offer.businessType,
     discountLabel: discountLabel(offer.discountType, offer.discountValue),
     price: money(offer.price),
@@ -128,6 +143,7 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
       driverName: trip.driverProfile.user.fullName,
       driverNameEn: trip.driverProfile.user.fullNameEn ?? null,
       vehicleLabel: [trip.vehicle.make, trip.vehicle.model].filter(Boolean).join(' '),
+      vehiclePhoto: trip.vehicle.photoUrl ?? null,
     }));
 
   const propertyCards: PropertyCard[] = properties.map((property) => ({
@@ -145,6 +161,12 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
   return {
     live: true,
     generatedAt: new Date().toISOString(),
+    counts: {
+      offers: offerCount,
+      studySpots: studySpotCount,
+      trips: tripCount,
+      properties: propertyCount,
+    },
     collections: {
       offers: offerCards,
       studySpots: studySpotCards,

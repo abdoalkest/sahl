@@ -64,15 +64,11 @@ try {
   check('a new student can register', registered.status === 201 || registered.status === 200, JSON.stringify(registered.body));
   userId = registered.data?.user?.id ?? (await prisma.user.findUnique({ where: { email }, select: { id: true } }))?.id ?? null;
   const codes = registered.data?.devCodes;
-  check('the verification codes come back in development', Boolean(codes?.email && codes?.phone));
+  check('the verification code comes back in development', Boolean(codes?.email));
 
   if (codes?.email) {
     const emailOk = await call('/auth/verification/confirm', { method: 'POST', body: JSON.stringify({ purpose: 'EMAIL_VERIFICATION', code: codes.email }) });
     check('the email is confirmed', emailOk.status === 200, JSON.stringify(emailOk.body));
-  }
-  if (codes?.phone) {
-    const phoneOk = await call('/auth/verification/confirm', { method: 'POST', body: JSON.stringify({ purpose: 'PHONE_VERIFICATION', code: codes.phone }) });
-    check('the phone is confirmed', phoneOk.status === 200, JSON.stringify(phoneOk.body));
   }
 
   const rides = await call('/public/catalog/transport?locale=ar');

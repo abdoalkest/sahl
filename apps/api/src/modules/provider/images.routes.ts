@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { env } from '../../env.js';
+import { withAccountLock } from '../../lib/upload-lock.js';
+import { ImageRejected, reencodeImage } from '../../lib/images.js';
 
 /**
  * Real image uploads (open work item 4). A file arrives as the raw body, the
@@ -17,7 +20,7 @@ providerImagesRouter.use(requireAuth, requireRole('PROPERTY_OWNER', 'RESTAURANT_
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
-function assertImage(mimeType: string | undefined, size: number): asserts mimeType is string {
+export function assertImage(mimeType: string | undefined, size: number): asserts mimeType is string {
   if (!mimeType || !ALLOWED_IMAGE_TYPES.includes(mimeType as (typeof ALLOWED_IMAGE_TYPES)[number])) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'Images must be a JPEG, PNG or WebP file.', {
       field: 'image',
@@ -34,7 +37,7 @@ function assertImage(mimeType: string | undefined, size: number): asserts mimeTy
 }
 
 /** A renamed file is refused: the first bytes have to be the declared type. */
-function looksLikeImage(bytes: Buffer, mimeType: string): boolean {
+export function looksLikeImage(bytes: Buffer, mimeType: string): boolean {
   if (mimeType === 'image/png') return bytes.subarray(1, 4).toString('latin1') === 'PNG';
   if (mimeType === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8;
   if (mimeType === 'image/webp') {
@@ -43,7 +46,11 @@ function looksLikeImage(bytes: Buffer, mimeType: string): boolean {
   return false;
 }
 
-const kindSchema = z.enum(['PROPERTY', 'RESTAURANT', 'OFFER']);
+const kindSchema = z.enum(['PROPERTY', 'RESTAURANT', 'OFFER', 'AVATAR']);
+
+/** Forty photos and thirty megabytes per account per day. */
+const IMAGES_PER_DAY = 40;
+const IMAGE_BYTES_PER_DAY = 30 * 1024 * 1024;
 
 /**
  * The public address of an uploaded image.
@@ -55,8 +62,9 @@ const kindSchema = z.enum(['PROPERTY', 'RESTAURANT', 'OFFER']);
  * (review, 21 Dec 2026).
  */
 export function imageUrlFor(req: { protocol: string; get(name: string): string | undefined }, id: string): string {
-  const base = process.env.PUBLIC_BASE_URL?.trim().replace(/\/$/, '');
-  const origin = base && /^https?:\/\//.test(base) ? base : `${req.protocol}://${req.get('host')}`;
+  /* Production refuses to boot without this (see env.ts), so the Host fallback
+     only exists for a developer's own machine. */
+  const origin = env.publicBaseUrl ?? `${req.protocol}://${req.get('host')}`;
   return `${origin}/api/v1/public/images/${id}`;
 }
 
@@ -101,15 +109,55 @@ providerImagesRouter.post(
         declared,
       });
     }
-    const asset = await prisma.imageAsset.create({
-      data: {
-        ownerId: req.auth!.userId,
-        kind: kind.data,
-        mimeType: declared,
-        sizeBytes: bytes.length,
-        data: new Uint8Array(bytes),
-      },
-      select: { id: true, mimeType: true, sizeBytes: true },
+    /* A ceiling per account per day, counted under the account's row lock: the
+       verification documents had one and these did not, so one account could
+       fill the table with three-megabyte photos (review, 22 Dec 2026). */
+    /* Decoded and written again before anything is counted or stored: what goes
+       in is pixels this process produced, with no metadata behind them. */
+    let stored = bytes;
+    let storedType = declared;
+    try {
+      const clean = await reencodeImage(bytes);
+      stored = clean.bytes;
+      storedType = clean.mimeType;
+    } catch (error) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'That picture could not be read.', {
+        field: 'image',
+        reason: error instanceof ImageRejected ? error.reason : 'unreadable',
+      });
+    }
+    const asset = await withAccountLock<{ id: string; mimeType: string; sizeBytes: number }>(prisma, req.auth!.userId, async (tx) => {
+      const typed = tx as unknown as typeof prisma;
+      const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const used = await typed.imageAsset.aggregate({
+        where: { ownerId: req.auth!.userId, createdAt: { gte: dayAgo } },
+        _count: { _all: true },
+        _sum: { sizeBytes: true },
+      });
+      if (used._count._all >= IMAGES_PER_DAY) {
+        throw new HttpError(429, 'RATE_LIMITED', 'That is too many photos in one day.', {
+          field: 'image',
+          limit: IMAGES_PER_DAY,
+          used: used._count._all,
+        });
+      }
+      if ((used._sum.sizeBytes ?? 0) + stored.length > IMAGE_BYTES_PER_DAY) {
+        throw new HttpError(429, 'RATE_LIMITED', 'That is too much uploaded in one day.', {
+          field: 'image',
+          limitBytes: IMAGE_BYTES_PER_DAY,
+          usedBytes: used._sum.sizeBytes ?? 0,
+        });
+      }
+      return typed.imageAsset.create({
+        data: {
+          ownerId: req.auth!.userId,
+          kind: kind.data,
+          mimeType: storedType,
+          sizeBytes: stored.length,
+          data: new Uint8Array(stored),
+        },
+        select: { id: true, mimeType: true, sizeBytes: true },
+      });
     });
     sendData(res, { image: { ...asset, url: imageUrlFor(req, asset.id) } }, 201);
   }),

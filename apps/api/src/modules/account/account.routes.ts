@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth } from '../../middleware/auth.js';
+import express from 'express';
+import { ALLOWED_IMAGE_TYPES, assertImage, assertOwnImageUrls, imageUrlFor, looksLikeImage } from '../provider/images.routes.js';
+import { ImageRejected, reencodeImage } from '../../lib/images.js';
 
 /**
  * What a person is owed on their own account (audit 12.3): a copy of everything
@@ -26,9 +29,73 @@ accountRouter.put(
     if (!prisma) throw HttpError.databaseNotConfigured();
     const parsed = z.object({ url: z.string().url().max(500).nullable() }).safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    /* A photo has to be one this account uploaded. Taking any address meant a
+       stranger's picture, an off-site tracker or a broken host could be written
+       onto the account and shown next to the person's name. Clearing it is
+       still allowed. */
+    if (parsed.data.url) {
+      await assertOwnImageUrls(prisma, req.auth!.userId, [parsed.data.url]);
+      if (!/\/api\/v1\/public\/images\/[a-z0-9]+\/?$/i.test(parsed.data.url.trim())) {
+        throw new HttpError(422, 'VALIDATION_ERROR', 'Upload the photo here; an address from another site is not accepted.', {
+          field: 'avatar',
+        });
+      }
+    }
     const user = await prisma.user.update({
       where: { id: req.auth!.userId },
       data: { avatarUrl: parsed.data.url },
+      select: { id: true, avatarUrl: true },
+    });
+    sendData(res, { user });
+  }),
+);
+
+/* The account's own photo, sent as the file itself.
+   Providers are asked for a photo before they publish anything, and until now
+   the only way to set one was a URL nobody could produce: the account page had
+   no control for it, so a verified driver could never publish a ride. */
+accountRouter.post(
+  '/avatar',
+  express.raw({ type: [...ALLOWED_IMAGE_TYPES], limit: '3mb' }),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const declared = req.get('content-type')?.split(';')[0]?.trim();
+    assertImage(declared, bytes.length);
+    if (!looksLikeImage(bytes, declared)) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'The file is not the type it claims to be.', {
+        field: 'image',
+        declared,
+      });
+    }
+    /* Rewritten before it is stored: a profile photo carries a camera's
+       location as often as not, and this one is shown next to a person's name. */
+    let stored = bytes;
+    let storedType = declared;
+    try {
+      const clean = await reencodeImage(bytes);
+      stored = clean.bytes;
+      storedType = clean.mimeType;
+    } catch (error) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'That picture could not be read.', {
+        field: 'image',
+        reason: error instanceof ImageRejected ? error.reason : 'unreadable',
+      });
+    }
+    const asset = await prisma.imageAsset.create({
+      data: {
+        ownerId: req.auth!.userId,
+        kind: 'AVATAR',
+        mimeType: storedType,
+        sizeBytes: stored.length,
+        data: new Uint8Array(stored),
+      },
+      select: { id: true },
+    });
+    const user = await prisma.user.update({
+      where: { id: req.auth!.userId },
+      data: { avatarUrl: imageUrlFor(req, asset.id) },
       select: { id: true, avatarUrl: true },
     });
     sendData(res, { user });
@@ -48,11 +115,10 @@ accountRouter.get(
     });
     if (!user) throw HttpError.notFound('That account does not exist.');
 
-    const [rideBookings, orders, reservations, housingRequests, reviews, favorites, cafeCodes, complaints, notifications, sessions, properties, restaurants, trips] =
+    const [rideBookings, orders, housingRequests, reviews, favorites, cafeCodes, complaints, notifications, sessions, properties, restaurants, trips] =
       await Promise.all([
         prisma.rideBooking.findMany({ where: { studentId: userId }, include: { trip: true }, orderBy: { createdAt: 'desc' } }),
         prisma.order.findMany({ where: { studentId: userId }, include: { restaurant: { select: { name: true } }, items: true }, orderBy: { createdAt: 'desc' } }),
-        prisma.reservation.findMany({ where: { studentId: userId }, include: { restaurant: { select: { name: true } } }, orderBy: { createdAt: 'desc' } }),
         prisma.housingRequest.findMany({ where: { studentId: userId }, include: { property: { select: { title: true } } }, orderBy: { createdAt: 'desc' } }),
         prisma.review.findMany({ where: { authorId: userId }, orderBy: { createdAt: 'desc' } }),
         prisma.favorite.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
@@ -116,10 +182,6 @@ accountRouter.get(
         reference: row.reference, status: row.status, total: amount(row.total), createdAt: iso(row.createdAt),
         place: row.restaurant?.name ?? null,
         items: row.items.map((item) => ({ title: item.titleSnapshot, quantity: item.quantity, unitPrice: amount(item.unitPrice) })),
-      })),
-      reservations: reservations.map((row) => ({
-        reference: row.reference, status: row.status, partySize: row.partySize, startsAt: iso(row.startsAt),
-        place: row.restaurant?.name ?? null, createdAt: iso(row.createdAt),
       })),
       housingRequests: housingRequests.map((row) => ({
         reference: row.reference, status: row.status, createdAt: iso(row.createdAt), unit: row.property?.title ?? null,
@@ -186,7 +248,7 @@ accountRouter.post(
        the email, the phone, the password, the student details, the pictures,
        the verification documents, the sessions, the notifications, the
        favourites and the codes. The financial record stays — orders, bookings,
-       reservations, cafe codes — pointing at a row that no longer says who it
+       cafe codes — pointing at a row that no longer says who it
        was, which is the anonymous reference a tax record needs. */
     const anonymous = {
       fullName: 'حساب مغلق',
@@ -234,7 +296,6 @@ accountRouter.post(
       /* What a shop, a driver or the tax record needs is kept: the bookings and
          orders this account made stay, with the account they belong to. */
       const orders = await tx.order.count({ where: { studentId: userId } });
-      const reservations = await tx.reservation.count({ where: { studentId: userId } });
       const rideBookings = await tx.rideBooking.count({ where: { studentId: userId } });
       await tx.auditLog.create({
         data: {
@@ -245,7 +306,7 @@ accountRouter.post(
           after: { role: user.role, reviewsHidden: reviews.count, restaurantsClosed: restaurants.count, propertiesHidden: properties.count, tripsCancelled: trips.count },
         },
       });
-      return { reviewsHidden: reviews.count, restaurantsClosed: restaurants.count, propertiesHidden: properties.count, tripsCancelled: trips.count, orders, reservations, rideBookings, documents: documents.count };
+      return { reviewsHidden: reviews.count, restaurantsClosed: restaurants.count, propertiesHidden: properties.count, tripsCancelled: trips.count, orders, rideBookings, documents: documents.count };
     });
 
     sendData(res, {
@@ -255,7 +316,7 @@ accountRouter.post(
         signedOut: true,
         erased: { documents: kept.documents, sessions: true, notifications: true, favorites: true, images: true },
         hidden: { reviews: kept.reviewsHidden, listings: kept.restaurantsClosed + kept.propertiesHidden, rides: kept.tripsCancelled },
-        kept: { orders: kept.orders, reservations: kept.reservations, rideBookings: kept.rideBookings },
+        kept: { orders: kept.orders, rideBookings: kept.rideBookings },
         note: 'The account is erased: name, email, phone, password, student details, pictures, documents, sessions and notifications are gone. Orders and bookings stay as a financial record, attached to an anonymous reference.',
       },
     });

@@ -123,7 +123,9 @@ try {
 
   /* ------------------------------------------ a platform page edit is audited too */
   {
-    const key = 'about';
+    /* A scratch page, never the public «about»: this test used to save its own
+       body over the page visitors read. */
+    const key = 'audit-scratch-page';
     const before = await call(adminToken, `/admin/pages`);
     check('the admin can read the platform pages', before.status === 200, String(before.status));
     const original = (before.body?.data?.pages ?? []).find((page) => page.key === key) ?? null;
@@ -145,6 +147,7 @@ try {
     check('the page event carries the new title', Boolean(event?.after?.titleAr), JSON.stringify(event?.after));
   }
 } finally {
+  await prisma.platformPage.deleteMany({ where: { key: 'audit-scratch-page' } }).catch(() => {});
   await prisma.auditLog.deleteMany({ where: { actorId: { in: made.users } } }).catch(() => {});
   await prisma.verificationRequest.deleteMany({ where: { id: { in: made.requests } } }).catch(() => {});
   await prisma.userSession.deleteMany({ where: { userId: { in: made.users } } }).catch(() => {});

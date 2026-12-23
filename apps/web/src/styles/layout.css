@@ -458,6 +458,37 @@
   color: var(--color-text);
 }
 
+/* The sign-out question, answered in place: no dialog to dismiss. */
+.sahl-dash__signout {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-muted);
+}
+
+.sahl-dash__signout-q {
+  font-size: var(--text-xs);
+  color: var(--color-text);
+}
+
+.sahl-dash__signout-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.sahl-dash__foot-link--danger {
+  color: var(--color-danger, #b42318);
+  font-weight: var(--weight-semibold);
+}
+
+.sahl-dash__foot-link--danger:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .sahl-dash__main {
   flex: 1;
   min-width: 0;
@@ -868,4 +899,170 @@
   .sahl-dash__previewas > span {
     display: none;
   }
+}
+
+/* The sign-out question as a small card over the page (owner, 23 Dec 2026). */
+.outdialog {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: rgb(4 30 23 / 0.42);
+  backdrop-filter: blur(2px);
+}
+
+.outdialog__card {
+  inline-size: min(420px, 100%);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg, #fff);
+  box-shadow: 0 24px 60px rgb(4 30 23 / 0.28);
+}
+
+.outdialog__title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.outdialog__body {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.outdialog__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
+}
+
+.outdialog__btn {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.outdialog__btn:hover {
+  background: var(--color-bg-muted);
+}
+
+.outdialog__btn--danger {
+  border-color: transparent;
+  background: var(--color-danger, #b42318);
+  color: #fff;
+}
+
+.outdialog__btn:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+/* The language switch: one button, a globe and the language you are reading. */
+.sahl-langbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border, #dfe5e1);
+  border-radius: 999px;
+  background: var(--color-bg, #fff);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sahl-langbtn:hover {
+  background: var(--color-bg-muted, #f2f5f3);
+  border-color: var(--color-primary, #0e7357);
+}
+
+.sahl-langbtn:focus-visible {
+  outline: 3px solid var(--color-primary, #0e7357);
+  outline-offset: 2px;
+}
+
+.sahl-langbtn__label {
+  line-height: 1;
+}
+
+@media (max-width: 520px) {
+  .sahl-langbtn { min-height: 40px; padding: 0 10px; }
+}
+
+.auth__headrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* The contact form: one card, two columns where there is room, one on a phone. */
+.contact-form {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  max-inline-size: 720px;
+}
+
+.contact-form__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.contact-form__message {
+  display: grid;
+  gap: 4px;
+}
+
+.contact-form__count {
+  justify-self: end;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.contact-form__problem {
+  color: var(--color-danger, #b42318);
+  font-size: var(--text-sm);
+}
+
+.contact-done {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  max-inline-size: 720px;
+}
+
+.contact-done__title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--color-primary, #0e7357);
+}
+
+.contact-done__ref {
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.contact-done__note {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 640px) {
+  .contact-form__row { grid-template-columns: 1fr; }
+  .contact-form, .contact-done { padding: var(--space-4); }
 }

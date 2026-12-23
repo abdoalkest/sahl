@@ -25,9 +25,9 @@
   align-items: center;
   gap: 1.25rem;
   padding: 1rem var(--pad);
-  background: rgba(255, 255, 255, 0.94);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  /* Opaque: a frosted bar let the page title smudge through as it scrolled
+     under the header, which reads as a rendering fault rather than a layer. */
+  background: var(--paper, #fff);
   border-block-end: 1px solid var(--line);
 }
 .ops__mark {
@@ -256,6 +256,7 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 :root[lang='ar'] .ops__rowwhen { letter-spacing: 0; text-transform: none; }
 .ops__rowtitle { font-size: var(--text-sm); font-weight: 600; line-height: 1.6; }
 .ops__rowmeta { font-size: var(--text-2xs); line-height: 1.7; color: var(--grey); margin-block-start: 0.15rem; }
+.ops__rowsub { opacity: 0.7; font-variant-numeric: tabular-nums; }
 .ops__rowend {
   display: flex;
   flex-wrap: wrap;
@@ -625,6 +626,15 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 .pages__row { display: grid; gap: 3px; min-inline-size: 0; }
 .pages__meta { display: block; font-size: 13px; color: var(--ink-soft, #6b6459); }
 
+.account__photo { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.account__photoimg { inline-size: 72px; block-size: 72px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+.account__photoempty {
+  display: inline-flex; align-items: center; justify-content: center;
+  inline-size: 72px; block-size: 72px; border-radius: 50%;
+  border: 1px dashed var(--line); color: var(--grey); font-size: var(--text-2xs); text-align: center;
+}
+.account__photo .ops__act { display: inline-flex; align-items: center; min-height: 44px; }
+
 .account__danger { display: grid; gap: 12px; max-inline-size: 420px; }
 .account__closed { display: grid; gap: 8px; }
 
@@ -646,7 +656,296 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 .ops__thread li { font-size: var(--text-sm, 0.9rem); line-height: 1.6; padding: 8px 12px; border-radius: 10px; max-inline-size: 60ch; }
 .ops__thread li.is-them { background: color-mix(in srgb, var(--ink-900, #101a16) 5%, transparent); justify-self: start; }
 .ops__thread li.is-us { background: color-mix(in srgb, var(--green-700, #15583f) 10%, transparent); justify-self: end; }
-.ops__recording { display: grid; gap: 8px; margin-block: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ink-900, #101a16) 10%, transparent); border-radius: 10px; }
+.ops__recording {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin-block: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ink-900, #101a16) 10%, transparent);
+  border-radius: 10px;
+}
+/* The player and the transcript each take their own line: side by side they
+   squeezed the label into a column two words wide. */
+.ops__recording > * { min-inline-size: 0; }
+.ops__recording label { display: grid; gap: 4px; font-size: var(--text-2xs); color: var(--grey); }
+.ops__recording textarea { inline-size: 100%; font: inherit; font-size: var(--text-sm); color: var(--ink); padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.ops__recording .ops__act { justify-self: start; }
 .ops__audio { inline-size: min(100%, 420px); }
 .ops__rowend select { min-inline-size: 7.5rem; }
 .ops__rowend { flex-wrap: wrap; gap: 6px; }
+
+/* The car queue under the document queue: same page, a different kind of file. */
+.vfy__cars { display: grid; gap: 8px; margin-block-start: 1.25rem; padding-block-start: 0.9rem; border-block-start: 1px solid var(--line); }
+.vfy__cars h2 { display: flex; align-items: center; font-family: var(--font-display); font-size: 1.05rem; margin: 0; }
+.vfy__carlist { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; }
+.vfy__car {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap;
+  padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: 14px; background: #fff;
+}
+.vfy__carmain { display: grid; gap: 0.2rem; min-inline-size: 0; }
+.vfy__caracts { display: grid; gap: 0.6rem; min-inline-size: min(100%, 320px); }
+.vfy__carlabel { display: grid; gap: 0.3rem; font-size: var(--text-2xs); color: var(--grey); }
+.vfy__carlabel input {
+  font: inherit; font-size: var(--text-sm); color: var(--ink);
+  padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; background: #fff;
+}
+.vfy__car .ops__muted { margin: 0.25rem 0 0; font-size: var(--text-2xs); color: var(--grey); }
+
+/* The reply row reads down the card: the box takes the width, the button sits
+   under it, instead of the two sharing a line and squeezing the box. */
+.owner-reply { display: grid; gap: 8px; margin-block-start: 10px; }
+.owner-reply .ops__field { display: grid; gap: 4px; }
+.owner-reply input { font: inherit; font-size: var(--text-sm); padding: 0.55rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; }
+.owner-reply button { justify-self: start; }
+
+/* A date the person reads in their own language: three selects, one line. */
+.sahl-datefield { display: grid; gap: 4px; min-inline-size: 0; }
+.sahl-datefield__label { font-size: var(--text-2xs); color: var(--grey); }
+.sahl-datefield__row { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px; }
+.sahl-datefield__row select {
+  font: inherit; font-size: var(--text-sm); color: var(--ink);
+  padding: 0.5rem 0.5rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; min-inline-size: 0;
+}
+
+/* A thread inside a desk panel: the same bubbles the student sees, a little
+   shorter so it does not push the rest of the column off the screen. */
+.housing-chat--panel { max-block-size: 20rem; padding: 0; }
+.housing-chat--panel li { font-size: var(--text-sm); }
+.housing-chat--panel li p { margin: 0; }
+
+/* A refusal that belongs to the button that did nothing: it sits directly
+   above it, not at the top of a long form. */
+.ops__note--bybtn { margin-block: 0.6rem 0.2rem; color: #8c2f2f; }
+
+/* A form is read across, not down: two fields on a laptop, three on a wide desk.
+   The auto-fit rule collapsed to one column inside the dashboards, which turned
+   "add an offer" into a long scroll (owner, 22 Dec 2026). */
+@media (min-width: 560px) {
+  .ops__form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ops__form .ops__form-wide,
+  .ops__form .ops__formfoot { grid-column: 1 / -1; }
+}
+@media (min-width: 1080px) {
+  .ops__form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* The sign-out question, answered where the button is (review, 23 Dec 2026). */
+.ops__outask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ops__outq {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.ops__out--danger {
+  color: var(--color-danger, #b42318);
+  font-weight: var(--weight-semibold);
+}
+
+.ops__out--danger:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* The read-only lists on the admin desk: orders, businesses, study spots.
+   A wide table scrolls inside its own box so the page never scrolls sideways. */
+.ops__table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+}
+.ops__table th {
+  text-align: start;
+  font-weight: 600;
+  color: var(--ink-70);
+  padding-block: 8px 10px;
+  padding-inline-end: 14px;
+  white-space: nowrap;
+  border-block-end: 1px solid var(--line-soft);
+}
+.ops__table td {
+  padding-block: 11px;
+  padding-inline-end: 14px;
+  vertical-align: top;
+  border-block-end: 1px solid var(--line-soft);
+}
+.ops__table tbody tr:last-child td {
+  border-block-end: 0;
+}
+.ops__tag {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  color: var(--ink-70);
+  background: var(--ink-25, #efece5);
+}
+
+/* The document button on the admin queue: a missing file is said in the row,
+   not in a new tab that 404s. */
+.vfy__docopen {
+  border: 1px solid var(--line-soft);
+  background: transparent;
+  border-radius: 8px;
+  padding: 3px 10px;
+  font: inherit;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.vfy__docopen:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.vfy__docerror {
+  margin-block-start: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fdf3e7;
+  color: #7a4a12;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* Hand-drawn SVG charts: no library, no horizontal scroll, a reserved height. */
+/* The chart is drawn on a 340x150 canvas, so its labels scale with it. Capping
+   the width keeps the type the same size on a wide screen as on a phone instead
+   of turning a 9px label into a 21px one (review, 23 Dec 2026). */
+.chart { inline-size: 100%; max-inline-size: 560px; }
+.chart__svg { inline-size: 100%; block-size: auto; display: block; }
+.chart__legend {
+  display: flex;
+  gap: 16px;
+  font-size: 0.82rem;
+  color: var(--ink-70);
+  margin-block-end: 6px;
+  flex-wrap: wrap;
+}
+.chart__legend i {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 3px;
+  margin-inline-end: 6px;
+}
+.chart__empty {
+  margin: 0;
+  padding: 22px 16px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--ink-60);
+  font-size: 0.9rem;
+}
+.barlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.barlist li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+}
+.barlist__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barlist__track { block-size: 8px; background: var(--ink-25, #efece5); border-radius: 999px; overflow: hidden; }
+.barlist__fill { display: block; block-size: 100%; background: var(--color-primary); border-radius: 999px; }
+.barlist__value { font-variant-numeric: tabular-nums; color: var(--ink-70); }
+
+/* The desk is a fixed-width app shell: a child that overshoots by a few pixels
+   used to give the whole page a horizontal scrollbar at 390. The shell clips,
+   and every list that is genuinely wide keeps its own scroller. */
+.sahl-dash { overflow-x: clip; }
+.ops__main, .ops__sec, .ops__grid > * { min-inline-size: 0; }
+
+/* Two actions side by side did not wrap, so their row pushed the whole page
+   ten pixels past the screen at 390 and the dashboard scrolled sideways. */
+.ops__rowacts { flex-wrap: wrap; max-inline-size: 100%; min-inline-size: 0; }
+.ops__act { max-inline-size: 100%; }
+.ops__row, .ops__list, .ops__sec { min-inline-size: 0; }
+
+/* Below 640 the three admin lists are cards, not a table: a seven-column table
+   on a phone cut the status column in half ("Nev", "Pre", "On t") and split a
+   name over three lines (review, 23 Dec 2026). Each row keeps its own box, and
+   every cell carries its own label. */
+@media (max-width: 640px) {
+  .ops__tablewrap { overflow-x: visible; }
+  .ops__table thead { display: none; }
+  .ops__table, .ops__table tbody { display: block; }
+  .ops__table tr {
+    display: block;
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-block-end: 10px;
+    background: #fff;
+  }
+  .ops__table td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 4px 0;
+    border: 0;
+    text-align: end;
+  }
+  .ops__table td::before {
+    content: attr(data-label);
+    color: var(--ink-60);
+    font-size: 0.8rem;
+    flex: 0 0 auto;
+  }
+}
+.ops__pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: var(--ink-25, #efece5);
+  color: var(--ink-80);
+}
+.ops__pill--new { background: #fdece0; color: #8a3d10; }
+.ops__pill--completed { background: #dcefe6; color: #0b5a44; }
+.ops__pill--cancelled { background: #ece9e3; color: #6b655c; }
+
+/* A long primary label inside a narrow action cell pushed ten pixels past the
+   screen at 390. The button shrinks and wraps instead. */
+.ops__act { display: flex; }
+.ops__act .sahl-btn,
+.ops__sec .sahl-btn {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+/* On a phone the name gets its own line and the bar sits under it: a truncated
+   "Koshary El N…" hid the branch the label was there to show (review,
+   23 Dec 2026). */
+@media (max-width: 560px) {
+  .barlist li { grid-template-columns: 1fr auto; row-gap: 4px; }
+  .barlist__label { grid-column: 1 / -1; white-space: normal; overflow: visible; text-overflow: clip; }
+  .barlist__track { grid-column: 1; }
+}
+
+/* The proof form sits inside a row, so it takes the whole width under it and
+   its fields stack instead of squeezing into the row's narrow end column. */
+.ops__form--proof {
+  grid-column: 1 / -1;
+  display: grid;
+  /* One field per line: the auto-fit grid put the note and the photo side by
+     side in a column too narrow for either. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  inline-size: 100%;
+  margin-block-start: 10px;
+  padding-block-start: 10px;
+  border-block-start: 1px dashed var(--line, #d8d2c6);
+}
+.ops__form--proof .ops__arow { justify-content: flex-start; }
+.ops__form--proof .ops__act--upload { justify-self: start; }

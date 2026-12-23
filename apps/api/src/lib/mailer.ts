@@ -1,33 +1,33 @@
 import { env } from '../env.js';
 import { logger } from './logger.js';
 
-type CodePurpose = 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET';
+type CodePurpose = 'EMAIL_VERIFICATION' | 'PASSWORD_RESET' | 'MFA_RECOVERY';
 
 type Lang = 'ar' | 'en';
 
 const SUBJECT: Record<Lang, Record<CodePurpose, string>> = {
   ar: {
     EMAIL_VERIFICATION: 'كود تأكيد بريدك في سهل',
-    PHONE_VERIFICATION: 'كود تأكيد موبايلك في سهل',
     PASSWORD_RESET: 'كود استعادة كلمة السر في سهل',
+    MFA_RECOVERY: 'كود استرجاع الدخول للوحة الإدارة',
   },
   en: {
     EMAIL_VERIFICATION: 'Confirm your email at SAHL',
-    PHONE_VERIFICATION: 'Confirm your mobile at SAHL',
     PASSWORD_RESET: 'Reset your SAHL password',
+    MFA_RECOVERY: 'Recover desk sign-in',
   },
 };
 
 const LINE: Record<Lang, Record<CodePurpose, string>> = {
   ar: {
     EMAIL_VERIFICATION: 'استخدم الكود ده لتأكيد بريدك في سهل.',
-    PHONE_VERIFICATION: 'استخدم الكود ده لتأكيد رقم موبايلك في سهل.',
     PASSWORD_RESET: 'استخدم الكود ده لتعيين كلمة سر جديدة في سهل.',
+    MFA_RECOVERY: 'استخدم الكود ده لاسترجاع الدخول للوحة الإدارة بعد انتهاء مهلة الأربعة وعشرين ساعة.',
   },
   en: {
     EMAIL_VERIFICATION: 'Use this code to confirm your email at SAHL.',
-    PHONE_VERIFICATION: 'Use this code to confirm your mobile at SAHL.',
     PASSWORD_RESET: 'Use this code to set a new password at SAHL.',
+    MFA_RECOVERY: 'Use this code to recover desk sign-in once the twenty-four hour waiting period is over.',
   },
 };
 

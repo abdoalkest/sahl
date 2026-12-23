@@ -67,7 +67,7 @@ try {
     });
     const profile = await prisma.driverProfile.create({ data: { userId, city: 'Tanta' }, select: { id: true } });
     const vehicle = await prisma.vehicle.create({
-      data: { driverProfileId: profile.id, make: 'Toyota', model: 'Corolla', plateNumber: plate(), color: 'WHITE', seats: 4, status: 'VERIFIED' },
+      data: { driverProfileId: profile.id, make: 'Toyota', model: 'Corolla', plateNumber: plate(), photoUrl: 'https://example.invalid/car.png', color: 'WHITE', seats: 4, status: 'VERIFIED' },
       select: { id: true },
     });
     const trip = await prisma.rideTrip.create({

@@ -43,7 +43,7 @@ async function post(token, path, body) {
   return { status: response.status, body: await response.json().catch(() => null) };
 }
 
-const made = { users: [], restaurants: [], reservations: [], complaints: [] };
+const made = { users: [], restaurants: [], orders: [], complaints: [] };
 const tag = randomUUID().slice(0, 8);
 
 try {
@@ -63,16 +63,21 @@ try {
   })).id;
   made.restaurants.push(restaurantId);
 
-  const reservation = await prisma.reservation.create({
-    data: { reference: `CR-${tag}`, restaurantId, studentId, partySize: 2, startsAt: new Date(Date.now() + 3 * 3600_000), contactPhone: '+201000000000', status: 'REQUESTED' },
+  /* Two writes racing on the same row: two decisions on one order. */
+  const studentUser = await prisma.user.findFirstOrThrow({ where: { id: studentId }, select: { id: true } });
+  const order = await prisma.order.create({
+    data: {
+      reference: `CO-${tag}`, studentId: studentUser.id, restaurantId, fulfillmentType: 'PICKUP',
+      subtotal: '30.00', deliveryFee: '0.00', total: '30.00', status: 'NEW',
+    },
     select: { id: true },
   });
-  made.reservations.push(reservation.id);
+  made.orders.push(order.id);
 
   const ownerToken = await sessionFor(ownerId);
   const [a, b] = await Promise.all([
-    post(ownerToken, `/provider/reservations/${reservation.id}/decision`, { decision: 'ACCEPT' }),
-    post(ownerToken, `/provider/reservations/${reservation.id}/decision`, { decision: 'ACCEPT' }),
+    post(ownerToken, `/provider/orders/${order.id}/accept`, {}),
+    post(ownerToken, `/provider/orders/${order.id}/accept`, {}),
   ]);
   const codes = [a.status, b.status].sort();
   check('two decisions at once: one wins, one is refused', codes[0] === 200 && codes[1] === 409, codes.join('/'));
@@ -95,8 +100,8 @@ try {
     `${complaintCodes.join('/')} ${JSON.stringify(c.body?.error?.message ?? d.body?.error?.message ?? '')}`,
   );
 } finally {
-  await prisma.reservationStatusEvent.deleteMany({ where: { reservationId: { in: made.reservations } } }).catch(() => {});
-  await prisma.reservation.deleteMany({ where: { id: { in: made.reservations } } }).catch(() => {});
+  await prisma.orderItem.deleteMany({ where: { orderId: { in: made.orders } } }).catch(() => {});
+  await prisma.order.deleteMany({ where: { id: { in: made.orders } } }).catch(() => {});
   await prisma.complaint.deleteMany({ where: { id: { in: made.complaints } } }).catch(() => {});
   await prisma.auditLog.deleteMany({ where: { actorId: { in: made.users } } }).catch(() => {});
   await prisma.restaurant.deleteMany({ where: { id: { in: made.restaurants } } }).catch(() => {});

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, type StudentOptionRow } from '../../lib/api';
 import { formatDay } from '../../lib/format';
@@ -124,7 +125,7 @@ export function StudentChoices() {
                 <p className="day__choicetitle">{L(entry.title[0], entry.title[1])}</p>
                 {latest && (
                   <span className="day__choicechip">
-                    {STATUS[latest.status][locale === 'ar' ? 0 : 1]}
+                    {(STATUS[latest.status] ?? [latest.status, latest.status])[locale === 'ar' ? 0 : 1]}
                   </span>
                 )}
               </div>
@@ -135,6 +136,19 @@ export function StudentChoices() {
               </p>
               {latest && <p className="day__choicedate">{formatDay(latest.createdAt, locale)}</p>}
 
+              {/* An approval with nowhere to go is a dead end: the desk says
+                  "finish your verification" and the card hands over the door. */}
+              {latest?.status === 'APPROVED' && entry.kind !== 'PLACE' && (
+                <Link
+                  className="day__choicego"
+                  to={entry.kind === 'HOUSING' ? '/dashboard/property' : '/dashboard/driver'}
+                >
+                  {entry.kind === 'HOUSING'
+                    ? L('افتح لوحة العقارات', 'Open the property area')
+                    : L('افتح لوحة السواقة', 'Open the driver area')}
+                </Link>
+              )}
+
               {open === entry.kind ? (
                 <form
                   className="day__choiceform"
@@ -142,7 +156,8 @@ export function StudentChoices() {
                     event.preventDefault();
                     void submit(entry.kind);
                   }}
-                >
+            noValidate
+          >
                   {entry.needsPlace && (
                     <div className="day__choicepair">
                       <label className="day__choicelabel">

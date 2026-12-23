@@ -74,6 +74,7 @@ export function StudySpotsPanel() {
   const [spots, setSpots] = useState<StudySpotRow[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [publishing, setPublishing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -118,7 +119,7 @@ export function StudySpotsPanel() {
       if (draft.id) {
         const result = await api.updateStudySpot(draft.id, body);
         setSpots((rows) => (rows ?? []).map((row) => (row.id === result.spot.id ? result.spot : row)));
-        setNotice(L('اتحفظ. النشر قرار الإدارة.', 'Saved. Publishing is the admin’s call.'));
+        setNotice(L('اتحفظ. تنشره إنت لما يكون جاهز.', 'Saved. You publish it when it is ready.'));
       } else {
         const result = await api.addStudySpot(body);
         const row: StudySpotRow = {
@@ -135,7 +136,7 @@ export function StudySpotsPanel() {
           status: result.spot.status,
         };
         setSpots((rows) => [row, ...(rows ?? [])]);
-        setNotice(L('المكان اتضاف كمسودة، ومستني موافقة الإدارة.', 'The place is saved as a draft and waits for the admin.'));
+        setNotice(L('المكان اتضاف كمسودة. ضيف صورة وانشره عشان الطلبة يشوفوه.', 'The place is saved as a draft. Add a photo and publish it so students can see it.'));
       }
       setDraft(null);
     } catch (caught) {
@@ -144,6 +145,27 @@ export function StudySpotsPanel() {
       setBusy(false);
     }
   };
+
+  async function publish(spot: StudySpotRow) {
+    setPublishing(spot.id);
+    setNotice(null);
+    setError(null);
+    try {
+      await api.publishStudySpot(spot.id);
+      setSpots((rows) => (rows ?? []).map((row) => (row.id === spot.id ? { ...row, status: 'PUBLISHED' } : row)));
+      setNotice(L('المكان اتنشر وظهر للطلبة.', 'The place is published and students can see it.'));
+    } catch (caught) {
+      setError(
+        caught instanceof ApiRequestError && caught.code === 'PHOTO_REQUIRED'
+          ? L('ضيف صورة للمكان الأول، وبعدها انشر.', 'Add a photo of the place first, then publish.')
+          : caught instanceof ApiRequestError
+            ? caught.message
+            : L('النشر ما تمّش.', 'Publishing did not go through.'),
+      );
+    } finally {
+      setPublishing(null);
+    }
+  }
 
   return (
     <div>
@@ -160,21 +182,33 @@ export function StudySpotsPanel() {
               <div>
                 <div className="ops__rowtitle">{locale === 'en' && spot.nameEn ? spot.nameEn : spot.name}</div>
                 <div className="ops__rowmeta">
-                  {spot.area} · {L('مسودة', 'Draft')}
-                  {spot.status === 'PUBLISHED' ? L(' · منشور', ' · Published') : ''}
+                  {spot.area} ·{' '}
+                  {spot.status === 'PUBLISHED' ? L('منشور', 'Published') : spot.status === 'SUSPENDED' ? L('موقوف', 'Stopped') : L('مسودة', 'Draft')}
                 </div>
               </div>
-              <button
-                type="button"
-                className="ops__act"
-                onClick={() => {
-                  setDraft(draftOf(spot));
-                  setNotice(null);
-                  setError(null);
-                }}
-              >
-                {L('تعديل', 'Edit')}
-              </button>
+              <div className="ops__rowend">
+                {spot.status !== 'PUBLISHED' && (
+                  <button
+                    type="button"
+                    className="ops__act ops__act--solid"
+                    disabled={publishing === spot.id}
+                    onClick={() => void publish(spot)}
+                  >
+                    {publishing === spot.id ? L('بنشر…', 'Publishing…') : L('انشر المكان', 'Publish it')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ops__act"
+                  onClick={() => {
+                    setDraft(draftOf(spot));
+                    setNotice(null);
+                    setError(null);
+                  }}
+                >
+                  {L('تعديل', 'Edit')}
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -190,7 +224,8 @@ export function StudySpotsPanel() {
             event.preventDefault();
             void save();
           }}
-        >
+            noValidate
+          >
           <label>
             {L('اسم المكان', 'Place name')}
             <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required minLength={2} maxLength={120} />

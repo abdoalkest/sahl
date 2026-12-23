@@ -95,14 +95,10 @@ function Settings() {
               <div>
                 <dt>{ar ? 'حالة التوثيق' : 'Verification'}</dt>
                 <dd>
-                  {state.profile.emailVerified && (state.profile.role === 'STUDENT' || state.profile.phoneVerified)
-                    ? state.profile.role === 'STUDENT'
-                      ? ar
-                        ? 'البريد مؤكد'
-                        : 'Email confirmed'
-                      : ar
-                        ? 'البريد والموبايل مؤكدين'
-                        : 'Email and mobile confirmed'
+                  {state.profile.emailVerified
+                    ? ar
+                      ? 'البريد مؤكد'
+                      : 'Email confirmed'
                     : ar
                       ? 'فيه بيانات لسه مش مؤكدة'
                       : 'Something is not confirmed yet'}
@@ -120,7 +116,7 @@ function Settings() {
             </div>
           </section>
 
-          <form className="settings__block" onSubmit={save} aria-labelledby="settings-form">
+          <form className="settings__block" onSubmit={save} aria-labelledby="settings-form" noValidate>
             <h2 id="settings-form">{ar ? 'تعديل بسيط' : 'Quick edit'}</h2>
             <Input name="fullName" label={ar ? 'الاسم' : 'Name'} defaultValue={state.profile.fullName} minLength={3} maxLength={80} required />
             <Select name="preferredLocale" label={ar ? 'لغة الواجهة' : 'Interface language'} defaultValue={state.profile.preferredLocale} onChange={(event) => setLocale(event.target.value === 'EN' ? 'en' : 'ar')}>

@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import sharp from 'sharp';
 
 /* A test reads the same database the API uses: from the environment in CI,
    from the gitignored .env on a machine. */
@@ -99,8 +100,13 @@ try {
 
   const served = await fetch(good.body.data.image.url, { headers: { origin: ORIGIN } });
   const servedBytes = Buffer.from(await served.arrayBuffer());
-  check('the image comes back from its own row', served.status === 200 && servedBytes.equals(PNG), `${served.status} ${servedBytes.length}`);
-  check('the served type is the stored type', served.headers.get('content-type') === 'image/png', served.headers.get('content-type'));
+  /* The bytes that come back are the ones this process wrote, not the ones that
+     were sent: every upload is decoded and re-encoded (see image-reencode.mjs).
+     What matters here is that the row serves its own picture, and that it is
+     still the same picture. */
+  const servedMeta = await sharp(servedBytes).metadata();
+  check('the image comes back from its own row', served.status === 200 && servedMeta.width === 1 && servedMeta.height === 1, `${served.status} ${servedBytes.length} ${servedMeta.width}x${servedMeta.height}`);
+  check('the served type is the stored type', served.headers.get('content-type') === 'image/webp', served.headers.get('content-type'));
   check('the image is cached hard', (served.headers.get('cache-control') ?? '').includes('immutable'), served.headers.get('cache-control'));
 
   const pdf = await upload(tokenOwner, Buffer.from('%PDF-1.4 not an image'), 'application/pdf');
@@ -151,7 +157,7 @@ try {
   check('an unknown image is a 404', unknown.status === 404, unknown.status);
 
   const stored = await prisma.imageAsset.findUniqueOrThrow({ where: { id: assetId }, select: { ownerId: true, sizeBytes: true, kind: true } });
-  check('the image is tied to whoever uploaded it', stored.ownerId === owner && stored.sizeBytes === PNG.length && stored.kind === 'PROPERTY', JSON.stringify(stored));
+  check('the image is tied to whoever uploaded it', stored.ownerId === owner && stored.sizeBytes > 0 && stored.kind === 'PROPERTY', JSON.stringify(stored));
 } finally {
   await prisma.propertyImage.deleteMany({ where: { propertyId: { in: made.properties } } }).catch(() => {});
   await prisma.property.deleteMany({ where: { id: { in: made.properties } } }).catch(() => {});

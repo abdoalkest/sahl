@@ -214,3 +214,74 @@
   .auth__brand { display: none; }
   .auth__panel { padding: var(--space-6) var(--space-5) var(--space-8); }
 }
+
+/* The account form, on one column. The owner read the split screen as a long
+   page with an ugly panel on the left, so the panel is gone here and the form
+   is compact: one field under the other, tight enough to read in one look
+   (22 Dec 2026). */
+.auth--bare { grid-template-columns: minmax(0, 1fr); background: var(--white); }
+.auth--bare .auth__panel {
+  max-width: 560px;
+  gap: var(--space-4);
+  padding-block: var(--space-6);
+  justify-content: flex-start;
+}
+.auth--bare .auth__title { font-size: clamp(1.5rem, 1.1rem + 1vw, 1.9rem); }
+.auth--bare .auth__subtitle { font-size: var(--text-sm); }
+.auth--bare .auth__body { gap: var(--space-4); }
+.auth--bare .auth__form { gap: var(--space-3); }
+.auth--bare .auth__grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.auth--bare .auth__roles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.auth--bare .auth__role { padding: var(--space-3); }
+.auth--bare .auth__role-blurb { font-size: 11px; }
+.auth--bare .auth__section-label { padding-block: var(--space-3) 0; }
+
+/* The account form keeps its picture panel and its two columns, but it has to
+   fit on one screen: the owner asked for the side panel back and a shorter page
+   (22 Dec 2026). */
+.auth--compact .auth__panel {
+  max-width: 620px;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  justify-content: flex-start;
+}
+.auth--compact .auth__title { font-size: clamp(1.4rem, 1rem + 0.9vw, 1.75rem); }
+.auth--compact .auth__subtitle { font-size: var(--text-sm); }
+.auth--compact .auth__body { gap: var(--space-2); }
+.auth--compact .auth__form { gap: var(--space-2); }
+.auth--compact .auth__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.auth--compact .auth__roles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.auth--compact .auth__role { padding: var(--space-2) var(--space-3); }
+.auth--compact .auth__role-blurb { display: none; }
+.auth--compact .auth__section-label { padding-block: var(--space-2) 0; }
+.auth--compact .sahl-input__control { min-height: 40px; }
+
+/* On a phone, two columns of fields are two columns of squeezed text, and the
+   submit button wraps onto two lines. One column, one line (review, 22 Dec 2026). */
+@media (max-width: 520px) {
+  .auth--compact .auth__grid { grid-template-columns: minmax(0, 1fr); }
+  .auth--compact .auth__roles { grid-template-columns: minmax(0, 1fr); }
+  .auth--compact .auth__form .sahl-btn,
+  .auth--compact .auth__submit { inline-size: 100%; white-space: nowrap; }
+}
+
+/* Show or hide the password, inside the field where the eye expects it. */
+/* The eye inside the field: an icon, no words, no border (owner, 22 Dec 2026). */
+.auth__reveal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--green-800);
+  opacity: 0.75;
+  cursor: pointer;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+.auth__reveal:hover { opacity: 1; background: rgba(13, 75, 60, 0.07); }
+.auth__reveal:focus-visible { outline: 2px solid var(--green-700, #0d4b3c); outline-offset: 2px; opacity: 1; }
+.auth__reveal svg { display: block; }

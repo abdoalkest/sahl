@@ -269,7 +269,7 @@ export function DashboardPage({ role }: { role: Role }) {
             {account?.role === 'STUDENT' ? '' : `${t('dash.verificationState')}: `}
             {verificationLabel}
           </Badge>
-          {(!account?.emailVerified || (account?.role !== 'STUDENT' && !account?.phoneVerified)) && (
+          {!account?.emailVerified && (
             <Badge tone="warning" dot>
               {locale === 'ar' ? 'فيه بيانات مش مؤكدة' : 'Some details are not confirmed'}
             </Badge>

@@ -87,7 +87,7 @@ export function AdminPagesPanel() {
                 <b>{L(item.ar, item.en)}</b>
                 <small className="pages__meta">
                   {page
-                    ? L(`اتعدلت ${new Date(page.updatedAt).toLocaleDateString('ar-EG')}`, `edited ${new Date(page.updatedAt).toLocaleDateString('en-GB')}`)
+                    ? L(`اتعدلت ${new Date(page.updatedAt).toLocaleDateString('ar-EG-u-nu-latn')}`, `edited ${new Date(page.updatedAt).toLocaleDateString('en-GB')}`)
                     : L('لسه بالنسخة الافتراضية', 'still the written default')}
                 </small>
               </div>
@@ -108,7 +108,8 @@ export function AdminPagesPanel() {
             event.preventDefault();
             void save();
           }}
-        >
+            noValidate
+          >
           <h3 className="pages__title">{L(KEYS.find((item) => item.key === open)?.ar ?? '', KEYS.find((item) => item.key === open)?.en ?? '')}</h3>
           <label className="ops__field">
             <span>{L('العنوان بالعربي', 'Arabic title')}</span>

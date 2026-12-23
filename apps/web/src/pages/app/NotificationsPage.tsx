@@ -21,18 +21,24 @@ const TYPES: Record<string, [string, string]> = {
 
 function when(iso: string, locale: string): string {
   const date = new Date(iso);
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { numeric: 'auto' });
+  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { numeric: 'auto' });
   const minutes = Math.round((date.getTime() - Date.now()) / 60000);
   if (Math.abs(minutes) < 60) return rtf.format(minutes, 'minute');
   const hours = Math.round(minutes / 60);
   if (Math.abs(hours) < 24) return rtf.format(hours, 'hour');
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeZone: 'Africa/Cairo' }).format(date);
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeZone: 'Africa/Cairo' }).format(date);
 }
 
 function Notifications() {
   const { locale } = useLocale();
   const ar = locale === 'ar';
-  const { user } = useAuth();
+  /* A session that is still being read is not a session that is missing: the
+     page used to ask a signed-in student to sign in for the first second it was
+     open, which is the wrong answer said confidently (deploy review, 23 Dec
+     2026). */
+  const { state: authState } = useAuth();
+  const user = authState.status === 'signedIn' ? authState.me.user : null;
+  const sessionPending = authState.status === 'loading';
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; rows?: NotificationRow[]; unread?: number; message?: string }>({ status: 'loading' });
 
   useEffect(() => {
@@ -45,6 +51,14 @@ function Notifications() {
       alive = false;
     };
   }, []);
+
+  if (sessionPending) {
+    return (
+      <div className="container page-body">
+        <LoadingState label={ar ? 'بنقرا حسابك…' : 'Reading your account…'} />
+      </div>
+    );
+  }
 
   if (!user) {
     return (

@@ -126,7 +126,7 @@ export function CafeCodesPanel({ scope }: { scope: 'student' | 'cafe' }) {
       </div>
 
       {scope === 'cafe' && (
-        <form className="ops__row" onSubmit={redeem}>
+        <form className="ops__row" onSubmit={redeem} noValidate>
           <label className="ops__field">
             <span>{L('كود الطالب', 'The student code')}</span>
             <input name="code" dir="ltr" required minLength={4} maxLength={12} placeholder="ABCD2345" />

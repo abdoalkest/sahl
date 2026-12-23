@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { SERVICE_CATALOGUE } from '@sahl/shared';
 import { SERVICE_ICONS } from '../../components/icons';
-import { Logo } from '../../components/layout/Shell';
+import { LanguageToggle, Logo } from '../../components/layout/Shell';
 import { useLocale } from '../../i18n/LocaleContext';
 
 type Copy = readonly [string, string];
@@ -17,20 +17,31 @@ export function AuthLayout({
   children,
   footer,
   wide = false,
+  bare = false,
+  compact = false,
 }: {
   title: string;
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** No brand panel: one column. */
+  bare?: boolean;
+  /** Two columns kept, but the form is packed so it fits one screen. */
+  compact?: boolean;
 }) {
   const { locale, pick } = useLocale();
   const tx = (value: Copy) => value[locale === 'ar' ? 0 : 1];
   return (
-    <div className="auth">
+    <div className={`auth${bare ? ' auth--bare' : ''}${compact ? ' auth--compact' : ''}`}>
       <div className={`auth__panel ${wide ? 'auth__panel--wide' : ''}`}>
         <header className="auth__head">
-          <Logo size="sm" />
+          <div className="auth__headrow">
+            <Logo size="sm" />
+            {/* The sign-in page is where a lost visitor lands first, so the
+                language switch is here too (owner, 23 Dec 2026). */}
+            <LanguageToggle compact />
+          </div>
           <h1 className="auth__title">{title}</h1>
           {subtitle && <p className="auth__subtitle">{subtitle}</p>}
         </header>
@@ -38,7 +49,7 @@ export function AuthLayout({
         {footer && <footer className="auth__foot">{footer}</footer>}
       </div>
 
-      <aside className="auth__brand" aria-hidden="true">
+      {!bare && <aside className="auth__brand" aria-hidden="true">
         <div className="auth__brand-top">
           <span className="auth__brand-dot" />
           {tx(['سهل · طنطا', 'SAHL · Tanta'])}
@@ -67,7 +78,7 @@ export function AuthLayout({
             'Four services, one account, and clear rules for every role.',
           ])}
         </p>
-      </aside>
+      </aside>}
     </div>
   );
 }
@@ -81,18 +92,19 @@ export function FormError({ message }: { message: string | null }) {
   );
 }
 
-export function DevCodeNote({ codes }: { codes: { email?: string; phone?: string; reset?: string } }) {
+export function DevCodeNote({ codes }: { codes: { email?: string; reset?: string } }) {
   const { locale } = useLocale();
   const tx = (value: Copy) => value[locale === 'ar' ? 0 : 1];
   const entries = Object.entries(codes).filter(([, value]) => Boolean(value));
-  if (entries.length === 0) return null;
+  /* A development aid, not a product screen: it exists only in a dev build. */
+  if (!import.meta.env.DEV || entries.length === 0) return null;
   return (
     <div className="auth__devnote">
       <strong>{tx(['كود للتجربة المحلية فقط', 'Local development code only'])}</strong>
       <p>
         {tx([
-          'مفيش مزود بريد أو رسائل متوصل في النسخة دي، فالكود بيظهر هنا بدل ما يتبعت. في الإنتاج لازم يتبعت على البريد أو الموبايل.',
-          'No mail or SMS provider is connected in this build, so the code appears here instead of being sent. In production it must go out by email or SMS.',
+          'مفيش مزود بريد متوصل في النسخة دي، فالكود بيظهر هنا بدل ما يتبعت. في الإنتاج بيتبعت على بريد الحساب بس.',
+          'No mail provider is connected in this build, so the code appears here instead of being sent. In production it goes out by email; there is no text message path.',
         ])}
       </p>
       <ul>

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { SafeImage } from '../../components/ui/SafeImage';
 import { placeLabel } from '../../lib/places';
 import type { OfferCard, PropertyCard, StudySpotCard, TripCard } from '@sahl/shared';
 import {
@@ -14,21 +15,39 @@ import { Badge } from '../../components/ui/primitives';
 
 /** Result cards. Every field is a real database value; nothing is filled in. */
 
+/* A listing with no title of its own used to print a dash where the name goes.
+   A dash is not a name: the card says what the thing is instead
+   (review, 22 Dec 2026). */
+const blank = (value: string | null | undefined) => !value || value.trim() === '' || value.trim() === '—';
+
 export function PropertyResultCard({ item }: { item: PropertyCard }) {
   const { t, pick, locale } = useLocale();
   return (
     <Link to={`/housing/${item.id}`} className="result-card">
       {item.imageUrl ? (
-        <img className="result-card__media" src={item.imageUrl} alt={item.title} loading="lazy" />
+        <SafeImage src={item.imageUrl} alt={item.title} className="result-card__media" />
       ) : (
         <div className="result-card__media" aria-hidden="true" />
       )}
       <div className="result-card__body">
-        <h3 className="result-card__title">{item.title}</h3>
+                <h3 className="result-card__title">
+          {String(item.id).startsWith('demo-') && (
+            <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>
+          )}
+          {blank(item.title)
+            ? item.area
+              ? locale === 'ar' ? `وحدة في ${placeLabel(item.area, locale)}` : `A home in ${placeLabel(item.area, locale)}`
+              : locale === 'ar' ? 'وحدة للسكن' : 'A home'
+            : item.title}
+        </h3>
         <div className="result-card__meta">
           <MapPinIcon size={14} />
-          <span>{item.area ?? '—'}</span>
-          <span>·</span>
+          {item.area && (
+            <>
+              <span>{placeLabel(item.area, locale)}</span>
+              <span>·</span>
+            </>
+          )}
           <span>{pick(PROPERTY_TYPE_LABELS[item.propertyType] ?? { ar: '', en: '' })}</span>
           <span>·</span>
           <span>{pick(FURNISHING_LABELS[item.furnishing] ?? { ar: '', en: '' })}</span>
@@ -44,7 +63,7 @@ export function PropertyResultCard({ item }: { item: PropertyCard }) {
 export function TripResultCard({ item }: { item: TripCard }) {
   const { t, locale } = useLocale();
   const depart = new Date(item.departAt);
-  const dateLabel = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+  const dateLabel = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     timeZone: 'Africa/Cairo',
     weekday: 'short',
     day: 'numeric',
@@ -59,7 +78,10 @@ export function TripResultCard({ item }: { item: TripCard }) {
         <Badge tone="info" dot>
           {dateLabel}
         </Badge>
-        <h3 className="result-card__title">
+                <h3 className="result-card__title">
+          {String(item.id).startsWith('demo-') && (
+            <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>
+          )}
           {placeLabel(item.originLabel, locale)} {locale === 'ar' ? 'إلى' : 'to'} {placeLabel(item.destinationLabel, locale)}
         </h3>
         <div className="result-card__meta">
@@ -89,16 +111,25 @@ export function StudySpotResultCard({ item }: { item: StudySpotCard }) {
   return (
     <Link to={`/study-spots/${item.id}`} className="result-card">
       {item.imageUrl ? (
-        <img className="result-card__media" src={item.imageUrl} alt={item.name} loading="lazy" />
+        <SafeImage src={item.imageUrl} alt={item.name} className="result-card__media" />
       ) : (
         <div className="result-card__media" aria-hidden="true" />
       )}
       <div className="result-card__body">
-        <h3 className="result-card__title">{item.name}</h3>
+                <h3 className="result-card__title">
+          {String(item.id).startsWith('demo-') && (
+            <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>
+          )}
+          {blank(item.name) ? (locale === 'ar' ? 'مكان مذاكرة' : 'A study spot') : item.name}
+        </h3>
         <div className="result-card__meta">
           <MapPinIcon size={14} />
-          <span>{item.area ?? '—'}</span>
-          <span>·</span>
+          {item.area && (
+            <>
+              <span>{placeLabel(item.area, locale)}</span>
+              <span>·</span>
+            </>
+          )}
           <span>{pick(STUDY_SPOT_CATEGORY_LABELS[item.category] ?? { ar: '', en: '' })}</span>
         </div>
         {item.priceFrom && (
@@ -116,25 +147,33 @@ export function OfferResultCard({ item }: { item: OfferCard }) {
   return (
     <Link to={`/offers/${item.id}`} className="offer-card">
       {item.imageUrl ? (
-        <img className="offer-card__thumb" src={item.imageUrl} alt={item.title} loading="lazy" />
+        <SafeImage src={item.imageUrl} alt={item.title} className="offer-card__thumb" />
       ) : (
         <div className="offer-card__thumb" aria-hidden="true" />
       )}
       <div className="offer-card__body">
-        <p className="offer-card__title">{item.title}</p>
+        <p className="offer-card__title">
+          {blank(item.title)
+            ? item.providerName
+              ? locale === 'ar' ? `عرض من ${item.providerName}` : `An offer from ${item.providerName}`
+              : locale === 'ar' ? 'عرض طلابي' : 'A student offer'
+            : item.title}
+        </p>
         <p className="offer-card__meta">
           {item.providerName} ·{' '}
           {pick(BUSINESS_TYPE_LABELS[item.businessType as keyof typeof BUSINESS_TYPE_LABELS] ?? { ar: '', en: '' })}
         </p>
         {item.price && (
           <p className="offer-card__price">
-            {item.priceBefore && (
+            {/* A "was" price that equals the price is not a saving: it is the same
+                number twice (review, 22 Dec 2026). */}
+            {item.priceBefore && Number(item.priceBefore) > Number(item.price) && (
               <s className="offer-card__was">
                 {locale === 'ar' ? 'كان' : 'was'} {formatMoney(item.priceBefore, locale)}
               </s>
             )}
             <span className="offer-card__now">
-              {item.priceBefore ? (locale === 'ar' ? 'دلوقتي ' : 'now ') : ''}
+              {item.priceBefore && Number(item.priceBefore) > Number(item.price) ? (locale === 'ar' ? 'دلوقتي ' : 'now ') : ''}
               {formatMoney(item.price, locale)}
             </span>
           </p>
@@ -146,7 +185,7 @@ export function OfferResultCard({ item }: { item: OfferCard }) {
         )}
         {item.endsAt && (
           <p className="offer-card__meta">
-            <ClockIcon size={12} /> {new Date(item.endsAt).toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-GB')}
+            <ClockIcon size={12} /> {new Date(item.endsAt).toLocaleDateString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')}
           </p>
         )}
         <span className="sr-only">{t('offers.viewAll')}</span>

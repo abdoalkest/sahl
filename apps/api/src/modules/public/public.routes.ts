@@ -9,6 +9,20 @@ import { loadPublicHome } from './public.service.js';
 export const publicRouter: Router = Router();
 
 /** The service catalogue is static configuration, so it needs no database. */
+/* The few numbers a page needs before it can render a price honestly. One
+   place sets them; every page reads the same value (owner, 23 Dec 2026). */
+publicRouter.get(
+  '/settings',
+  asyncHandler(async (_req, res) => {
+    const prisma = getPrisma();
+    const rows = prisma
+      ? await prisma.platformSetting.findMany({ where: { key: { in: ['student_discount_percent'] } } })
+      : [];
+    const percent = Number(rows.find((row) => row.key === 'student_discount_percent')?.value ?? 10);
+    sendData(res, { studentDiscountPercent: Number.isFinite(percent) && percent >= 0 && percent <= 90 ? percent : 10 });
+  }),
+);
+
 publicRouter.get('/services', (_req, res) => {
   sendData(res, { services: SERVICE_CATALOGUE });
 });
@@ -39,7 +53,7 @@ publicRouter.get(
 
 import { z } from 'zod';
 import { sensitiveLimit } from '../../lib/rate-limit.js';
-import { catalogSchema, serviceSchema, loadCatalog } from './catalog.js';
+import { catalogSchema, serviceSchema, countCatalog, loadCatalog } from './catalog.js';
 
 /**
  * The bytes of an uploaded image. Public on purpose: it is a photo of a flat or
@@ -77,7 +91,14 @@ publicRouter.get('/catalog/:service{/:id}', asyncHandler(async (req, res) => {
   catch { throw HttpError.databaseUnavailable(); }
   if (id && !result.items[0]) throw HttpError.notFound();
   res.setHeader('Cache-Control','no-store');
-  sendData(res, id ? result.items[0] : result);
+  /* The page holds at most one screenful; the heading says how many there are in
+     all, counted by the same function the front page uses, so the two numbers are
+     the same number (review, 23 Dec 2026). */
+  if (id) sendData(res, result.items[0]);
+  else {
+    const total = await countCatalog(prisma, service.data).catch(() => result.items.length);
+    sendData(res, { ...result, total });
+  }
 }));
 
 /**
@@ -107,7 +128,16 @@ publicRouter.get(
   }),
 );
 
-const contactSchema = z.object({fullName:z.string().trim().min(2).max(100),email:z.email().max(254),topic:z.enum(['GENERAL','SUPPORT','PARTNERSHIP','PRIVACY']),message:z.string().trim().min(10).max(2000),website:z.literal('').optional(),restaurantId:z.string().trim().min(1).max(40).optional().nullable()}).strict();
+const contactSchema = z.object({
+  fullName: z.string().trim().min(2).max(100),
+  email: z.email().max(254),
+  /* Optional, and only an Egyptian mobile when it is there. */
+  phone: z.string().trim().regex(/^\+20(10|11|12|15)\d{8}$/).optional(),
+  topic: z.enum(['COMPLAINT', 'GENERAL', 'SUPPORT', 'PARTNERSHIP', 'PRIVACY', 'SUGGESTION']),
+  message: z.string().trim().min(20).max(2000),
+  website: z.literal('').optional(),
+  restaurantId: z.string().trim().min(1).max(40).optional().nullable(),
+}).strict();
 publicRouter.post('/contact', sensitiveLimit({ windowMs: 60 * 60_000, limit: 3, name: 'contact' }), asyncHandler(async (req,res) => {
   if (req.get('sec-fetch-site') === 'cross-site') throw new HttpError(403,'FORBIDDEN','Cross-site requests are not permitted.');
   if (!req.is('application/json')) throw HttpError.validation(null);
@@ -122,9 +152,13 @@ publicRouter.post('/contact', sensitiveLimit({ windowMs: 60 * 60_000, limit: 3, 
     const place = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { id: true } });
     about = place?.id ?? null;
   }
-  try { await prisma.contactMessage.create({data:{...data,restaurantId:about},select:{id:true}}); }
+  let created: { id: string; createdAt: Date };
+  try { created = await prisma.contactMessage.create({ data: { ...data, restaurantId: about }, select: { id: true, createdAt: true } }); }
   catch { throw HttpError.databaseUnavailable(); }
-  sendData(res,{received:true},201);
+  /* The reference is the row's own id, so the number a person is given is a
+     number the desk can find: no second column, nothing to keep in step. */
+  const reference = `SAHL-C-${created.id.slice(-8).toUpperCase()}`;
+  sendData(res, { received: true, reference, createdAt: created.createdAt.toISOString() }, 201);
 }));
 
 /**
@@ -143,6 +177,9 @@ publicRouter.get(
         businessType: 'CAFE',
         isActive: true,
         verificationStatus: 'VERIFIED',
+        /* A cafe is a picture before it is a discount: one with no logo is not
+           listed until it has one. */
+        logoUrl: { not: null },
         offers: { some: { status: 'APPROVED', startsAt: { lte: now }, endsAt: { gt: now } } },
       },
       orderBy: { name: 'asc' },
@@ -156,8 +193,17 @@ publicRouter.get(
         },
       },
     });
+    /* One picture, one cafe: the same file on two rows reads as one cafe listed
+       twice (owner, 22 Dec 2026). */
+    const seenLogos = new Set<string>();
+    const listed = rows.filter((row) => {
+      if (!row.logoUrl) return false;
+      if (seenLogos.has(row.logoUrl)) return false;
+      seenLogos.add(row.logoUrl);
+      return true;
+    });
     sendData(res, {
-      cafes: rows.map((row) => {
+      cafes: listed.map((row) => {
         const offer = row.offers[0];
         return {
           id: row.id,

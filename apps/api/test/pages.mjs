@@ -62,8 +62,12 @@ try {
   /* Whatever the real site holds now is put back at the end. */
   const before = await prisma.$queryRawUnsafe('SELECT * FROM platform_pages WHERE key = $1', KEY).catch(() => []);
 
+  /* A page nobody has edited still answers with real words from the database:
+     the written default is inserted on the first read, so a visitor never meets
+     a 404 or a screen whose text lives only in the browser bundle. */
+  await prisma.$executeRawUnsafe('DELETE FROM platform_pages WHERE key = $1', KEY).catch(() => {});
   const unread = await publicGet(`/public/pages/${KEY}`);
-  check('an untouched page answers with nothing, so the default shows', unread.status === 200 && unread.body?.data?.page === null, JSON.stringify(unread.body).slice(0, 120));
+  check('a page nobody edited answers with its written default', unread.status === 200 && Boolean(unread.body?.data?.page?.bodyAr), JSON.stringify(unread.body).slice(0, 120));
 
   const unknown = await publicGet('/public/pages/not-a-page');
   check('a page that does not exist is a 404', unknown.status === 404, unknown.status);

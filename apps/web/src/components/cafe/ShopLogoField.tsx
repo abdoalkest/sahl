@@ -55,7 +55,7 @@ export function ShopLogoField() {
           {L('اللوجو بيظهر على كارت العرض لما العرض نفسه ما يكونش فيه صورة، وصورة الغلاف بتظهر في صفحة المحل.', 'The logo shows on an offer card when the offer has no picture of its own, and the cover shows on the shop page.')}
         </p>
       </div>
-      <form className="shopface" onSubmit={save}>
+      <form className="shopface" onSubmit={save} noValidate>
         <ImageUpload
           kind="RESTAURANT"
           label={L('اللوجو', 'Logo')}

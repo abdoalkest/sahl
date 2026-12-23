@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, api, catalogRequest } from '../../lib/api';
+import { countLabel } from '../../lib/plural';
+import { formatNumber } from '../../lib/format';
 
 type Review = { id: string; rating: number; comment: string | null; author: string; createdAt: string };
 type Answer = { reviews: Review[]; average: number | null; count: number };
@@ -94,7 +96,7 @@ export function ReviewsBlock({ service, targetId }: { service: string; targetId:
         <h2>{L('التقييمات', 'Reviews')}</h2>
         <span className="reviews__avg">
           {answer && answer.count > 0 && answer.average !== null
-            ? `${answer.average.toFixed(1)} / 5 · ${L(`${answer.count} تقييم`, `${answer.count} review${answer.count === 1 ? '' : 's'}`)}`
+            ? `${answer.average.toFixed(1)} / 5 · ${`${formatNumber(answer.count, locale)} ${countLabel(answer.count, { ar: { one: 'تقييم', two: 'تقييمين', few: 'تقييمات', many: 'تقييم' }, en: { one: 'review', many: 'reviews' } }, locale)}`}`
             : L('لسه مفيش تقييم', 'No reviews yet')}
         </span>
       </header>
@@ -109,7 +111,7 @@ export function ReviewsBlock({ service, targetId }: { service: string; targetId:
               </p>
               {review.comment && <p className="reviews__text">{review.comment}</p>}
               <p className="reviews__meta">
-                {review.author} · {new Date(review.createdAt).toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-GB')}
+                {review.author} · {new Date(review.createdAt).toLocaleDateString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')}
               </p>
             </li>
           ))}
@@ -132,7 +134,8 @@ export function ReviewsBlock({ service, targetId }: { service: string; targetId:
             event.preventDefault();
             void send();
           }}
-        >
+            noValidate
+          >
           <p className="reviews__hint">
             {L(
               'التقييم بيتفتح بعد ما تحجز وتخلص فعلاً — مش قبل كده.',

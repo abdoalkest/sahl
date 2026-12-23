@@ -12,8 +12,8 @@ Two rules sit above every row below:
   deletes the pictures, the verification documents, the sessions, the
   notifications, the favourites and the codes, and keeps the financial record
   pointing at a row that no longer says who it was.
-- **A financial record is never deleted.** An order, a reservation, a ride
-  booking, a cafe code or a fee is what a shop, a driver or the tax office may
+- **A financial record is never deleted.** An order, a ride booking, a cafe
+  code or a fee is what a shop, a driver or the tax office may
   need to see later, so it stays with its anonymous reference.
 
 | Table | Kept for | Why |
@@ -31,7 +31,6 @@ Two rules sit above every row below:
 | `complaints` | 2 years | Long enough for a dispute to be raised, then gone. |
 | `verification_documents` | Deleted on replacement, and on account closure | The bytes are cleared the moment a document is superseded. |
 | `orders`, `order_items` | Forever | The financial record. |
-| `reservations` | Forever | The financial record of a table booking. |
 | `ride_bookings` | Forever | The financial record of a seat. |
 | `cafe_codes` | Forever | The code a cafe is paid for. |
 | The anonymised account row | Forever | The reference the financial rows point at. |
@@ -39,7 +38,7 @@ Two rules sit above every row below:
 ## What the account holder can do at any time
 
 - `GET /api/v1/account/data-export` returns everything the platform holds: the
-  profile, the orders, bookings, reservations, codes, reviews, favourites,
+  profile, the orders, bookings, codes, reviews, favourites,
   complaints, notifications, sessions, listings, the documents on file by name
   and type, and the account's own audit trail.
 - `POST /api/v1/account/delete` with `{"confirm":"DELETE"}` erases the account

@@ -1,15 +1,20 @@
+import { RoleReportsCard } from '../../components/dashboard/RoleReportsCard';
+import { ProviderComplaintsCard } from '../../components/dashboard/ProviderComplaintsCard';
 import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
-import { api, ApiRequestError, type RestaurantDashboard } from '../../lib/api';
+import { api, ApiRequestError, uploadImage, type RestaurantDashboard } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { AdminOffersPanel } from './AdminOffersPanel';
 import { CafeCodesPanel } from '../../components/cafe/CafeCodesPanel';
 import { ShopLogoField } from '../../components/cafe/ShopLogoField';
-import { TablesEditor } from '../../components/cafe/TablesEditor';
+import { StatementPanel } from '../../components/dashboard/StatementPanel';
+import { ProviderReviewsCard } from '../../components/dashboard/ProviderReviewsCard';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
-import { OFFER, ORDER, RESERVATION, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
+import { RestaurantCharts } from './RestaurantCharts';
+import { OFFER, ORDER, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
+import { countLabel, figureUnit, figureValue } from '../../lib/plural';
 
 export function RestaurantDashboardPage() {
   const { locale } = useLocale();
@@ -23,7 +28,7 @@ export function RestaurantDashboardPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   /* An owner can hold more than one shop; the desk opens the one he picks. */
-  const [shops, setShops] = useState<Array<{ id: string; name: string }>>([]);
+  const [shops, setShops] = useState<Array<{ id: string; name: string; nameEn?: string | null }>>([]);
   const [shopId, setShopId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,26 +80,20 @@ export function RestaurantDashboardPage() {
     }
   }
 
-  async function decideReservation(id: string, decision: 'ACCEPT' | 'DECLINE') {
-    setBusy(id);
-    setNotice(null);
-    try {
-      await api.decideReservation(id, decision);
-      const fresh = await api.restaurantDashboard();
-      setState({ status: 'ready', data: fresh });
-      setNotice(decision === 'ACCEPT' ? L('الحجز اتأكد.', 'Booking confirmed.') : L('الحجز اعتذرت عنه.', 'Booking declined.'));
-    } catch (error) {
-      setNotice(error instanceof ApiRequestError ? error.message : L('مقدرتش أنفذ الطلب', 'That did not go through'));
-    } finally {
-      setBusy(null);
-    }
-  }
+  /* Proof of delivery: finishing an order that left for the door first asks
+     where it was left and for a picture of it, because "delivered" with nothing
+     behind it is a claim, not a record (owner, 23 Dec 2026). */
+  const [proof, setProof] = useState<{ id: string; note: string; url: string | null; uploading: boolean } | null>(null);
 
-  async function advance(id: string, status: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED') {
+  async function advance(
+    id: string,
+    status: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'ARRIVED' | 'COMPLETED',
+    evidence?: { proofUrl?: string; proofNote?: string },
+  ) {
     setBusy(id);
     setNotice(null);
     try {
-      await api.advanceOrder(id, status);
+      await api.advanceOrder(id, status, evidence);
       const fresh = await api.restaurantDashboard();
       setState({ status: 'ready', data: fresh });
       setNotice(status === 'COMPLETED' ? L('الأوردر خلص، والكاش اتسجل مدفوع.', 'Order completed, cash recorded as paid.') : L('اتحرك للخطوة اللي بعدها.', 'Moved to the next step.'));
@@ -105,19 +104,31 @@ export function RestaurantDashboardPage() {
     }
   }
 
-  const NEXT_STEP: Record<string, { to: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED'; ar: string; en: string }> = {
+  /* The same edges the server allows, in the same order: a button that asks for
+     a move the API refuses is a button that does not work (deploy review, 23 Dec
+     2026). */
+  const NEXT_STEP: Record<string, { to: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'ARRIVED' | 'COMPLETED'; ar: string; en: string }> = {
     ACCEPTED: { to: 'PREPARING', ar: 'ابدأ التجهيز', en: 'Start preparing' },
     PREPARING: { to: 'READY', ar: 'جاهز', en: 'Ready' },
-    READY: { to: 'COMPLETED', ar: 'اتسلّم', en: 'Handed over' },
-    OUT_FOR_DELIVERY: { to: 'COMPLETED', ar: 'اتسلّم', en: 'Delivered' },
+    READY: { to: 'OUT_FOR_DELIVERY', ar: 'خرج للتوصيل', en: 'Out for delivery' },
+    OUT_FOR_DELIVERY: { to: 'ARRIVED', ar: 'وصل', en: 'Arrived' },
+    ARRIVED: { to: 'COMPLETED', ar: 'اتسلّم', en: 'Delivered' },
   };
 
   const data = state.data;
   const account = authState.status === 'signedIn' ? authState.me.user : null;
-  const name = data?.business.name ?? account?.fullName ?? '';
+  const name = (locale === 'en' ? data?.business.nameEn || data?.business.name : data?.business.name) ?? account?.fullName ?? '';
   const initials = name.trim().charAt(0) || 'م';
-  const live = data?.orders[0] ?? null;
-  const verification = data?.business.verificationStatus ?? 'NOT_SUBMITTED';
+  /* The anchor card is the order in the kitchen now, not the last order ever:
+     it kept showing a finished order as if it were still being prepared. */
+  const live =
+    data?.orders.find((order) =>
+      ['NEW', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY'].includes(order.status),
+    ) ?? null;
+  /* Until the page has its data the chip says nothing: it used to claim
+     "verification not sent" while the answer was still on its way, which read
+     as a wrong status for a shop the desk had already verified. */
+  const verification = data?.business.verificationStatus ?? null;
   const liveAt = live ? clock(live.createdAt, locale) : null;
 
   return (
@@ -144,11 +155,15 @@ export function RestaurantDashboardPage() {
           <span>{today(locale)}</span>
         )
       }
-      status={{
-        text: word(VERIFICATION, verification, locale),
-        tone: verification === 'VERIFIED' ? 'ok' : verification === 'NOT_SUBMITTED' ? 'warn' : 'quiet',
-        to: verification === 'VERIFIED' ? undefined : '/dashboard/verification',
-      }}
+      status={
+        verification
+          ? {
+              text: word(VERIFICATION, verification, locale),
+              tone: verification === 'VERIFIED' ? 'ok' : verification === 'NOT_SUBMITTED' ? 'warn' : 'quiet',
+              to: verification === 'VERIFIED' ? undefined : '/dashboard/verification',
+            }
+          : undefined
+      }
     >
       {shops.length > 1 && (
         <div className="ops__shopswitch">
@@ -157,14 +172,14 @@ export function RestaurantDashboardPage() {
             <select value={shopId ?? ''} onChange={(event) => setShopId(event.target.value)}>
               {shops.map((shop) => (
                 <option key={shop.id} value={shop.id}>
-                  {shop.name}
+                  {locale === 'en' ? shop.nameEn || shop.name : shop.name}
                 </option>
               ))}
             </select>
           </label>
         </div>
       )}
-      {state.status === 'loading' && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
+      {state.status === 'loading' && !data && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
       {notice && <p className="ops__state-line">{notice}</p>}
 
@@ -207,23 +222,23 @@ export function RestaurantDashboardPage() {
               </section>
             ) : (
               <OpsEmpty
-                title={L('مفيش أوردر شغال', 'Nothing in the kitchen')}
-                note={L('لما طالب يطلب من عرض منشور، الأوردر يظهر هنا.', 'When a student orders a published offer, it appears here.')}
+                title={L('مفيش أوردر شغّال دلوقتي', 'No orders in progress')}
+                note={L('الطلبات اللي خلصت أو اتلغت في القايمة تحت.', 'Finished and cancelled orders are in the list below.')}
               />
             )}
 
             <div className="ops__figures">
               <div className="ops__fig">
                 <p className="ops__figvalue">
-                  {data.counts.inProgress}
-                  <small>{L('أوردر', 'orders')}</small>
+                  {figureValue(data.counts.inProgress, locale)}
+                  <small>{figureUnit(data.counts.inProgress, { ar: 'أوردر', en: 'orders' }, locale)}</small>
                 </p>
                 <p className="ops__figlabel">{L('شغال دلوقتي', 'in progress')}</p>
               </div>
               <div className="ops__fig">
                 <p className="ops__figvalue">
-                  {data.counts.approvedOffers}
-                  <small>{L('عرض', 'offers')}</small>
+                  {figureValue(data.counts.approvedOffers, locale)}
+                  <small>{figureUnit(data.counts.approvedOffers, { ar: 'عرض', en: 'offers' }, locale)}</small>
                 </p>
                 <p className="ops__figlabel">{L('منشور للطلبة', 'live to students')}</p>
               </div>
@@ -232,12 +247,17 @@ export function RestaurantDashboardPage() {
                   {moneyParts(data.counts.sales ?? 0, locale).amount}
                   <small>{moneyParts(data.counts.sales ?? 0, locale).unit}</small>
                 </p>
-                <p className="ops__figlabel">{L('مبيعات الأوردرات المكتملة', 'completed sales')}</p>
+                <p className="ops__figlabel">
+                  {data.counts.salesScope === 'shop'
+                    ? L('مبيعات الأوردرات المكتملة · المحل ده', 'completed sales · this shop')
+                    : L('مبيعات الأوردرات المكتملة · كل محلاتك', 'completed sales · all your shops')}
+                </p>
               </div>
             </div>
           </div>
 
           <div className="ops__main">
+            <RestaurantCharts />
             <OpsSection
               title={L('الأوردرات', 'Orders')}
               note={data.counts.waiting > 0 ? L(`${data.counts.waiting} جديد`, `${data.counts.waiting} new`) : undefined}
@@ -279,17 +299,76 @@ export function RestaurantDashboardPage() {
                             const step = NEXT_STEP[order.status];
                             if (!step) return null;
                             return (
+                              <>
                               <button
                                 type="button"
                                 className="ops__act"
                                 disabled={busy === order.id}
-                                onClick={() => void advance(order.id, step.to)}
+                                onClick={() =>
+                                  step.to === 'COMPLETED'
+                                    ? setProof({ id: order.id, note: '', url: null, uploading: false })
+                                    : void advance(order.id, step.to)
+                                }
                               >
                                 {L(step.ar, step.en)}
                               </button>
+                              </>
                             );
                           })()}
                         </div>
+                        {proof?.id === order.id && (
+                          <div className="ops__form ops__form--proof">
+                            <label className="ops__field">
+                              <span>{L('سلمته فين؟', 'Where did you leave it?')}</span>
+                              <input
+                                value={proof.note}
+                                onChange={(event) => setProof({ ...proof, note: event.target.value })}
+                                placeholder={L('عند البواب · الأمن · الاستقبال', 'At the gate · security · reception')}
+                                maxLength={300}
+                              />
+                            </label>
+                            {/* The browser's own file button says "Choose File" in
+                                English inside an Arabic page, so the input is hidden
+                                behind a label that speaks the page's language. */}
+                            <label className="ops__act ops__act--upload" style={{ cursor: 'pointer' }}>
+                              {proof.url ? L('الصورة اترفعت · بدّلها', 'Photo uploaded · change it') : L('ارفع صورة التسليم (اختياري)', 'Upload a photo (optional)')}
+                              <input
+                                type="file"
+                                hidden
+                                accept="image/png,image/jpeg,image/webp"
+                                onChange={async (event) => {
+                                  const file = event.target.files?.[0];
+                                  event.target.value = '';
+                                  if (!file) return;
+                                  setProof({ ...proof, uploading: true });
+                                  try {
+                                    const url = await uploadImage(file, 'OFFER');
+                                    setProof((current) => (current ? { ...current, url, uploading: false } : current));
+                                  } catch {
+                                    setProof((current) => (current ? { ...current, uploading: false } : current));
+                                  }
+                                }}
+                              />
+                            </label>
+                            {proof.uploading && <p className="ops__note">{L('بنرفع الصورة…', 'Uploading the photo…')}</p>}
+                            <div className="ops__arow">
+                              <button
+                                type="button"
+                                className="ops__act ops__act--solid"
+                                disabled={busy === order.id || proof.note.trim().length < 3 || proof.uploading}
+                                onClick={() => {
+                                  void advance(order.id, 'COMPLETED', { proofNote: proof.note.trim(), ...(proof.url ? { proofUrl: proof.url } : {}) });
+                                  setProof(null);
+                                }}
+                              >
+                                {L('أكد التسليم', 'Confirm the delivery')}
+                              </button>
+                              <button type="button" className="ops__act" onClick={() => setProof(null)}>
+                                {L('إلغاء', 'Cancel')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </article>
                     );
                   })}
@@ -298,60 +377,8 @@ export function RestaurantDashboardPage() {
             </OpsSection>
 
             <OpsSection
-              title={L('حجوزات الترابيزات', 'Table bookings')}
-              note={
-                data.reservations?.length
-                  ? L(`${data.reservations.length} حجز`, `${data.reservations.length} bookings`)
-                  : L(`${data.tables?.length ?? 0} ترابيزة`, `${data.tables?.length ?? 0} tables`)
-              }
-            >
-              {!data.reservations?.length ? (
-                <OpsEmpty
-                  title={L('مفيش حجوزات لسه', 'No bookings yet')}
-                  note={L(
-                    `${data.tables?.length ?? 0} ترابيزة مفتوحة. الحجوزات اللي الطلبة بيعملوها تظهر هنا.`,
-                    `${data.tables?.length ?? 0} tables are open. Student bookings land here.`,
-                  )}
-                />
-              ) : (
-                <div className="ops__list" id="reservations">
-                  {data.reservations.map((row) => (
-                    <article className="ops__row" key={row.id}>
-                      <p className="ops__rowwhen">
-                        {dayLine(row.startsAt, locale)} · {clock(row.startsAt, locale).time} {clock(row.startsAt, locale).meridiem}
-                      </p>
-                      <div>
-                        <p className="ops__rowtitle">
-                          {row.reference} · {row.student}
-                        </p>
-                        <p className="ops__rowmeta">
-                          {L(`${row.partySize} أفراد`, `${row.partySize} people`)}
-                          {row.table ? ` · ${L('ترابيزة', 'table')} ${row.table}` : ''}
-                        </p>
-                        {row.note && <p className="ops__rowmeta">{row.note}</p>}
-                      </div>
-                      <div className="ops__rowend">
-                        <span className="ops__pill ops__pill--quiet">{word(RESERVATION, row.status, locale)}</span>
-                        {row.status === 'REQUESTED' && (
-                          <span className="cluster">
-                            <button type="button" className="ops__act ops__act--solid" disabled={busy === row.id} onClick={() => void decideReservation(row.id, 'ACCEPT')}>
-                              {L('أكّد', 'Confirm')}
-                            </button>
-                            <button type="button" className="ops__act" disabled={busy === row.id} onClick={() => void decideReservation(row.id, 'DECLINE')}>
-                              {L('اعتذر', 'Decline')}
-                            </button>
-                          </span>
-                        )}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </OpsSection>
-
-            <OpsSection
               title={L('عروضك', 'Your offers')}
-              note={data.offers.length ? L(`${data.offers.length} عرض`, `${data.offers.length} offers`) : undefined}
+              note={data.offers.length ? `${data.offers.length} ${countLabel(data.offers.length, { ar: { one: 'عرض', two: 'عرضين', few: 'عروض', many: 'عرض' }, en: { one: 'offer', many: 'offers' } }, locale)}` : undefined}
             >
               {data.offers.length === 0 ? (
                 <OpsEmpty
@@ -388,13 +415,16 @@ export function RestaurantDashboardPage() {
               )}
             </OpsSection>
           </div>
-        </div>
+        <RoleReportsCard />
+        <ProviderComplaintsCard />
+      </div>
       )}
-      <TablesEditor />
       <ShopLogoField />
       <AdminOffersPanel scope="provider" />
       <CafeCodesPanel scope="cafe" />
 
-      </OpsShell>
+            <StatementPanel restaurantId={shopId} />
+            <ProviderReviewsCard />
+    </OpsShell>
   );
 }

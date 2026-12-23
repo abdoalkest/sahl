@@ -36,9 +36,22 @@ export function useSceneMotion<T extends HTMLElement = HTMLDivElement>() {
       node.querySelectorAll<HTMLElement>('[data-count]').forEach((element) => {
         if (element.dataset.counted === 'true') return;
         if (element.getBoundingClientRect().top > vh) return;
+        /* No target yet means the number has not arrived: the element holds a
+           dash, and writing 0 over it turned "not counted yet" into "none"
+           (review, 23 Dec 2026). */
+        const raw = element.dataset.to;
+        if (raw === undefined || raw === '') {
+          element.dataset.counted = 'true';
+          return;
+        }
         element.dataset.counted = 'true';
-        const target = Number(element.dataset.to ?? '0');
-        if (reduced || !Number.isFinite(target) || target === 0) {
+        const target = Number(raw);
+        /* A figure already on the screen when the page opens is read at once:
+           counting it up from zero showed "3" where the number was six, and a
+           number that is still moving is a number nobody trusts (owner,
+           22 Dec 2026). The animation stays for figures met by scrolling. */
+        const alreadySeen = element.getBoundingClientRect().top < vh * 0.55;
+        if (reduced || alreadySeen || !Number.isFinite(target) || target === 0) {
           element.textContent = String(target);
           return;
         }

@@ -1,13 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
+import { SafeImage } from '../../components/ui/SafeImage';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { DAY_LABELS, FURNISHING_LABELS, PROPERTY_TYPE_LABELS, SERVICE_BY_KEY, STUDY_SPOT_CATEGORY_LABELS, formatMoney, type CatalogRecord, type CatalogResults, type ServiceKey } from '@sahl/shared';
 import { ArrowForwardIcon, MapPinIcon, SERVICE_ICONS } from '../../components/icons';
-import { Badge, Button, Checkbox, Input, Select } from '../../components/ui/primitives';
+import { Badge, Button, Input } from '../../components/ui/primitives';
 import { EmptyState, ErrorState, CardSkeletons } from '../../components/ui/patterns';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
 import { placeLabel } from '../../lib/places';
 import { imageProps } from '../../lib/image';
+import { featureLabel } from '../../lib/features';
+import { SAMPLE_NOTE, SHOW_SAMPLE_NOTE } from '../../lib/sampleNote';
 import { localized } from '../../lib/localize';
 import { formatNumber } from '../../lib/format';
 import { ReviewsBlock } from '../../components/reviews/ReviewsBlock';
@@ -15,16 +18,27 @@ import { VEHICLE_COLOR } from '../../lib/opsText';
 import { DriverRating } from '../../components/reviews/DriverRating';
 import { countLabel, type CountForms } from '../../lib/plural';
 import { BookingPanel } from '../../components/booking/BookingPanel';
-import { STUDENT_DISCOUNT_PERCENT } from '../../lib/studentDiscount';
+import { STUDENT_DISCOUNT_FALLBACK, loadStudentDiscount } from '../../lib/studentDiscount';
 import { HousingPanel } from '../../components/booking/HousingPanel';
+import { ResultMap } from '../../components/map/ResultMap';
+import { SaveButton } from '../../components/student/SaveButton';
 
 type Copy = readonly [string,string];
 const KINDS:Record<string,Copy>={FOOD:['وجبات من المطاعم','Restaurant food'],STUDENT_DISCOUNT:['خصومات الطلاب','Student discounts']};
 const LABELS:Record<string, Copy>={
-  q:['كلمة البحث','Search term'],area:['المنطقة','Area'], start:['نقطة الانطلاق','Pickup point'],end:['الوجهة','Destination'],date:['اليوم','Date'],kind:['النوع','Type'],min:['أقل سعر (ج.م)','Minimum price (EGP)'],max:['أعلى سعر (ج.م)','Maximum price (EGP)'],rooms:['أقل عدد غرف','Minimum rooms'],seats:['المقاعد المطلوبة','Seats needed'],furnishing:['التأثيث','Furnishing'],campus:['قريب من الجامعة','Near campus'],wifi:['واي فاي','Wi-Fi'],power:['كهرباء','Power outlets'],quiet:['مكان هادي','Quiet'],filters:['حدد اللي بتدور عليه','Narrow your search'],show:['عرض النتائج','Show results'],clear:['امسح الفلاتر','Clear filters'],all:['الكل','All'],no:['لا','No'],yes:['نعم','Yes'],address:['العنوان','Address'],city:['المدينة','City'],destination:['الوجهة','Destination'],departure:['الموعد بتوقيت القاهرة','Departure, Cairo time'],available:['المقاعد المتاحة','Seats available'],vehicle:['السيارة','Vehicle'],plate:['رقم اللوحة','Plate number'],color:['لون العربية','Car colour'],verified:['تمت مراجعة التوثيق','Verification reviewed'],near:['قريب من الجامعة','Near campus'],bathrooms:['الحمامات','Bathrooms'],areaSqm:['المساحة بالمتر المربع','Area in square metres'],priceNote:['ملاحظة السعر','Price note'],category:['التصنيف','Category'],endsAt:['متاح لحد','Available until'],code:['كود الخصم','Discount code'],terms:['الشروط وطريقة الاستخدام','Terms and how to use'],pickup:['استلام','Pickup'],delivery:['توصيل','Delivery'],deliveryFee:['رسوم التوصيل','Delivery fee'],minutes:['وقت التجهيز بالدقائق','Preparation in minutes'],quantity:['الكمية المتاحة','Quantity available'],discount:['الخصم','Discount']};
+  q:['كلمة البحث','Search term'],area:['المنطقة','Area'], start:['نقطة الانطلاق','Pickup point'],end:['الوجهة','Destination'],date:['اليوم','Date'],kind:['النوع','Type'],min:['أقل سعر (ج.م)','Minimum price (EGP)'],max:['أعلى سعر (ج.م)','Maximum price (EGP)'],rooms:['أقل عدد غرف','Minimum rooms'],seats:['المقاعد المطلوبة','Seats needed'],furnishing:['التأثيث','Furnishing'],campus:['قريب من الجامعة','Near campus'],wifi:['واي فاي','Wi-Fi'],power:['كهرباء','Power outlets'],quiet:['مكان هادي','Quiet'],filters:['حدد اللي بتدور عليه','Narrow your search'],show:['عرض النتائج','Show results'],clear:['امسح الفلاتر','Clear filters'],all:['الكل','All'],no:['لا','No'],yes:['نعم','Yes'],address:['العنوان','Address'],city:['المدينة','City'],destination:['الوجهة','Destination'],departure:['الموعد بتوقيت القاهرة','Departure, Cairo time'],available:['المقاعد المتاحة','Seats available'],vehicle:['السيارة','Vehicle'],plate:['رقم اللوحة','Plate number'],color:['لون العربية','Car colour'],verified:['تمت مراجعة التوثيق','Verification reviewed'],near:['قريب من الجامعة','Near campus'],bathrooms:['الحمامات','Bathrooms'],areaSqm:['المساحة بالمتر المربع','Area in square metres'],priceNote:['ملاحظة السعر','Price note'],category:['التصنيف','Category'],endsAt:['متاح لحد','Available until'],code:['كود الخصم','Discount code'],terms:['الشروط وطريقة الاستخدام','Terms and how to use'],pickup:['استلام','Pickup'],delivery:['توصيل','Delivery'],deliveryFee:['رسوم التوصيل','Delivery fee'],minutes:['وقت التجهيز بالدقائق','Preparation in minutes'],quantity:['الكمية المتاحة','Quantity available'],discount:['الخصم','Discount'],
+  availableFrom:['متاح من','Available from'],availableUntil:['متاح لحد','Available until'],
+  capacity:['بتشيل كام','Sleeps'],deposit:['الديبوزيت','Deposit'],
+  gender:['لمين','For'],cancellationPolicy:['سياسة الإلغاء','Cancellation'],
+  distanceKm:['المسافة من الجامعة (كم)','Distance to campus (km)']};
+const GENDER:Record<string,Copy>={ANY:['الكل','Anyone'],MALE:['طلبة','Male students'],FEMALE:['طالبات','Female students']};
 const OPTIONS = {housing:PROPERTY_TYPE_LABELS,'study-spots':STUDY_SPOT_CATEGORY_LABELS,offers:null,transport:null};
-const SEARCH_KEYS:Record<ServiceKey,string[]> = {housing:['q','area','min','max','kind','furnishing','rooms'],'study-spots':['q','area','kind','max'],offers:['q','area','kind','min','max'],transport:['q','start','end','date','seats','max']};
-const BOOLEAN_KEYS:Partial<Record<ServiceKey,string[]>> = {housing:['campus'],'study-spots':['campus','wifi','power','quiet']};
+const SEARCH_PLACEHOLDER:Record<ServiceKey,Copy> = {
+  housing:['ابحث باسم الشقة أو المنطقة أو أي كلمة في الوصف','Search a flat, an area or any word in the description'],
+  'study-spots':['ابحث باسم المكان أو المنطقة','Search a place or an area'],
+  offers:['ابحث باسم العرض أو المطعم','Search an offer or a restaurant'],
+  transport:['ابحث بنقطة الانطلاق أو الوجهة','Search a pickup point or a destination'],
+};
 const EMPTY: Record<ServiceKey, [Copy, Copy]> = {
   transport: [['مفيش رحلات بالمواصفات دي','No rides match that'], ['جرّب يوم تاني أو شيل بعض الفلاتر، أو شوف كل الرحلات.','Try another day, drop a filter, or see every ride.']],
   housing: [['مفيش وحدات بالمواصفات دي','No homes match that'], ['جرّب تزوّد الميزانية شوية أو تشيل فلتر.','Raise the budget a little or drop a filter.']],
@@ -32,12 +46,6 @@ const EMPTY: Record<ServiceKey, [Copy, Copy]> = {
   offers: [['مفيش عروض بالمواصفات دي','No offers match that'], ['جرّب تشيل فلتر أو تدور بكلمة تانية.','Drop a filter or search another term.']],
 };
 /* The offers page splits the way a student shops: a meal, a drink, or a discount. */
-const OFFER_TABS: { label: Copy; kind?: string; category?: string }[] = [
-  { label: ['كل العروض', 'All offers'] },
-  { label: ['أكل', 'Food'], kind: 'FOOD', category: 'meals' },
-  { label: ['مشروبات وعصائر', 'Drinks'], category: 'drinks' },
-  { label: ['خصومات الطلاب', 'Student discounts'], kind: 'STUDENT_DISCOUNT' },
-];
 const COUNT: Record<ServiceKey, CountForms> = {
   housing: { ar: { one: 'وحدة منشورة', two: 'وحدتين منشورتين', few: 'وحدات منشورة', many: 'وحدة منشورة' }, en: { one: 'home published', many: 'homes published' } },
   transport: { ar: { one: 'رحلة متاحة', two: 'رحلتين متاحتين', few: 'رحلات متاحة', many: 'رحلة متاحة' }, en: { one: 'ride open', many: 'rides open' } },
@@ -48,6 +56,31 @@ const UNITS: Record<ServiceKey, Copy>={housing:['في الشهر','per month'],t
 const scopes: Record<ServiceKey, Copy>={housing:['سكن للإيجار','Rentals only'],transport:['مقاعد في رحلات','Seats on rides'],'study-spots':['دليل أماكن المذاكرة','Study spots directory'],offers:['الأكل والعروض','Food and student deals']};
 function kindOptions(service:ServiceKey) { return service==='offers'?Object.entries(KINDS):Object.entries(OPTIONS[service]??{}).map(([k,v])=>[k,[v.ar,v.en] as Copy] as const); }
 
+/* A trip has no gallery of its own; its one picture is the car's. The card
+   already shows it, so the page must not say there are no photos
+   (review, 22 Dec 2026). */
+const galleryImages = (item: { images: string[]; extras: Record<string, unknown> }, service: string): string[] => {
+  if (service === 'transport') {
+    const photo = typeof item.extras.vehiclePhoto === 'string' ? item.extras.vehiclePhoto : null;
+    return photo ? [photo] : [];
+  }
+  return item.images;
+};
+
+/* The facilities a listing holds, as labels for the language on screen, with
+   anything empty left out. */
+const features = (list: string[] | undefined, locale: 'ar' | 'en'): string[] =>
+  (list ?? [])
+    .map((value) => featureLabel(value, locale))
+    .filter((value): value is string => value !== null);
+
+/** A picture that failed leaves the brand's surface, not a torn icon. */
+function onImageError(event: { currentTarget: HTMLImageElement }) {
+  const img = event.currentTarget;
+  img.style.visibility = 'hidden';
+  img.parentElement?.classList.add('is-media-failed');
+}
+
 export function CatalogPage({service}:{service:ServiceKey}) {
   const {id}=useParams();
   const {locale,t,pick}=useLocale();
@@ -57,7 +90,31 @@ export function CatalogPage({service}:{service:ServiceKey}) {
   const [failure,setFailure]=useState<ApiRequestError|null>(null);
   const [version,retry]=useState(0);
   const [loading,setLoading]=useState(true);
-  const [filtersOpen,setFiltersOpen]=useState(false);
+  /* One box, and it filters by itself: the owner asked for a single search
+     field instead of the row of price, area, kind and furnishing controls
+     (22 Dec 2026). The term goes to the API as `q`, which every service
+     already searches across its own words. */
+  const [term,setTerm]=useState(params.get('q')??'');
+  /* A search someone wants again: kept on this device, with the words they
+     used as its name, and applied with one tap (owner, 23 Dec 2026). */
+  const [saved,setSaved]=useState<Array<{name:string;query:string}>>([]);
+  useEffect(()=>{
+    try{const raw=window.localStorage.getItem('sahl.savedSearches.v1');if(raw)setSaved(JSON.parse(raw));}catch{/* a broken value is ignored */}
+  },[]);
+  const persistSaved=(next:Array<{name:string;query:string}>)=>{setSaved(next);try{window.localStorage.setItem('sahl.savedSearches.v1',JSON.stringify(next));}catch{/* private mode keeps it in memory only */}};
+  useEffect(()=>{
+    const timer=setTimeout(()=>{
+      const next=new URLSearchParams(params);
+      const value=term.trim();
+      if(value)next.set('q',value); else next.delete('q');
+      next.delete('page');
+      if(next.toString()!==params.toString())setParams(next);
+    },350);
+    return ()=>clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[term]);
+  const [discountPercent,setDiscountPercent]=useState(STUDENT_DISCOUNT_FALLBACK);
+  useEffect(()=>{let alive=true;loadStudentDiscount().then(v=>{if(alive)setDiscountPercent(v);});return()=>{alive=false;};},[]);
   const query=params.toString();
   useEffect(()=>{
     const controller=new AbortController();
@@ -71,6 +128,37 @@ export function CatalogPage({service}:{service:ServiceKey}) {
   },[id,service,query,locale,version]);
   const data=result&&'items' in result?result:null;
   const item=result&&'title' in result?result:null;
+  /* What a search engine reads: the list of what this page publishes, or the
+     one listing it opens. The visible page and the structured data are built
+     from the same rows, so they cannot disagree (owner, 23 Dec 2026). */
+  /* A demo listing is a sample, not a shop's real offer: it says so on its own
+     page to a crawler as well as to a reader (owner, 23 Dec 2026). */
+  useEffect(()=>{
+    const isDemo=Boolean(id&&String(id).startsWith('demo-'));
+    let tag=document.querySelector('meta[name="robots"]') as HTMLMetaElement|null;
+    if(isDemo&&!tag){tag=document.createElement('meta');tag.name='robots';tag.content='noindex,follow';document.head.appendChild(tag);}
+    if(isDemo&&tag)tag.content='noindex,follow';
+    return ()=>{if(isDemo&&tag)tag.remove();};
+  },[id]);
+  useEffect(()=>{
+    const key='sahl-catalog-jsonld';
+    let node=document.getElementById(key) as HTMLScriptElement|null;
+    if(!node){node=document.createElement('script');node.id=key;node.type='application/ld+json';document.head.appendChild(node);}
+    const site='https://sahl-ashen.vercel.app';
+    const rows=data?.items??[];
+    const payload=data?{
+      '@context':'https://schema.org','@type':'ItemList',
+      numberOfItems:rows.length,
+      itemListElement:rows.slice(0,50).map((row,i)=>({'@type':'ListItem',position:i+1,url:`${site}/${service}/${row.id}`,name:row.title})),
+    }:item?{
+      '@context':'https://schema.org','@type':'Product',
+      name:item.title,description:item.description,
+      url:`${site}/${service}/${item.id}`,
+      ...(item.price?{offers:{'@type':'Offer',price:String(item.price),priceCurrency:'EGP',availability:'https://schema.org/InStock'}}:{}),
+    }:null;
+    node.textContent=payload?JSON.stringify(payload):'';
+    return ()=>{if(node)node.textContent='';};
+  },[data,item,service]);
   const def=SERVICE_BY_KEY[service]; const Icon=SERVICE_ICONS[def.icon];
   const money=(r:CatalogRecord)=>r.price?formatMoney(r.price,locale):null;
   /**
@@ -83,74 +171,124 @@ export function CatalogPage({service}:{service:ServiceKey}) {
     const type=String(r.extras.discountType??'NONE');
     const value=Number(r.extras.discount??0);
     if(type!=='NONE'&&Number.isFinite(value)&&value>0){
-      const label=type==='PERCENTAGE'?`${new Intl.NumberFormat(locale==='ar'?'ar-EG':'en-GB',{maximumFractionDigits:2}).format(value)}%`:formatMoney(value.toFixed(2),locale);
+      const label=type==='PERCENTAGE'?`${new Intl.NumberFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{maximumFractionDigits:2}).format(value)}%`:formatMoney(value.toFixed(2),locale);
       const was=price===null?null:type==='PERCENTAGE'?price/(1-value/100):price+value;
       const rounded=was!==null&&Number.isFinite(was)&&was>price!?Math.round(was*100)/100:null;
       return {chip:tx(['خصم تجريبي','Demo discount']),label,was:rounded===null?null:formatMoney(rounded.toFixed(2),locale),now:null};
     }
     if(service==='study-spots'&&price!==null&&price>0){
-      const student=Math.round(price*(1-STUDENT_DISCOUNT_PERCENT/100)*100)/100;
-      return {chip:tx(['خصم طلبة','Student discount']),label:`${STUDENT_DISCOUNT_PERCENT}%`,was:formatMoney(price.toFixed(2),locale),now:formatMoney(student.toFixed(2),locale)};
+      const student=Math.round(price*(1-discountPercent/100)*100)/100;
+      return {chip:tx(['خصم طلبة','Student discount']),label:`${discountPercent}%`,was:formatMoney(price.toFixed(2),locale),now:formatMoney(student.toFixed(2),locale)};
     }
     return null;
   };
   const title=(r:CatalogRecord)=>service==='transport'?`${placeLabel(r.title,locale)} ${locale==='ar'?'إلى':'to'} ${placeLabel(String(r.extras.destination ?? ''),locale)}`:localized(r.title,r.titleEn,locale);
   const itemKind=(r:CatalogRecord)=>kindOptions(service).find(([k])=>k===r.kind)?.[1];
-  const dt=new Intl.DateTimeFormat(locale==='ar'?'ar-EG':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'});
-  function submit(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const next=new URLSearchParams();
-    for (const [key,val] of new FormData(event.currentTarget)) if(typeof val==='string'&&val.trim()) next.set(key,val.trim());
-    setParams(next);
-  }
+  const dt=new Intl.DateTimeFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'});
   function flipPage(page:number) {const next=new URLSearchParams(params);next.set('page',String(page));setParams(next);window.scrollTo({top:0,behavior:'auto'});}
   return <>
     <header className="page-head"><div className="container"><span className="eyebrow">{tx(scopes[service])}</span><h1 className="page-head__title" data-reveal>{item?title(item):pick(def.label)}</h1><p className="page-head__subtitle">{item?(locale==='en'?item.descriptionEn||item.description:item.description)||'':pick(def.description)}</p></div></header>
     <div className="container page-body catalog">
-      {!id&&service==='offers'&&<nav aria-label={tx(['أنواع العروض','Offer types'])} className="cluster">
-        {OFFER_TABS.map((tab) => {
-          const current = (params.get('kind') ?? '') === (tab.kind ?? '') && (params.get('category') ?? '') === (tab.category ?? '');
-          return <button className={`sahl-btn ${current?'sahl-btn--primary':'sahl-btn--secondary'}`} key={tab.label[1]} aria-pressed={current} onClick={()=>{const next=new URLSearchParams(params);next.delete('page');next.delete('kind');next.delete('category');if(tab.kind)next.set('kind',tab.kind);if(tab.category)next.set('category',tab.category);setParams(next);}}>{tx(tab.label)}</button>;
-        })}
-      </nav>}
-      {!id&&<>
-        <button type="button" className="catalog__filtertoggle" aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={()=>setFiltersOpen(v=>!v)}>
-          {tx(LABELS.filters!)}<span aria-hidden="true">{filtersOpen?'–':'+'}</span>
-        </button>
-        <form key={`${service}:${query}`} id="catalog-filters" className={`catalog__form sahl-card${filtersOpen?' is-open':''}`} onSubmit={submit} role="search">
-        <h2>{tx(LABELS.filters!)}</h2><div className="catalog__fields">
-          {SEARCH_KEYS[service].map(k=>k==='kind'||k==='furnishing'?<Select key={k} name={k} label={tx(LABELS[k]!)} defaultValue={params.get(k)||''}><option value="">{tx(LABELS.all!)}</option>{(k==='kind'?kindOptions(service):Object.entries(FURNISHING_LABELS).map(([v,l])=>[v,[l.ar,l.en] as Copy] as const)).map(([v,l])=><option key={v} value={v}>{tx(l)}</option>)}</Select>:<Input key={k} name={k} label={tx(LABELS[k]!)} defaultValue={params.get(k)||''} type={k==='date'?'date':/^(min|max|rooms|seats)$/.test(k)?'number':'search'} min={k==='rooms'||k==='seats'?1:0} max={k==='rooms'||k==='seats'?50:99_999_999} step={k==='min'||k==='max'?'.01':'1'} maxLength={k==='q'?100:80}/>)}
-        </div><div className="cluster">{BOOLEAN_KEYS[service]?.map(k=><Checkbox key={k} name={k} label={tx(LABELS[k]!)} value="1" defaultChecked={params.get(k)==='1'}/>)}</div>
-        <div className="cluster"><Button type="submit">{tx(LABELS.show!)}</Button><Button variant="ghost" onClick={()=>setParams({})}>{tx(LABELS.clear!)}</Button></div>
-      </form>
-      </>}
+      {!id&&service==='housing'&&<div className="catalog__sort">
+        <label htmlFor="catalog-sort">{tx(['الترتيب','Sort'])}</label>
+        <select
+          id="catalog-sort"
+          value={params.get('sort')??'new'}
+          onChange={(event)=>{const next=new URLSearchParams(params);next.set('sort',event.target.value);next.delete('page');setParams(next);}}
+        >
+          <option value="new">{tx(['الأحدث','Newest'])}</option>
+          <option value="cheap">{tx(['الأرخص','Cheapest'])}</option>
+          <option value="near">{tx(['الأقرب للكلية','Closest to campus'])}</option>
+        </select>
+      </div>}
+      {!id&&(service==='housing'||service==='offers'||service==='study-spots'||service==='transport')&&(
+        <div className="catalog__saved">
+          <button
+            type="button"
+            className="catalog__savedsave"
+            onClick={()=>{
+              const query=params.toString();
+              if(!query)return;
+              const sortWord:Record<string,Copy>={new:['الأحدث','newest'],cheap:['الأرخص','cheapest'],near:['الأقرب للكلية','closest']};
+              const sort=params.get('sort');
+              const words=[params.get('q'),params.get('area'),params.get('min')&&`≥${params.get('min')}`,params.get('max')&&`≤${params.get('max')}`,sort?tx(sortWord[sort]??[sort,sort]):null].filter(Boolean).join(' · ');
+              const name=words||tx(['بحث محفوظ','Saved search']);
+              const next=[{name,query},...saved.filter((row)=>row.query!==query)].slice(0,8);
+              persistSaved(next);
+            }}
+          >
+            {tx(['احفظ البحث','Save this search'])}
+          </button>
+          {saved.length>0&&(
+            <ul className="catalog__savedlist">
+              {saved.map((row)=>(
+                <li key={row.query}>
+                  <button type="button" className="catalog__savedchip" onClick={()=>setParams(new URLSearchParams(row.query))}>{row.name}</button>
+                  <button type="button" className="catalog__saveddrop" aria-label={tx(['شيل البحث','Remove this search'])} onClick={()=>persistSaved(saved.filter((item)=>item.query!==row.query))}>×</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {!id&&<form className="catalog__search" role="search" onSubmit={(event)=>event.preventDefault()} noValidate>
+        <Input
+          name="q"
+          type="search"
+          label={tx(['ابحث في سهل','Search SAHL'])}
+          placeholder={tx(SEARCH_PLACEHOLDER[service])}
+          value={term}
+          onChange={(event)=>setTerm(event.target.value)}
+          maxLength={100}
+          leading={<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.7" /><path d="M16 16l4.5 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>}
+          trailing={term?<button type="button" className="catalog__searchclear" aria-label={tx(['امسح البحث','Clear the search'])} onClick={()=>setTerm('')}>×</button>:undefined}
+        />
+        {term.trim().length>0&&!loading&&<p className="catalog__searchstate">{tx(['بندوّر على','Looking for'])} «{term.trim()}»</p>}
+      </form>}
       {id&&<p className="catalog__back"><Link to={def.path}>{locale==='ar'?'→':'←'} {tx(['ارجع للقائمة','Back to results'])}</Link></p>}
       {loading&&<CardSkeletons count={6} label={t('state.loading')}/>}
       {!loading&&failure&&(failure.code==='NOT_FOUND'?<EmptyState title={tx(['النتيجة مش متاحة','This listing is not available'])} body={tx(['ممكن تكون اتشالت أو انتهت.','It may have been removed or expired.'])}/>:<ErrorState title={failure.code==='VALIDATION_ERROR'?tx(['راجع الفلاتر','Check your filters']):t('state.errorTitle')} body={failure.code==='DATABASE_NOT_CONFIGURED'?t('state.notConfiguredBody'):failure.code==='VALIDATION_ERROR'?tx(['راجع النطاق والقيم اللي كتبتها.','Check the range and values you entered.']):t('state.errorBody')} retryLabel={t('state.retry')} onRetry={()=>retry(v=>v+1)}/>)}
-      {!loading&&data&&data.items.length>0&&<p className="catalog__count"><b>{formatNumber(data.items.length, locale)}</b> {countLabel(data.items.length, COUNT[service], locale)}{data.hasMore?tx(['+','+']):''}</p>}
-      {!loading&&data&&(data.items.length?<div className="catalog__cards">{data.items.map((r,index)=><Link key={r.id} to={`${def.path}/${r.id}`} className={`catalog__tile result-card${r.images[0]?'':' result-card--notext'}`} data-reveal style={{['--d' as string]:`${index*45}ms`}}>{service==='transport'?<span className="result-card__route"><span className="result-card__routefrom">{placeLabel(r.title,locale)}</span><span className="result-card__routearrow" aria-hidden="true">{locale==='ar'?'←':'→'}</span><span className="result-card__routeto">{placeLabel(String(r.extras.destination ?? ''),locale)}</span>{r.extras.departure?<span className="result-card__routetime">{new Intl.DateTimeFormat(locale==='ar'?'ar-EG':'en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo'}).format(new Date(String(r.extras.departure)))}</span>:null}</span>:r.images[0]?<img {...imageProps(r.images[0])} alt="" loading="lazy" decoding="async" className="result-card__media"/>:null}<div className="result-card__body">{itemKind(r)&&<span className="result-card__type">{tx(itemKind(r)!)}</span>}<h2 className="result-card__title">{title(r)}</h2>{r.area&&<p className="result-card__meta"><MapPinIcon size={15}/>{placeLabel(r.area,locale)}</p>}{r.provider&&<p className="result-card__meta">{localized(r.provider,r.providerEn,locale)}</p>}{service==='transport'&&r.extras.available!==undefined&&<p className="result-card__meta">{tx(['مقاعد فاضية','seats left'])}: {formatNumber(Number(r.extras.available), locale)}</p>}{money(r)&&<span className="result-card__pricerow"><span className="result-card__price">{money(r)}</span><span className="result-card__unit">{tx(UNITS[service])}</span></span>}{deal(r)&&<span className="result-card__deal"><span className="result-card__dealchip">{deal(r)!.chip} {deal(r)!.label}</span>{deal(r)!.was!==null&&<s className="result-card__was">{deal(r)!.was}</s>}{deal(r)!.now!==null&&<span className="result-card__studentprice">{deal(r)!.now}</span>}</span>}<span className="service-card__link">{tx(['التفاصيل','Details'])}<ArrowForwardIcon size={15}/></span></div></Link>)}</div>:<EmptyState icon={<Icon size={27}/>} title={tx(EMPTY[service][0])} body={tx(EMPTY[service][1])}/>)}
+      {!id&&service==='housing'&&data&&data.items.length>0&&(
+        <ResultMap
+          height={240}
+          points={data.items
+            .filter((r)=>typeof r.extras.lat==='number'&&typeof r.extras.lng==='number')
+            .map((r)=>({ id:r.id, title:title(r), lat:Number(r.extras.lat), lng:Number(r.extras.lng), price:money(r), to:`/housing/${r.id}` }))}
+        />
+      )}
+      {!id&&SHOW_SAMPLE_NOTE&&<p className="catalog__sample">{tx([SAMPLE_NOTE.ar, SAMPLE_NOTE.en])}</p>}
+      {!loading&&data&&data.items.length>0&&<p className="catalog__count"><b>{formatNumber(data.total ?? data.items.length, locale)}</b> {countLabel(data.total ?? data.items.length, COUNT[service], locale)}</p>}
+      {!loading&&data&&(data.items.length?<div className="catalog__cards">{data.items.map((r,index)=><Link key={r.id} to={`${def.path}/${r.id}`} className={`catalog__tile result-card${r.images[0]?'':' result-card--notext'}`} data-reveal style={{['--d' as string]:`${index*45}ms`}}>{service==='transport'?<span className="result-card__transporthead">{typeof r.extras.vehiclePhoto==='string'&&r.extras.vehiclePhoto?<img {...imageProps(r.extras.vehiclePhoto)} alt="" loading={index<2?'eager':'lazy'} fetchPriority={index===0?'high':'auto'} decoding="async" className="result-card__media" onError={onImageError}/>:null}<span className="result-card__route"><span className="result-card__routefrom">{placeLabel(r.title,locale)}</span><span className="result-card__routearrow" aria-hidden="true">{locale==='ar'?'←':'→'}</span><span className="result-card__routeto">{placeLabel(String(r.extras.destination ?? ''),locale)}</span>{r.extras.departure?<span className="result-card__routetime">{new Intl.DateTimeFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo'}).format(new Date(String(r.extras.departure)))}</span>:null}</span></span>:r.images[0]?<span className="result-card__mediawrap"><img {...imageProps(r.images[0])} alt="" loading="lazy" decoding="async" className="result-card__media" onError={onImageError}/>{deal(r)&&<span className="result-card__dealbadge">{deal(r)!.label}</span>}</span>:null}<div className="result-card__body">{itemKind(r)&&<span className="result-card__type">{tx(itemKind(r)!)}</span>}<h2 className="result-card__title">{String(r.id).startsWith('demo-')&&<span className="result-card__demo">{tx(['تجريبي','Sample'])}</span>}{title(r)}</h2>{r.area&&<p className="result-card__meta"><MapPinIcon size={15}/>{placeLabel(r.area,locale)}</p>}{r.provider&&<p className="result-card__meta">{localized(r.provider,r.providerEn,locale)}</p>}{r.rating&&<p className="result-card__rating"><span aria-hidden="true">★</span> {new Intl.NumberFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{maximumFractionDigits:1}).format(r.rating.average)} <span className="result-card__ratingcount">({formatNumber(r.rating.count, locale)})</span></p>}{service==='transport'&&r.extras.available!==undefined&&<p className="result-card__meta">{tx(['مقاعد فاضية','seats left'])}: {formatNumber(Number(r.extras.available), locale)}</p>}{money(r)&&<span className="result-card__pricerow"><span className="result-card__price">{money(r)}</span><span className="result-card__unit">{tx(UNITS[service])}</span></span>}{deal(r)&&!r.images[0]&&<span className="result-card__deal"><span className="result-card__dealchip">{deal(r)!.chip} {deal(r)!.label}</span>{deal(r)!.was!==null&&<s className="result-card__was">{deal(r)!.was}</s>}{deal(r)!.now!==null&&<span className="result-card__studentprice">{deal(r)!.now}</span>}</span>}<span className="service-card__link">{tx(['التفاصيل','Details'])}<ArrowForwardIcon size={15}/></span></div></Link>)}</div>:<EmptyState icon={<Icon size={27}/>} title={tx(EMPTY[service][0])} body={tx(EMPTY[service][1])}/>)}
       {data&&(data.page>1||data.hasMore)&&<nav className="cluster" aria-label={tx(['صفحات النتائج','Result pages'])}>{data.page>1&&<Button variant="secondary" onClick={()=>flipPage(data.page-1)}>{tx(['السابق','Previous'])}</Button>}{data.hasMore&&<Button onClick={()=>flipPage(data.page+1)}>{tx(['التالي','Next'])}</Button>}</nav>}
       {item&&<article className="catalog__detail sahl-card">
-        <Gallery images={item.images} title={title(item)} label={tx(['صور المكان','Photos'])} />
+        <Gallery images={galleryImages(item, service)} title={title(item)} label={tx(['صور المكان','Photos'])} emptyLabel={tx(['مفيش صور لسه','No photos yet'])} />
         <div className="detail-head">
           <h2 className="detail-head__title">{title(item)}</h2>
-          <div className="detail-head__meta">{item.area&&<span><MapPinIcon size={15}/>{placeLabel(item.area,locale)}</span>}{itemKind(item)&&<Badge>{tx(itemKind(item)!)}</Badge>}{item.extras.verified===true&&<Badge tone="success">{tx(['موثّق','Verified'])}</Badge>}{item.provider&&<span className="detail-head__driver">{typeof item.extras.driverPhoto==='string'&&item.extras.driverPhoto?<img src={item.extras.driverPhoto} alt="" loading="lazy" decoding="async"/>:null}<Badge>{localized(item.provider,item.providerEn,locale)}</Badge>{typeof item.extras.driverId==='string'&&item.extras.driverId?<DriverRating driverId={item.extras.driverId}/>:null}</span>}</div>
+          <div className="detail-head__meta">{item.area&&<span><MapPinIcon size={15}/>{placeLabel(item.area,locale)}</span>}{itemKind(item)&&<Badge>{tx(itemKind(item)!)}</Badge>}{item.extras.verified===true&&<Badge tone="success">{tx(['موثّق','Verified'])}</Badge>}{item.provider&&<span className="detail-head__driver">{typeof item.extras.driverPhoto==='string'&&item.extras.driverPhoto?<SafeImage src={item.extras.driverPhoto} alt="" />:null}<Badge>{localized(item.provider,item.providerEn,locale)}</Badge>{typeof item.extras.driverId==='string'&&item.extras.driverId?<DriverRating driverId={item.extras.driverId}/>:null}</span>}</div>
           {money(item)&&<p className="detail-head__price">{money(item)}<span className="detail-head__unit">{service==='housing'?t('units.perMonth'):service==='transport'?t('units.perSeat'):''}</span></p>}
           {deal(item)&&<p className="result-card__deal">{deal(item)!.chip} {deal(item)!.label}{deal(item)!.was!==null&&<s className="result-card__was">{deal(item)!.was}</s>}{deal(item)!.now!==null&&<span className="result-card__studentprice">{deal(item)!.now}</span>}</p>}
         </div>
-        <dl className="catalog__facts">{Object.entries(item.extras).filter(([k,v])=>v!==null&&!!LABELS[k]&&k!=='discount'&&k!=='verified'&&(item.kind==='FOOD'||!['pickup','delivery','deliveryFee','minutes','quantity'].includes(k))).map(([k,v])=><div key={k}><dt>{tx(LABELS[k]!)}</dt><dd>{typeof v==='boolean'?tx(LABELS[v?'yes':'no']!):/^(departure|endsAt)$/.test(k)&&typeof v==='string'?dt.format(new Date(v)):k==='furnishing'&&typeof v==='string'?pick(FURNISHING_LABELS[v]??{ar:v,en:v}):k==='color'&&typeof v==='string'?(VEHICLE_COLOR[v]?.[locale==='ar'?0:1]??v):(k==='city'||k==='area')&&typeof v==='string'?placeLabel(v,locale):k==='deliveryFee'&&typeof v==='string'?formatMoney(v,locale):v}</dd></div>)}
-        {item.extras.discount&&<div><dt>{tx(LABELS.discount!)}</dt><dd>{item.extras.discountType==='PERCENTAGE'?`${item.extras.discount}%`:formatMoney(String(item.extras.discount),locale)}</dd></div>}</dl>
-        {item.features?.length?<ul className="cluster">{item.features.map(x=><li key={x}><Badge tone="success">{x}</Badge></li>)}</ul>:null}
+        <dl className="catalog__facts">{Object.entries(item.extras as Record<string, string|number|boolean|null>).filter(([k,v])=>v!==null&&!!LABELS[k]&&k!=='discount'&&k!=='verified'&&(item.kind==='FOOD'||!['pickup','delivery','deliveryFee','minutes','quantity'].includes(k))).map(([k,v])=><div key={k}><dt>{tx(LABELS[k]!)}</dt><dd>{typeof v==='boolean'?tx(LABELS[v?'yes':'no']!):/^(departure|endsAt)$/.test(k)&&typeof v==='string'?dt.format(new Date(v)):k==='furnishing'&&typeof v==='string'?pick(FURNISHING_LABELS[v]??{ar:v,en:v}):k==='color'&&typeof v==='string'?(VEHICLE_COLOR[v]?.[locale==='ar'?0:1]??v):(k==='city'||k==='area')&&typeof v==='string'?placeLabel(v,locale):k==='gender'&&typeof v==='string'?tx(GENDER[v]??([v,v] as Copy)):k==='deliveryFee'&&typeof v==='string'?formatMoney(v,locale):v}</dd></div>)}
+        {Boolean(item.extras.discount)&&<div><dt>{tx(LABELS.discount!)}</dt><dd>{item.extras.discountType==='PERCENTAGE'?`${String(item.extras.discount)}%`:formatMoney(String(item.extras.discount),locale)}</dd></div>}</dl>
+        {service==='housing'&&id&&(
+          <div className="detail-extras">
+            {Array.isArray(item.extras.billsIncluded)&&(item.extras.billsIncluded as string[]).length>0&&(
+              <div><h3>{tx(['الفواتير شاملة','Rent covers'])}</h3><ul className="detail-chips">{(item.extras.billsIncluded as string[]).map(x=><li key={x}>{x}</li>)}</ul></div>
+            )}
+            {Array.isArray(item.extras.houseRules)&&(item.extras.houseRules as string[]).length>0&&(
+              <div><h3>{tx(['قواعد المكان','House rules'])}</h3><ul className="detail-chips">{(item.extras.houseRules as string[]).map(x=><li key={x}>{x}</li>)}</ul></div>
+            )}
+            {Array.isArray(item.extras.blockedDates)&&(item.extras.blockedDates as string[]).length>0&&(
+              <div><h3>{tx(['أيام مش متاحة للمعاينة','Days not shown'])}</h3><p className="detail-extras__note">{(item.extras.blockedDates as string[]).map(d=>dt.format(new Date(d))).join(' · ')}</p></div>
+            )}
+          </div>
+        )}
+        {features(item.features,locale).length?<ul className="cluster">{features(item.features,locale).map(x=><li key={x}><Badge tone="success">{x}</Badge></li>)}</ul>:null}
         {item.hours?.length?<div><h2>{tx(['مواعيد العمل','Opening hours'])}</h2><dl className="catalog__facts">{item.hours.map(x=><div key={x.day}><dt>{pick(DAY_LABELS[x.day]??{ar:x.day,en:x.day})}</dt><dd dir="auto">{x.isClosed?tx(['مغلق','Closed']):`${minute(x.opensMinute)} – ${minute(x.closesMinute)}`}</dd></div>)}</dl></div>:null}
         {item.coordinates&&<a className="service-card__link" href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(item.coordinates[0])}&mlon=${encodeURIComponent(item.coordinates[1])}`} target="_blank" rel="noreferrer">{tx(['اعرض موقع المكان على الخريطة','Open location on the map'])}</a>}
         {id&&<ReviewsBlock service={service} targetId={id}/>}
-        {service==='housing'&&id&&<HousingPanel propertyId={id} whatsapp={(item.extras.whatsapp as string|null) ?? null} ownerName={item.provider?localized(item.provider,item.providerEn,locale):null}/>}
-        {service==='offers'&&item.kind==='FOOD'&&item.extras.bookable===true&&item.extras.restaurantId&&<BookingPanel
-          mode="reserve"
-          targetId={item.id}
-          restaurantId={String(item.extras.restaurantId)}
-          price={null}
-          unit={''}
-        />}
+        {id&&<div className="detail-save"><SaveButton targetType={service==='housing'?'PROPERTY':service==='transport'?'TRIP':service==='offers'?'OFFER':'STUDY_SPOT'} targetId={String(id)} /></div>}
+        {service==='housing'&&id&&<HousingPanel propertyId={id} slots={(item.extras.viewingSlots as Array<{id:string;startsAt:string}>|undefined) ?? []} whatsapp={(item.extras.whatsapp as string|null|undefined) ?? null} ownerName={item.provider?localized(item.provider,item.providerEn,locale):null}/>}
         {/* A housing page has one panel: viewing or renting are the same request
             with a different intent, so HousingPanel owns both. */}
         {(service==='transport'||item.kind==='FOOD')&&<BookingPanel
@@ -168,13 +306,34 @@ export function CatalogPage({service}:{service:ServiceKey}) {
 }
 /** The photos, one big and the rest as thumbnails under it. A listing with a
  *  single photo shows just the photo, with no empty frame beside it. */
-function Gallery({images,title,label}:{images:string[];title:string;label:string}) {
+function Gallery({images,title,label,emptyLabel}:{images:string[];title:string;label:string;emptyLabel:string}) {
   const [active,setActive]=useState(0);
-  if(!images.length) return null;
-  const current=images[Math.min(active,images.length-1)] ?? images[0]!;
+  /* A picture that will not load is not a picture: it is replaced by a block in
+     the brand's colour, at the same size, with no broken icon and no empty
+     frame. The cover is the last thing tried, so a page never says "no photos"
+     about a listing whose card is showing one (owner, 23 Dec 2026). */
+  const [dead,setDead]=useState<string[]>([]);
+  const [coverDead,setCoverDead]=useState(false);
+  const cover=images[0];
+  const usable=images.filter((url)=>!dead.includes(url));
+  if(usable.length===0){
+    return <div className="detail-gallery">
+      {cover&&!coverDead?(
+        <div className="detail-gallery__main">
+          <img {...imageProps(cover,[640,960],'(min-width: 900px) 62vw, 100vw')} alt={title} loading="eager" decoding="async" onError={()=>setCoverDead(true)}/>
+        </div>
+      ):(
+        <div className="detail-gallery__main detail-gallery__main--empty" role="img" aria-label={label}>
+          <span>{emptyLabel}</span>
+        </div>
+      )}
+    </div>;
+  }
+  const current=usable[Math.min(active,usable.length-1)] ?? usable[0]!;
+  const fail=(url:string)=>setDead((prev)=>(prev.includes(url)?prev:[...prev,url]));
   return <div className="detail-gallery">
-    <div className="detail-gallery__main"><img {...imageProps(current,[640,960],'(min-width: 900px) 62vw, 100vw')} alt={title} loading="eager" decoding="async"/></div>
-    {images.length>1&&<ul className="detail-gallery__thumbs" aria-label={label}>{images.map((u,i)=><li key={`${u}-${i}`}><button type="button" className={i===active?'is-active':''} aria-pressed={i===active} onClick={()=>setActive(i)}><img {...imageProps(u,[320],'120px')} alt="" loading="lazy" decoding="async"/></button></li>)}</ul>}
+    <div className="detail-gallery__main"><img {...imageProps(current,[640,960],'(min-width: 900px) 62vw, 100vw')} alt={title} loading="eager" decoding="async" onError={()=>fail(current)}/></div>
+    {usable.length>1&&<ul className="detail-gallery__thumbs" aria-label={label}>{usable.map((u,i)=><li key={`${u}-${i}`}><button type="button" className={i===active?'is-active':''} aria-pressed={i===active} onClick={()=>setActive(i)}><img {...imageProps(u,[640],'120px')} alt="" loading="lazy" decoding="async" onError={()=>fail(u)}/></button></li>)}</ul>}
   </div>;
 }
 

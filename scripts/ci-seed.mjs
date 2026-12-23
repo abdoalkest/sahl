@@ -76,6 +76,8 @@ const offer = (restaurantId, title, price, kind, businessType, extra = {}) => pr
     endsAt: new Date(now.getTime() + 30 * 24 * hour),
     price,
     quantityAvailable: 50,
+    /* A photo, so the offer page never prints «مفيش صور لسه» to a visitor. */
+    imageUrl: businessType === 'CAFE' ? '/img/cafes/cafe-1-640.webp' : '/img/home/food-calm-640.webp',
   },
   create: {
     id: `seed${businessType === 'CAFE' ? 'cafe' : 'food'}offer01`,
@@ -86,6 +88,7 @@ const offer = (restaurantId, title, price, kind, businessType, extra = {}) => pr
     businessType,
     area: 'طنطا',
     price,
+    imageUrl: businessType === 'CAFE' ? '/img/cafes/cafe-1-640.webp' : '/img/home/food-calm-640.webp',
     /* A real discount, so the catalog has a "was" price to show. */
     discountType: 'PERCENTAGE',
     discountValue: '25.00',
@@ -172,6 +175,19 @@ await prisma.property.upsert({
     publishedAt: now,
   },
 });
+/* A flat with no photo is the first thing a visitor sees in housing, and it
+   says "no photos yet". The seed carries the pictures the fixture world uses. */
+const flatPhotos = [
+  { id: 'seedflat0001img0', url: '/img/home/flat-640.webp', position: 0 },
+  { id: 'seedflat0001img1', url: '/img/home/arch-calm-640.webp', position: 1 },
+];
+for (const photo of flatPhotos) {
+  await prisma.propertyImage.upsert({
+    where: { id: photo.id },
+    update: { url: photo.url, position: photo.position },
+    create: { ...photo, propertyId: 'seedflat0001', alt: 'شقة قريبة من الجامعة' },
+  });
+}
 
 console.log('seeded: admin, two shops with live offers, a driver with a published ride, and a flat');
 await prisma.$disconnect();

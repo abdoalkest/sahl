@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, type ComplaintRow } from '../../lib/api';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { COMPLAINT, COMPLAINT_CATEGORY, dayLine, today, word } from '../../lib/opsText';
+import { countLabel } from '../../lib/plural';
 
-type Category = 'ORDER' | 'RIDE' | 'HOUSING' | 'RESERVATION' | 'ACCOUNT' | 'PAYMENT' | 'OTHER';
+type Category = 'ORDER' | 'RIDE' | 'HOUSING' | 'ACCOUNT' | 'PAYMENT' | 'OTHER';
 
 /**
  * The student's side of a complaint: one form, the reference it produces, and
@@ -21,6 +22,28 @@ export function ComplaintsPage() {
     targetId: '',
     description: '',
   });
+  /* A complaint that starts on a row of the ledger arrives here with the thing
+     it is about already written in: the reference and the place, not an empty
+     form the student has to fill from memory (owner, 23 Dec 2026). */
+  const [search] = useSearchParams();
+  useEffect(() => {
+    const category = search.get('category');
+    const target = search.get('target');
+    const ref = search.get('ref');
+    const place = search.get('place');
+    if (!category && !target) return;
+    setForm((current) => ({
+      category: (category as Category) ?? current.category,
+      targetId: target ?? current.targetId,
+      description:
+        current.description ||
+        L(
+          `الطلب ${ref ?? ''}${place ? ` — ${place}` : ''}. المشكلة: `,
+          `Reference ${ref ?? ''}${place ? ` — ${place}` : ''}. What went wrong: `,
+        ),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /* A complaint can be spoken. The recording is measured while it happens, sent
@@ -191,8 +214,18 @@ export function ComplaintsPage() {
         </div>
         <div className="ops__voice">
           {recording === 'idle' && (
-            <button className="ops__act" type="button" onClick={() => void startRecording()}>
-              {L('سجّل شكوى بالصوت', 'Record the complaint')}
+            /* A button that asks for the microphone and then shows an error is
+               worse than a button that says it is not ready (owner, 22 Dec 2026).
+               The recording itself is kept: it comes back when the desk can
+               listen to it. */
+            <button
+              className="ops__act"
+              type="button"
+              disabled
+              title={L('قريب', 'Coming soon')}
+              aria-label={L('تسجيل الشكوى بالصوت — قريب', 'Record the complaint by voice — coming soon')}
+            >
+              {L('سجّل شكوى بالصوت', 'Record the complaint')} · {L('قريب', 'soon')}
             </button>
           )}
           {recording === 'live' && (
@@ -240,7 +273,7 @@ export function ComplaintsPage() {
 
       <OpsSection
         title={L('شكاويك', 'Your complaints')}
-        note={rows && rows.length > 0 ? L(`${rows.length} شكوى`, `${rows.length} filed`) : undefined}
+        note={rows && rows.length > 0 ? `${rows.length} ${countLabel(rows.length, { ar: { one: 'شكوى', two: 'شكوتين', few: 'شكاوى', many: 'شكوى' }, en: { one: 'filed', many: 'filed' } }, locale)}` : undefined}
       >
         {rows === null && !error && <p className="ops__state-line">{L('بنجهز الصفحة', 'Reading your complaints')}</p>}
         {rows && rows.length === 0 && (

@@ -6,9 +6,19 @@ import { env } from '../../env.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { contactPhoneSchema, emailSchema, fullNameSchema, passwordSchema, phoneSchema } from '../../lib/identity.js';
 import { requireAuth } from '../../middleware/auth.js';
+import {
+  beginEnrolment,
+  completeChallenge,
+  confirmEmailRecovery,
+  disableMfa,
+  finishEnrolment,
+  mfaState,
+  requestEmailRecovery,
+} from './mfa.service.js';
 import { SESSION_COOKIE } from '../../middleware/auth.js';
 import {
   changePassword,
+  createSession,
   devCodeDelivery,
   login,
   me,
@@ -181,6 +191,11 @@ authRouter.post(
       .parse(req.body);
     const prisma = prismaOr503();
     const result = await login(prisma, body.email, body.password, clientMeta(req));
+    if ('mfaRequired' in result) {
+      /* No session and no cookie: the password bought a challenge, nothing else. */
+      sendData(res, { mfaRequired: true, challengeId: result.challengeId, user: toSessionUser(result.user) });
+      return;
+    }
     setSessionCookie(res, result.token, new Date(Date.now() + 30 * 86_400_000));
     setCsrfCookie(res, result.csrfToken, new Date(Date.now() + 30 * 86_400_000));
     sendData(res, { user: toSessionUser(result.user), csrfToken: result.csrfToken });
@@ -240,7 +255,7 @@ authRouter.post(
   sensitiveLimit({ windowMs: 15 * 60_000, limit: 5, name: 'code-resend' }),
   asyncHandler(async (req, res) => {
     const { purpose } = z
-      .object({ purpose: z.enum(['EMAIL_VERIFICATION', 'PHONE_VERIFICATION']) })
+      .object({ purpose: z.enum(['EMAIL_VERIFICATION']) })
       .parse(req.body);
     const prisma = prismaOr503();
     const result = await resendCode(prisma, req.auth!.userId, purpose);
@@ -262,7 +277,7 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const { purpose, code } = z
       .object({
-        purpose: z.enum(['EMAIL_VERIFICATION', 'PHONE_VERIFICATION']),
+        purpose: z.enum(['EMAIL_VERIFICATION']),
         code: z.string().trim().regex(/^\d{6}$/, 'Enter the six digits.'),
       })
       .parse(req.body);
@@ -368,5 +383,101 @@ authRouter.post(
     await revokeAllSessions(prisma, req.auth!.userId);
     clearSessionCookie(res);
     sendData(res, { revoked: true });
+  }),
+);
+
+/* ---- the desk's second factor -------------------------------------------
+   Setup hands the seed back once so it can be drawn as a QR code and typed
+   by hand if the camera refuses. Verify is what turns it on; until then the
+   account is exactly as it was. */
+
+authRouter.get(
+  '/mfa',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = prismaOr503();
+    sendData(res, await mfaState(prisma, req.auth!.userId));
+  }),
+);
+
+authRouter.post(
+  '/mfa/setup',
+  requireAuth,
+  sensitiveLimit({ windowMs: 60_000, limit: 10, name: 'mfa-setup' }),
+  asyncHandler(async (req, res) => {
+    const prisma = prismaOr503();
+    const user = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { email: true, fullName: true } });
+    const account = user?.email ?? req.auth!.userId;
+    sendData(res, await beginEnrolment(prisma, req.auth!.userId, account));
+  }),
+);
+
+authRouter.post(
+  '/mfa/verify',
+  requireAuth,
+  sensitiveLimit({ windowMs: 60_000, limit: 10, name: 'mfa-verify' }),
+  asyncHandler(async (req, res) => {
+    const prisma = prismaOr503();
+    const { code } = z.object({ code: z.string().trim().min(6).max(6) }).parse(req.body);
+    const result = await finishEnrolment(prisma, req.auth!.userId, code);
+    sendData(res, result);
+  }),
+);
+
+authRouter.post(
+  '/mfa/disable',
+  requireAuth,
+  sensitiveLimit({ windowMs: 60_000, limit: 10, name: 'mfa-disable' }),
+  asyncHandler(async (req, res) => {
+    const prisma = prismaOr503();
+    const { code } = z.object({ code: z.string().trim().min(6).max(20) }).parse(req.body);
+    await disableMfa(prisma, req.auth!.userId, code);
+    sendData(res, { enabled: false });
+  }),
+);
+
+/* Losing the phone. A desk with somebody else in it is cleared by that person
+   in a minute; a desk with nobody else waits a day on a code sent to the
+   mailbox, and the request is announced the moment it is made. */
+
+authRouter.post(
+  '/mfa/recovery/request',
+  requireAuth,
+  sensitiveLimit({ windowMs: 3600_000, limit: 3, name: 'mfa-recovery-request' }),
+  asyncHandler(async (req, res) => {
+    const prisma = prismaOr503();
+    const user = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { preferredLocale: true } });
+    const locale = user?.preferredLocale === 'EN' ? 'EN' : 'AR';
+    sendData(res, await requestEmailRecovery(prisma, req.auth!.userId, { ...clientMeta(req), locale }));
+  }),
+);
+
+authRouter.post(
+  '/mfa/recovery/confirm',
+  requireAuth,
+  sensitiveLimit({ windowMs: 600_000, limit: 10, name: 'mfa-recovery-confirm' }),
+  asyncHandler(async (req, res) => {
+    const prisma = prismaOr503();
+    const { code } = z.object({ code: z.string().trim().min(6).max(12) }).parse(req.body);
+    sendData(res, await confirmEmailRecovery(prisma, req.auth!.userId, code));
+  }),
+);
+
+/* The second half of a desk sign-in: the challenge from /auth/login, answered
+   with six digits or one recovery code. Only here does a session exist. */
+
+authRouter.post(
+  '/mfa/challenge',
+  sensitiveLimit({ windowMs: 15 * 60_000, limit: 20, name: 'mfa-challenge' }),
+  asyncHandler(async (req, res) => {
+    const body = z.object({ challengeId: z.string().trim().min(5).max(60), code: z.string().trim().min(6).max(20) }).parse(req.body);
+    const prisma = prismaOr503();
+    const { userId } = await completeChallenge(prisma, body.challengeId, body.code);
+    const session = await createSession(prisma, userId, clientMeta(req));
+    await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+    setSessionCookie(res, session.token, new Date(Date.now() + 30 * 86_400_000));
+    setCsrfCookie(res, session.csrfToken, new Date(Date.now() + 30 * 86_400_000));
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    sendData(res, { user: toSessionUser(user), csrfToken: session.csrfToken });
   }),
 );

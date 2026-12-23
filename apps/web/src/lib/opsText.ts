@@ -73,19 +73,12 @@ export const ORDER: Record<string, Pair> = {
   PREPARING: ['بيتجهز', 'Preparing'],
   READY: ['جاهز', 'Ready'],
   OUT_FOR_DELIVERY: ['في الطريق', 'On the way'],
+  /* The stage between "on the way" and "handed over". Without it the pill fell
+     back to the raw enum and printed ARRIVED in an Arabic page (owner, 23 Dec
+     2026). */
+  ARRIVED: ['وصل', 'Arrived'],
   COMPLETED: ['خلص', 'Completed'],
   CANCELLED: ['ملغي', 'Cancelled'],
-};
-
-export const RESERVATION: Record<string, Pair> = {
-  REQUESTED: ['مستني تأكيدك', 'Waiting on you'],
-  CONFIRMED: ['متأكد', 'Confirmed'],
-  SEATED: ['قاعدين', 'Seated'],
-  DECLINED: ['اعتذرت عنه', 'Declined'],
-  CANCELLED_BY_STUDENT: ['الطالب لغاه', 'Cancelled by student'],
-  CANCELLED_BY_RESTAURANT: ['اتلغى', 'Cancelled by you'],
-  NO_SHOW: ['محدش جه', 'No show'],
-  COMPLETED: ['خلص', 'Done'],
 };
 
 export const OFFER: Record<string, Pair> = {
@@ -119,7 +112,6 @@ export const COMPLAINT_CATEGORY: Record<string, Pair> = {
   ORDER: ['أوردر', 'An order'],
   RIDE: ['رحلة', 'A ride'],
   HOUSING: ['سكن', 'Housing'],
-  RESERVATION: ['حجز ترابيزة', 'A table booking'],
   ACCOUNT: ['الحساب', 'My account'],
   PAYMENT: ['الدفع', 'A payment'],
   OTHER: ['حاجة تانية', 'Something else'],

@@ -4,6 +4,8 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ROLE_LABELS, SERVICE_CATALOGUE, type Role } from '@sahl/shared';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
+import { SignOutDialog } from './SignOutDialog';
+import { NotificationBell } from './NotificationBell';
 import { catalogRequest } from '../../lib/api';
 import { ROLE_HOME_PATH } from '@sahl/shared';
 import {
@@ -70,7 +72,12 @@ export function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
       </span>
       <span className="sahl-logo__text">
         <span className="sahl-logo__name">{t('brand.name')}</span>
-        <span className="sahl-logo__tag">{locale === 'ar' ? 'SAHL' : 'سهل'}</span>
+        {/* The second line is the name in the other script: Arabic under the
+            Arabic wordmark, Latin under the Latin one. In English the mark is
+            "SAHL" and nothing Arabic appears beside it (review, 23 Dec 2026). */}
+        <span className="sahl-logo__tag" lang={locale === 'ar' ? 'en' : 'ar'} aria-hidden={locale !== 'ar'}>
+          {locale === 'ar' ? 'SAHL' : ''}
+        </span>
       </span>
     </Link>
   );
@@ -80,17 +87,26 @@ export function Logo({ size = 'md' }: { size?: 'sm' | 'md' }) {
 /* Language toggle                                                     */
 /* ------------------------------------------------------------------ */
 
+/* Words, not a globe: the two languages are named, and the one you are not
+   reading is the one you get (owner, 22 Dec 2026). */
 export function LanguageToggle({ compact = false }: { compact?: boolean }) {
-  const { t, toggleLocale } = useLocale();
+  const { t, locale, toggleLocale } = useLocale();
+  /* One button with a globe on it, not two words separated by a slash: the
+     language is a switch, and it should look like one (owner, 23 Dec 2026). */
+  const current = locale === 'ar' ? 'عربي' : 'EN';
+  const next = locale === 'ar' ? 'English' : 'العربية';
   return (
     <button
       type="button"
-      className={`sahl-lang ${compact ? 'sahl-lang--compact' : ''}`}
+      className={`sahl-langbtn${compact ? ' sahl-langbtn--compact' : ''}`}
       onClick={toggleLocale}
-      aria-label={t('nav.languageSwitchLabel')}
+      aria-label={locale === 'ar' ? `تغيير اللغة إلى ${next}` : `Switch the language to ${next}`}
+      title={locale === 'ar' ? `تغيير اللغة إلى ${next}` : `Switch the language to ${next}`}
     >
-      <GlobeIcon size={18} />
-      <span>{t('nav.languageSwitch')}</span>
+      <GlobeIcon size={17} />
+      <span className="sahl-langbtn__label" lang={locale === 'ar' ? 'ar' : 'en'}>
+        {current}
+      </span>
     </button>
   );
 }
@@ -138,6 +154,29 @@ export function PreviewBar() {
 /* Public header                                                       */
 /* ------------------------------------------------------------------ */
 
+/** The bar a signed-in student reads: the site's own places, in the order they
+ *  use them (owner, 22 Dec 2026). */
+const STUDENT_BAR_LINKS = [
+  { to: '/', key: 'nav.home' as const },
+  { to: '/housing', key: 'nav.housing' as const },
+  { to: '/cafes', key: 'nav.cafes' as const },
+  { to: '/offers', key: 'nav.offers' as const },
+  { to: '/transport', key: 'nav.transport' as const },
+  { to: '/study-spots', key: 'nav.studySpots' as const },
+] as const;
+
+/** The site's places, one list for every drawer and bar that carries them: a
+ *  provider's drawer used to be a shorter, different site (owner, 23 Dec 2026). */
+export const SITE_DESTINATIONS = [
+  { to: '/', key: 'nav.home' as const },
+  { to: '/services', key: 'nav.services' as const },
+  { to: '/offers', key: 'nav.offers' as const },
+  { to: '/cafes', key: 'nav.cafes' as const },
+  { to: '/housing', key: 'nav.housing' as const },
+  { to: '/transport', key: 'nav.transport' as const },
+  { to: '/study-spots', key: 'nav.studySpots' as const },
+] as const;
+
 const PUBLIC_LINKS = [
   { to: '/', key: 'nav.home' as const, icon: 'home' },
   { to: '/services', key: 'nav.services' as const, icon: 'list' },
@@ -148,7 +187,6 @@ const PUBLIC_LINKS = [
 
 /** Everything else lives behind one quiet menu, so the bar stays three things wide. */
 const MORE_LINKS = [
-  { to: '/assistant', key: 'nav.assistant' as const, icon: 'sparkle' },
   { to: '/about', key: 'nav.about' as const, icon: 'info' },
   { to: '/faq', key: 'nav.faq' as const, icon: 'help' },
   { to: '/contact', key: 'nav.contact' as const, icon: 'mail' },
@@ -223,6 +261,8 @@ export function PublicHeader() {
         </nav>
 
         <div className="sahl-header__actions">
+          {/* The switch belongs on every page, signed in or not (owner, 23 Dec 2026). */}
+          <LanguageToggle compact />
           <form
             className={`sahl-search${searchOpen ? ' is-open' : ''}`}
             role="search"
@@ -234,6 +274,7 @@ export function PublicHeader() {
               setSearchOpen(false);
               navigate(`/search?q=${encodeURIComponent(term)}`);
             }}
+            noValidate
           >
             <label className="sahl-search__label" htmlFor="sahl-search-input">
               {t('nav.searchLabel')}
@@ -393,7 +434,6 @@ export function PublicFooter() {
           © {new Date().getFullYear()} {t('brand.name')} — {t('footer.rights')}
         </span>
         <span className="sahl-footer__built">{t('footer.built')}</span>
-        <span className="sahl-footer__demo">{t('footer.demo')}</span>
       </div>
     </footer>
   );
@@ -473,13 +513,35 @@ export function DashboardShell({
   const { state, signOut } = useAuth();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  /* The drawer is a panel, so the page behind it holds still and Esc closes it
+     (owner, 23 Dec 2026). */
+  useEffect(() => {
+    document.body.style.overflow = drawerOpen ? 'hidden' : '';
+    if (!drawerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+  }, [drawerOpen]);
+  const [confirmOut, setConfirmOut] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const groups = DASHBOARD_NAV[role];
   const account = state.status === 'signedIn' ? state.me.user : null;
 
   return (
     <div className="sahl-dash">
       <PreviewBar />
-      <aside className={`sahl-dash__sidebar ${drawerOpen ? 'is-open' : ''}`}>
+      <aside
+        id="sahl-dash-drawer"
+        className={`sahl-dash__sidebar ${drawerOpen ? 'is-open' : ''}`}
+        role="dialog"
+        aria-modal={drawerOpen ? 'true' : undefined}
+        aria-label={t('nav.openMenu')}
+      >
         <div className="sahl-dash__sidebar-head">
           <Logo size="sm" />
           <IconButton
@@ -520,7 +582,10 @@ export function DashboardShell({
                   return (
                     <li key={item.key}>
                       <Link
-                        to={`${DASH_BASE[role]}#${item.key}`}
+                        /* The desk gets a page per section, so a long board
+                           becomes twelve short ones (owner, 22 Dec 2026). The
+                           other roles still share one page with anchors. */
+                        to={role === 'ADMIN' ? `${DASH_BASE[role]}/${item.key}` : `${DASH_BASE[role]}#${item.key}`}
                         className={`sahl-dash__link ${isActive ? 'is-active' : ''}`}
                         aria-current={isActive ? 'page' : undefined}
                       >
@@ -546,19 +611,23 @@ export function DashboardShell({
           <Link to="/" className="sahl-dash__foot-link">
             {t('dash.backToSite')}
           </Link>
-          <button
-            type="button"
-            className="sahl-dash__foot-link"
-            onClick={async () => {
-              await signOut();
-              navigate('/');
-            }}
-          >
+          <button type="button" className="sahl-dash__foot-link" onClick={() => setConfirmOut(true)}>
             <LogoutIcon size={16} />
             {t('dash.signOut')}
           </button>
         </div>
       </aside>
+
+      <SignOutDialog
+        open={confirmOut}
+        leaving={leaving}
+        onCancel={() => setConfirmOut(false)}
+        onConfirm={async () => {
+          setLeaving(true);
+          navigate('/', { replace: true });
+          await signOut();
+        }}
+      />
 
       {drawerOpen && (
         <button
@@ -573,54 +642,46 @@ export function DashboardShell({
         <header className="sahl-dash__topbar">
           <div className="sahl-dash__topbar-start">
             <IconButton
-              label={t('nav.openMenu')}
+              label={drawerOpen ? t('nav.closeMenu') : t('nav.openMenu')}
               className="sahl-dash__burger"
-              onClick={() => setDrawerOpen(true)}
+              onClick={() => setDrawerOpen((value) => !value)}
+              aria-expanded={drawerOpen}
+              aria-controls="sahl-dash-drawer"
             >
               <MenuIcon />
             </IconButton>
+            {/* The mark rides in the bar for every role; on the desk it is a
+                phone-only presence, since the desk's head already carries the
+                name (owner, 23 Dec 2026). */}
+            <span className={`sahl-dash__mark${role === 'ADMIN' ? ' sahl-dash__mark--admin' : ''}`}>
+              <Logo size="sm" />
+            </span>
             <div>
               <h1 className="sahl-dash__title">{title}</h1>
               {subtitle && <p className="sahl-dash__subtitle">{subtitle}</p>}
             </div>
+            {role !== 'ADMIN' && (
+              <nav className="sahl-dash__sitebar" aria-label={t('nav.home')}>
+                {STUDENT_BAR_LINKS.map((link) => (
+                  <Link key={link.to} to={link.to} className="sahl-dash__sitebar-link">
+                    {t(link.key)}
+                  </Link>
+                ))}
+              </nav>
+            )}
           </div>
           <div className="sahl-dash__topbar-end">
-            {account?.role === 'ADMIN' && !(state.status === 'signedIn' && state.me.preview) && (
-              <label className="sahl-dash__previewas">
-                <span>{pick({ ar: 'معاينة كـ', en: 'Preview as' })}</span>
-                <select
-                  defaultValue=""
-                  onChange={async (event) => {
-                    const wanted = event.target.value;
-                    if (!wanted) return;
-                    event.target.value = '';
-                    await catalogRequest('/admin/preview/start', {
-                      method: 'POST',
-                      headers: { 'content-type': 'application/json' },
-                      body: JSON.stringify({ role: wanted }),
-                    });
-                    window.location.href = ROLE_HOME_PATH[wanted as Role];
-                  }}
-                >
-                  <option value="">{pick({ ar: 'اختار', en: 'Choose' })}</option>
-                  <option value="STUDENT">{ROLE_LABELS.STUDENT[locale]}</option>
-                  <option value="PROPERTY_OWNER">{ROLE_LABELS.PROPERTY_OWNER[locale]}</option>
-                  <option value="DRIVER">{ROLE_LABELS.DRIVER[locale]}</option>
-                  <option value="RESTAURANT_OWNER">{ROLE_LABELS.RESTAURANT_OWNER[locale]}</option>
-                </select>
-              </label>
-            )}
+            {/* No role picker: the desk works, it does not try on roles
+                (owner, 22 Dec 2026). */}
             <LanguageToggle compact />
-            <IconButton label={t('dash.notifications')}>
-              <BellIcon />
-            </IconButton>
+            <NotificationBell />
             <span className="sahl-dash__account">
               <UserIcon size={16} />
               {account ? account.fullName : ''}
             </span>
-            <span className="sahl-dash__search">
+            <Link to="/assistant" className="sahl-dash__search" aria-label={t('nav.search')}>
               <SearchIcon size={18} />
-            </span>
+            </Link>
           </div>
         </header>
 

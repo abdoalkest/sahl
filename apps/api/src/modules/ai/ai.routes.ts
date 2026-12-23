@@ -5,6 +5,11 @@ import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { attachAuth } from '../../middleware/auth.js';
 import { loadCatalog } from '../public/catalog.js';
+import { env } from '../../env.js';
+import { logger } from '../../lib/logger.js';
+import { providerFromEnv } from './providers.js';
+import { askAgent } from './agent.js';
+import { answerFromCatalogue, answerPersonal, cacheGet, cacheKey, cacheSet, cardsByIds, cardsFor, langOf, parsePriceRange, pickService as pickServiceFast } from './fast.js';
 
 /**
  * SAHL assistant.
@@ -58,6 +63,26 @@ const HOW_TO: { booking: { ar: string; en: string }; verify: { ar: string; en: s
   },
 };
 
+/** Why the model did not answer: a quota, a key, a timeout, or the model itself. */
+function failureReason(error: unknown): 'quota' | 'auth' | 'timeout' | 'model' {
+  const message = (error instanceof Error ? `${error.name} ${error.message}` : String(error)).toLowerCase();
+  if (message.includes('429') || message.includes('quota') || message.includes('rate limit')) return 'quota';
+  if (message.includes('401') || message.includes('403') || message.includes('api key') || message.includes('unauthorized')) return 'auth';
+  if (message.includes('abort') || message.includes('timeout') || message.includes('timed out')) return 'timeout';
+  return 'model';
+}
+
+/** An answer that says "there is nothing" is only allowed when the tables had
+ *  nothing. The model told a visitor there was no ride from the university to
+ *  the station while /transport listed exactly that trip (review, 23 Dec 2026),
+ *  so a denial over a non-empty result is thrown away in favour of the rows. */
+const DENIAL =
+  /(مفيش|مافيش|لا يوجد|مش موجود|مفيش حاجة|no\s+.{0,24}(results?|matches?|rides?|offers?|listings?|published|available)|nothing\s+(published|available|matches?)|none\s+(published|available))/i;
+
+function deniesWhatExists(text: string, found: number): boolean {
+  return found > 0 && DENIAL.test(text);
+}
+
 aiRouter.post(
   '/ai/ask',
   attachAuth,
@@ -69,7 +94,12 @@ aiRouter.post(
     if (!prisma) throw HttpError.databaseNotConfigured();
     const started = Date.now();
     const { message, locale } = input.data;
-    const ar = locale === 'ar';
+    /* The conversation, the prompt and the answer all follow the language of the
+       message. This line used to read the page locale, so an Arabic question on
+       the English page was answered in English all the way through the model
+       path (review, 23 Dec 2026). */
+    const lang = langOf(message, locale);
+    const ar = lang === 'ar';
 
     /* A signed-out visitor has no account, so a null userId would match every
        other visitor's conversation. Their thread is only the one they hold the
@@ -94,43 +124,100 @@ aiRouter.post(
 
     await prisma.aiMessage.create({ data: { conversationId: thread.id, role: 'USER', content: message } });
 
-    const service = pickService(message);
-    const citations: string[] = [];
-    let answer: string;
+    /* The same fast path the stream uses: the tables answer first, the model gets
+       a couple of seconds to improve on it, and the answer is remembered for a
+       minute. A question must never cost the visitor seven seconds (owner,
+       22 Dec 2026). */
+    /* A question about the asker's own order or sales reads their account, so it
+       is answered before the shared cache and never stored in it: one visitor's
+       order must never be another's answer (review, 23 Dec 2026). */
+    const personal = await answerPersonal(prisma, message, lang, {
+      userId: req.auth?.userId ?? null,
+      role: req.auth?.role ?? null,
+    });
+
+    const key = cacheKey(message, locale);
+    const cached = personal ? null : cacheGet(key);
+    let answer: string | null = null;
+    let citations: string[] = [];
     let items: Array<{ id: string; title: string; price: string | null; area: string | null }> = [];
     let path: string | null = null;
+    let modelName = 'catalogue-rules';
+    let source: 'catalogue' | 'model' = 'catalogue';
 
-    if (service) {
-      const result = await loadCatalog(prisma, service.service, { page: 1, locale } as never);
-      const rows = (result.items ?? []).slice(0, 3);
-      path = service.path;
-      citations.push(...rows.map((row) => row.id));
-      items = rows.map((row) => ({ id: row.id, title: row.title, price: row.price ?? null, area: row.area ?? null }));
-      if (rows.length) {
-        answer = ar
-          ? `لقيت ${rows.length} ${rows.length === 1 ? 'نتيجة' : 'نتايج'} في ${labelOf(service.service, true)}. الأسماء والأسعار اللي تحت من الجداول مباشرة، والتفاصيل في صفحة الخدمة.`
-          : `I found ${rows.length} ${rows.length === 1 ? 'result' : 'results'} in ${labelOf(service.service, false)}. The names and prices below come straight from the tables; details are on the service page.`;
-      } else {
-        answer = ar
-          ? `مفيش ${labelOf(service.service, true)} منشور دلوقتي. مش هخترع لك حاجة؛ الصفحة هتفضل فاضية لحد ما حد ينشر.`
-          : `There is nothing published in ${labelOf(service.service, false)} right now. I will not invent one; the page stays empty until someone publishes.`;
+    const quick = personal ?? cached ?? (await answerFromCatalogue(prisma, message, lang));
+    answer = quick.answer;
+    citations = quick.citations;
+    items = quick.items;
+    path = quick.path;
+
+    /* A price question with no match is a finished answer. Letting the model
+       improve on it produced "there is nothing exactly, but the closest is…"
+       followed by rows outside the range (review, 23 Dec 2026). */
+    const strictEmpty = parsePriceRange(message) !== null && quick.items.length === 0;
+    if (!cached && !personal && !strictEmpty) {
+      const config = providerFromEnv({
+        AI_PROVIDER: env.aiProvider ?? undefined,
+        AI_API_KEY: env.aiApiKey ?? undefined,
+        AI_MODEL: env.aiModel ?? undefined,
+      });
+      if (config) {
+        try {
+          const history = await prisma.aiMessage.findMany({
+            where: { conversationId: thread.id },
+            orderBy: { createdAt: 'asc' },
+            take: 6,
+            select: { role: true, content: true },
+          });
+          const modelAnswer = await Promise.race([
+            askAgent({
+              prisma,
+              config,
+              message,
+              history,
+              userId: req.auth?.userId ?? null,
+              role: req.auth?.role ?? null,
+              locale: lang,
+              /* Three rounds, the agent's own default: one round means a model
+                 that looks something up never gets to speak, and every such
+                 question fell back to the catalogue (deploy log, 22 Dec 2026). */
+              maxRounds: 3,
+            }),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+          ]);
+          if (modelAnswer?.text) {
+            /* An answer with no citations and numbers in it cannot be backed by
+               cards, so the catalogue answer stands instead: a sentence and a
+               set of cards must describe the same rows (review, 23 Dec 2026). */
+            const mentionsNumbers = /\d/.test(modelAnswer.text);
+            if (deniesWhatExists(modelAnswer.text, items.length)) {
+              /* The rows exist; the answer says they do not. The rows win. */
+              answer = quick.answer;
+            } else if (mentionsNumbers && modelAnswer.citations.length === 0 && items.length > 0) {
+              answer = quick.answer;
+            } else {
+              answer = modelAnswer.text;
+              modelName = modelAnswer.model;
+              source = 'model';
+              if (modelAnswer.citations.length) {
+                citations = modelAnswer.citations;
+                const named = await cardsByIds(prisma, citations, ar);
+                items = named.length ? named : cardsFor(items, citations, true);
+              } else {
+                items = cardsFor(items, citations, true);
+              }
+            }
+          }
+        } catch (error) {
+          logger.warn('assistant_model_fallback', { reason: failureReason(error), message: (error as Error).message });
+        }
       }
-    } else if (/حجز|احجز|book/i.test(message)) {
-      answer = ar ? HOW_TO.booking.ar : HOW_TO.booking.en;
-      path = '/services';
-    } else if (/توثيق|وثّق|verify/i.test(message)) {
-      answer = ar ? HOW_TO.verify.ar : HOW_TO.verify.en;
-      path = '/verify';
-    } else if (/دفع|فلوس|payment|pay/i.test(message)) {
-      answer = ar ? HOW_TO.payment.ar : HOW_TO.payment.en;
-      path = '/payment-policy';
-    } else {
-      answer = ar
-        ? 'أقدر أدور لك في السكن، والعروض، والرحلات، وأماكن المذاكرة، وأقول لك إزاي تحجز أو توثّق حسابك. اكتب مثلاً: «عايز شقة قريبة من الجامعة».'
-        : 'I can search housing, offers, rides and study spots, and explain booking or verification. Try: "a flat near the university".';
-      path = '/services';
+      cacheSet(key, { answer, path, citations, items, service: quick.service, model: modelName });
     }
 
+    if (answer === null) {
+      answer = ar ? 'مش قادر أجاوب دلوقتي. جرّب تاني.' : 'I cannot answer just now. Try again.';
+    }
     const reply = await prisma.aiMessage.create({
       data: {
         conversationId: thread.id,
@@ -144,7 +231,7 @@ aiRouter.post(
         userId: req.auth?.userId ?? null,
         conversationId: thread.id,
         feature: 'sahl_assistant',
-        model: 'catalogue-rules',
+        model: modelName,
         inputTokens: Math.ceil(message.length / 4),
         outputTokens: Math.ceil(answer.length / 4),
         latencyMs: Date.now() - started,
@@ -158,7 +245,197 @@ aiRouter.post(
       path,
       citations,
       items,
+      /* Who wrote this answer. A client that shows the difference must be able
+         to: the catalogue answer is real, but it is not the model (owner,
+         22 Dec 2026). */
+      source,
+      model: modelName,
     });
+  }),
+);
+
+/**
+ * The same assistant, answered while it is still being written.
+ *
+ * The catalogue answers in milliseconds, so that answer goes out first and the
+ * screen has something to read before a second has passed. The model then gets a
+ * short window to improve on it, and if it does the answer is replaced in place.
+ * A slow model costs the visitor a refinement, never the wait (owner, 22 Dec 2026).
+ */
+/* A stream that stalls leaves the reader waiting with no answer and no error.
+   The route ends itself if nothing has been written for fifteen seconds, and a
+   heartbeat every five tells the client the connection is alive (review,
+   22 Dec 2026). */
+const STREAM_IDLE_MS = 15_000;
+const STREAM_HEARTBEAT_MS = 5_000;
+
+aiRouter.post(
+  '/ai/stream',
+  attachAuth,
+  sensitiveLimit({ windowMs: 60_000, limit: 30, name: 'ai-stream' }),
+  asyncHandler(async (req, res) => {
+    const input = askInput.safeParse(req.body);
+    if (!input.success) throw HttpError.validation(input.error.issues);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const started = Date.now();
+    const { message, locale } = input.data;
+    const lang = langOf(message, locale);
+
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+    /* The heartbeat keeps a quiet connection alive, and the idle timer ends a
+       stream that nothing is writing to. Both are cleared when the answer is
+       done, so no timer outlives the response. */
+    let lastWrite = Date.now();
+    const heartbeat = setInterval(() => {
+      if (Date.now() - lastWrite > STREAM_IDLE_MS) {
+        logger.warn('assistant_stream_idle_closed', { idleMs: Date.now() - lastWrite });
+        clearInterval(heartbeat);
+        res.end();
+        return;
+      }
+      res.write(': keep-alive\n\n');
+    }, STREAM_HEARTBEAT_MS);
+    const originalWrite = res.write.bind(res);
+    res.write = ((chunk: unknown, ...rest: unknown[]) => {
+      lastWrite = Date.now();
+      return (originalWrite as (...args: unknown[]) => boolean)(chunk, ...rest);
+    }) as typeof res.write;
+    res.on('close', () => clearInterval(heartbeat));
+
+    const conversation = input.data.conversationId
+      ? await prisma.aiConversation.findFirst({
+          where: req.auth?.userId
+            ? { id: input.data.conversationId, userId: req.auth.userId }
+            : { id: input.data.conversationId, userId: null },
+        })
+      : null;
+    const thread =
+      conversation ??
+      (await prisma.aiConversation.create({
+        data: {
+          userId: req.auth?.userId ?? null,
+          surface: input.data.surface,
+          locale: lang === 'ar' ? 'AR' : 'EN',
+          title: message.slice(0, 60),
+        },
+      }));
+    send('start', { conversationId: thread.id });
+
+    /* The stream answers in the message's language too: the same rule, one
+       function, so the two routes cannot drift (review, 23 Dec 2026). */
+    const personal = await answerPersonal(prisma, message, lang, {
+      userId: req.auth?.userId ?? null,
+      role: req.auth?.role ?? null,
+    });
+    if (personal) {
+      send('answer', { ...personal, stage: 'final', source: 'catalogue', ms: Date.now() - started });
+      send('done', { conversationId: thread.id, ms: Date.now() - started });
+      res.end();
+      return;
+    }
+
+    const key = cacheKey(message, locale);
+    const cached = cacheGet(key);
+    if (cached) {
+      send('answer', { ...cached, stage: 'final', cached: true });
+      send('done', { conversationId: thread.id, cached: true, ms: Date.now() - started });
+      res.end();
+      return;
+    }
+
+    /* First: the tables. This is the answer most questions deserve. */
+    const quick = await answerFromCatalogue(prisma, message, lang);
+    send('answer', { ...quick, stage: 'quick', source: 'catalogue', ms: Date.now() - started });
+
+    /* Then the model, for a couple of seconds at most. */
+    let final = quick as typeof quick & { model?: string; source?: 'catalogue' | 'model' };
+    const config = providerFromEnv({
+      AI_PROVIDER: env.aiProvider ?? undefined,
+      AI_API_KEY: env.aiApiKey ?? undefined,
+      AI_MODEL: env.aiModel ?? undefined,
+    });
+    const strictEmptyStream = parsePriceRange(message) !== null && quick.items.length === 0;
+    if (config && !strictEmptyStream) {
+      try {
+        const history = await prisma.aiMessage.findMany({
+          where: { conversationId: thread.id },
+          orderBy: { createdAt: 'asc' },
+          take: 6,
+          select: { role: true, content: true },
+        });
+        /* Eight seconds on the stream, not two and a half: the reader already
+           has the catalogue answer on screen, so the model has room to think
+           and replace it instead of losing a race it never had (owner, 22 Dec
+           2026). */
+        const modelAnswer = await Promise.race([
+          askAgent({
+            prisma,
+            config,
+            message,
+            history,
+            userId: req.auth?.userId ?? null,
+            role: req.auth?.role ?? null,
+            locale: lang,
+            maxRounds: 3,
+          }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+        ]);
+        if (modelAnswer?.text && !deniesWhatExists(modelAnswer.text, quick.items.length)) {
+          final = {
+            answer: modelAnswer.text,
+            path: quick.path,
+            citations: modelAnswer.citations.length ? modelAnswer.citations : quick.citations,
+            items: modelAnswer.citations.length
+              ? (await cardsByIds(prisma, modelAnswer.citations, lang === 'ar'))
+              : cardsFor(quick.items, quick.citations, true),
+            service: quick.service,
+            model: modelAnswer.model,
+            source: 'model',
+          };
+          send('answer', { ...final, stage: 'final', ms: Date.now() - started });
+        } else {
+          logger.warn('assistant_stream_slow', { reason: 'timeout', budgetMs: 8000 });
+        }
+      } catch (error) {
+        logger.warn('assistant_stream_fallback', { reason: failureReason(error), message: (error as Error).message });
+      }
+    }
+
+    cacheSet(key, final);
+    await prisma.aiMessage.create({ data: { conversationId: thread.id, role: 'USER', content: message } }).catch(() => {});
+    await prisma.aiMessage
+      .create({
+        data: {
+          conversationId: thread.id,
+          role: 'ASSISTANT',
+          content: final.answer,
+          citations: final.citations.length ? final.citations : undefined,
+        },
+      })
+      .catch(() => {});
+    await prisma.aiUsageLog
+      .create({
+        data: {
+          userId: req.auth?.userId ?? null,
+          conversationId: thread.id,
+          feature: 'sahl_assistant_stream',
+          model: final.model ?? 'catalogue-rules',
+          inputTokens: Math.ceil(message.length / 4),
+          outputTokens: Math.ceil(final.answer.length / 4),
+          latencyMs: Date.now() - started,
+        },
+      })
+      .catch(() => {});
+    send('done', { conversationId: thread.id, path: final.path, citations: final.citations, items: final.items, ms: Date.now() - started });
+    res.end();
   }),
 );
 

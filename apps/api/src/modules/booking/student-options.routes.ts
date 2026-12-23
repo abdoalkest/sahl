@@ -59,7 +59,7 @@ const shape = (row: {
 studentOptionsRouter.post(
   '/me/options',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   sensitiveLimit({ windowMs: 60 * 60_000, limit: 6, name: 'student-option' }),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();

@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireMfa } from '../../middleware/mfa.js';
+import { resetForColleague } from '../auth/mfa.service.js';
 
 /**
  * The desk's hand on people and on what is published.
@@ -91,6 +93,7 @@ async function adminsLeft(prisma: NonNullable<ReturnType<typeof getPrisma>>, exc
 
 adminUsersRouter.post(
   '/users/:id/suspend',
+  requireMfa,
   asyncHandler(async (req, res) => {
     const parsed = z.object({ reason: z.string().trim().min(5).max(300) }).strict().safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
@@ -112,7 +115,10 @@ adminUsersRouter.post(
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.user.update({
         where: { id: target.id },
-        data: { status: 'SUSPENDED', suspendedReason: parsed.data.reason },
+        /* Suspending moves the account's session generation as well as deleting
+           the sessions it holds: a cookie copied elsewhere stops working too
+           (owner, 23 Dec 2026). */
+        data: { status: 'SUSPENDED', suspendedReason: parsed.data.reason, sessionVersion: { increment: 1 } },
         select: { id: true, fullName: true, email: true, phone: true, role: true, status: true, avatarUrl: true, createdAt: true, suspendedReason: true },
       });
       await tx.userSession.deleteMany({ where: { userId: target.id } });
@@ -146,6 +152,7 @@ adminUsersRouter.post(
 
 adminUsersRouter.post(
   '/users/:id/reactivate',
+  requireMfa,
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
@@ -191,6 +198,7 @@ adminUsersRouter.post(
 
 adminUsersRouter.post(
   '/users/:id/role',
+  requireMfa,
   asyncHandler(async (req, res) => {
     const parsed = z.object({ role: z.enum(ROLES) }).strict().safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
@@ -231,11 +239,53 @@ adminUsersRouter.post(
 
 /* ------------------------------------------------- what is published, too */
 
+/* A new unit waits for the desk before students see it. Without this list the
+   wait was one-sided: the owner was told "still waiting for review" and nobody
+   had a screen to review it on. */
+adminUsersRouter.get(
+  '/properties',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const status = typeof req.query.status === 'string' ? req.query.status : 'PENDING_REVIEW';
+    const rows = await prisma.property.findMany({
+      where: { status: status as never },
+      orderBy: [{ createdAt: 'asc' }],
+      take: 100,
+      include: {
+        ownerProfile: { include: { user: { select: { id: true, fullName: true, email: true, phone: true } } } },
+        images: { select: { id: true } },
+      },
+    });
+    sendData(res, {
+      properties: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        area: row.area,
+        addressLine: row.addressLine,
+        monthlyRent: row.monthlyRent.toString(),
+        rooms: row.rooms,
+        bathrooms: row.bathrooms,
+        furnishing: row.furnishing,
+        status: row.status,
+        createdAt: row.createdAt.toISOString(),
+        photos: row.images.length,
+        owner: row.ownerProfile.user,
+      })),
+    });
+  }),
+);
+
 adminUsersRouter.post(
   '/properties/:id/status',
+  requireMfa,
   asyncHandler(async (req, res) => {
     const parsed = z
-      .object({ status: z.enum(['SUSPENDED', 'AVAILABLE', 'UNAVAILABLE']), reason: z.string().trim().min(5).max(300) })
+      /* REJECTED is the answer to a unit that was sent for review: the desk
+         looked and said no, and the owner reads why. Without it the only way to
+         refuse a listing was to publish it and then take it down (owner,
+         22 Dec 2026). */
+      .object({ status: z.enum(['SUSPENDED', 'AVAILABLE', 'UNAVAILABLE', 'REJECTED']), reason: z.string().trim().min(5).max(300) })
       .strict()
       .safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
@@ -249,7 +299,16 @@ adminUsersRouter.post(
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.property.update({
         where: { id: property.id },
-        data: { status: parsed.data.status, suspendedBy: parsed.data.status === 'SUSPENDED' ? 'ADMIN' : null },
+        data: {
+          status: parsed.data.status,
+          suspendedBy: parsed.data.status === 'SUSPENDED' ? 'ADMIN' : null,
+          /* Approving a unit is what puts it on the site: the owner only ever
+             sends it for review. */
+          ...(parsed.data.status === 'AVAILABLE' ? { publishedAt: new Date() } : {}),
+          /* A rejected or suspended unit leaves the site: publishedAt is what
+             the catalogue reads, so it goes back to null. */
+          ...(parsed.data.status === 'REJECTED' || parsed.data.status === 'SUSPENDED' ? { publishedAt: null } : {}),
+        },
         select: { id: true, title: true, status: true },
       });
       await tx.auditLog.create({
@@ -277,6 +336,39 @@ adminUsersRouter.post(
       return row;
     });
     sendData(res, { property: updated });
+  }),
+);
+
+/* The desk needs to see what is live before it can take anything down. */
+adminUsersRouter.get(
+  '/trips',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const status = typeof req.query.status === 'string' ? req.query.status : 'PUBLISHED';
+    const rows = await prisma.rideTrip.findMany({
+      where: { status: status as never },
+      orderBy: [{ departAt: 'asc' }],
+      take: 100,
+      include: {
+        driverProfile: { include: { user: { select: { id: true, fullName: true, phone: true } } } },
+        vehicle: { select: { make: true, model: true, plateNumber: true } },
+      },
+    });
+    sendData(res, {
+      trips: rows.map((row) => ({
+        id: row.id,
+        origin: row.originLabel,
+        destination: row.destinationLabel,
+        departAt: row.departAt.toISOString(),
+        seatsTotal: row.seatsTotal,
+        seatsBooked: row.seatsBooked,
+        seatPrice: row.seatPrice.toString(),
+        status: row.status,
+        driver: row.driverProfile.user,
+        vehicle: row.vehicle ? `${row.vehicle.make} ${row.vehicle.model}` : null,
+      })),
+    });
   }),
 );
 
@@ -356,5 +448,23 @@ adminUsersRouter.post(
       return row;
     });
     sendData(res, { trip: updated });
+  }),
+);
+
+/* A desk account that lost its phone: a colleague with a working code clears
+   the factor, the reason goes in the log with their name, and the owner is
+   told it happened. */
+
+adminUsersRouter.post(
+  '/users/:id/mfa-reset',
+  requireMfa,
+  asyncHandler(async (req, res) => {
+    const parsed = z.object({ reason: z.string().trim().min(5).max(300) }).strict().safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const actor = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { id: true, fullName: true } });
+    if (!actor) throw HttpError.notFound('That account does not exist.');
+    sendData(res, await resetForColleague(prisma, actor, String(req.params.id), parsed.data.reason));
   }),
 );

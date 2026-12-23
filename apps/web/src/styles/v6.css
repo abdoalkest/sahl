@@ -178,23 +178,32 @@
 }
 
 /* ------------------------------------------------------------------ hero */
-.s6__hero { position: relative; background: var(--s6-green); }
+.s6__hero {
+  position: relative;
+  background: var(--s6-green);
+  /* The picture is scaled a little wider than its box so the parallax has room.
+     Without this the last few pixels spill past the hero, and they carry no
+     green at all: a bare strip of photo under the layer (owner, 22 Dec 2026). */
+  overflow: hidden;
+}
 .s6__heroimg { position: absolute; inset: 0; }
 .s6__heroimg img { transform: scale(1.02); }
 .s6__heroimg::after {
   content: '';
   position: absolute;
   inset: 0;
+  /* The green reaches the whole picture: the direction layer never fades below
+     a third, so no corner is left bare under the photo (owner, 22 Dec 2026). */
   background:
-    linear-gradient(to top, rgba(4, 30, 23, 0.74) 0%, rgba(4, 30, 23, 0.36) 36%, rgba(4, 30, 23, 0) 66%),
-    linear-gradient(to left, rgba(4, 30, 23, 0.86) 0%, rgba(4, 30, 23, 0.6) 44%, rgba(4, 30, 23, 0.16) 76%, rgba(4, 30, 23, 0.04) 100%);
+    linear-gradient(to top, rgba(4, 30, 23, 0.72) 0%, rgba(4, 30, 23, 0.34) 42%, rgba(4, 30, 23, 0.2) 100%),
+    linear-gradient(to left, rgba(4, 30, 23, 0.82) 0%, rgba(4, 30, 23, 0.56) 46%, rgba(4, 30, 23, 0.44) 100%);
 }
 
 /* The text column follows the reading direction, so the scrim has to as well. */
 [dir='ltr'] .s6__heroimg::after {
   background:
-    linear-gradient(to top, rgba(4, 30, 23, 0.74) 0%, rgba(4, 30, 23, 0.36) 36%, rgba(4, 30, 23, 0) 66%),
-    linear-gradient(to right, rgba(4, 30, 23, 0.86) 0%, rgba(4, 30, 23, 0.6) 44%, rgba(4, 30, 23, 0.16) 76%, rgba(4, 30, 23, 0.04) 100%);
+    linear-gradient(to top, rgba(4, 30, 23, 0.72) 0%, rgba(4, 30, 23, 0.34) 42%, rgba(4, 30, 23, 0.2) 100%),
+    linear-gradient(to right, rgba(4, 30, 23, 0.82) 0%, rgba(4, 30, 23, 0.56) 46%, rgba(4, 30, 23, 0.44) 100%);
 }
 .s6__heroin {
   position: relative;
@@ -203,8 +212,12 @@
   display: grid;
   gap: var(--s6-5);
   color: #fff;
-  min-height: 78vw;
-  align-content: end;
+  /* The first screen is the hero, measured, not estimated: a full small-viewport
+     height, so the picture fills the phone and the strip under it starts below
+     the fold (owner, 22 Dec 2026). */
+  min-height: 100vh;
+  min-height: 100svh;
+  align-content: center;
   padding-block: var(--s6-8);
 }
 .s6__heroeyebrow {
@@ -227,6 +240,36 @@
   text-shadow: 0 1px 24px rgba(4, 30, 23, 0.35);
 }
 .s6__herosub { font-size: var(--s6-t-md); line-height: 1.7; color: rgba(255, 255, 255, 0.86); max-width: 44ch; }
+/* The hero says more than a slogan: one line of substance and the four services
+   as quiet pills, so the first screen reads as a product, not a teaser
+   (owner, 22 Dec 2026). */
+.s6__heroline {
+  margin: 0;
+  font-size: var(--s6-t-md);
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.86);
+  max-width: 46ch;
+}
+.s6__heropills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s6-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s6__heropills li {
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 999px;
+  font-size: var(--s6-t-xs);
+  color: #fff;
+  backdrop-filter: blur(2px);
+}
+@media (min-width: 900px) {
+  .s6__herosub { font-size: 1.22rem; max-width: 34ch; }
+  .s6__heroline { font-size: 1.05rem; max-width: 40ch; }
+}
 .s6__heroact { display: flex; flex-wrap: wrap; gap: var(--s6-3); align-items: center; }
 .s6__herocounts {
   display: flex;
@@ -418,7 +461,8 @@
 /* --------------------------------------------------------------- footer */
 .s6__footer { border-top: 1px solid var(--s6-line); background: #fff; }
 .s6__footerin { padding-block: var(--s6-7) var(--s6-5); display: grid; gap: var(--s6-6); }
-.s6__footcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6-6) var(--s6-5); }
+/* Five columns, two rows on a phone (3 + 2) and one row on a desk. */
+.s6__footcols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6-6) var(--s6-5); }
 .s6__footcol { display: grid; gap: var(--s6-2); align-content: start; }
 .s6__foothead { font-size: var(--s6-t-2xs); letter-spacing: 0.12em; text-transform: uppercase; color: #5f6a64; margin-bottom: var(--s6-1); }
 .s6__footcol a { font-size: var(--s6-t-sm); color: var(--s6-ink-2); }
@@ -437,7 +481,7 @@
 /* ---------------------------------------------------------- breakpoints */
 @media (min-width: 600px) {
   .s6 { --s6-gutter: 32px; }
-  .s6__heroin { min-height: 44vw; padding-block: var(--s6-9); }
+  .s6__heroin { min-height: 100vh; min-height: 100svh; padding-block: var(--s6-9); }
   .s6__rail { grid-auto-columns: 46%; }
   .s6__steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .s6__statsgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -445,7 +489,7 @@
   .s6__band { grid-template-columns: 1fr 1fr; align-items: stretch; }
   .s6__bandimg { aspect-ratio: auto; height: 100%; min-height: 340px; }
   .s6__bandtype { padding: var(--s6-8) var(--s6-6); }
-  .s6__footcols { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .s6__footcols { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; }
 }
 
 @media (min-width: 900px) {
@@ -453,13 +497,20 @@
   .s6__nav { display: flex; }
   .s6__heroimg img { transform: scale(1.03); }
   .s6__heroin {
-    min-height: 560px;
+    min-height: 660px;
     align-content: center;
-    padding-block: var(--s6-7);
-    max-width: 46%;
+    padding-block: var(--s6-9);
+    /* The text takes the whole section, not a column beside the picture: the
+       heading, the line and the two buttons share one wide measure, and the
+       photo stays behind them (owner, 22 Dec 2026). */
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: start;
     justify-items: start;
+    gap: var(--s6-4);
   }
-  .s6__herotitle { font-size: clamp(2.4rem, 3vw, 3rem); line-height: 1.14; }
+  .s6__herotitle { font-size: clamp(3rem, 4.4vw, 4.2rem); font-weight: 600; line-height: 1.08; max-width: 24ch; letter-spacing: -0.025em; }
+  .s6__herosub { max-width: 48ch; }
+  .s6__heroline { max-width: 56ch; }
   .s6__section { padding-block: var(--s6-8); }
   .s6__sectionhead { grid-template-columns: 1.15fr 1fr; align-items: end; gap: var(--s6-6); }
   .s6__sectionhead > .s6__eyebrow { grid-column: 1 / -1; }
@@ -719,4 +770,11 @@
 
 @media (max-width: 420px) {
   .s6__quickgrid { grid-template-columns: 1fr; }
+}
+
+/* The fifth column keeps the same rhythm as the other four. */
+.s6__footcol--contact { align-content: start; }
+@media (max-width: 599px) {
+  .s6__footcols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .s6__footcol a { font-size: var(--s6-t-xs); }
 }

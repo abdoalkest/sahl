@@ -165,7 +165,10 @@ adminOffersRouter.post(
       throw new HttpError(409, 'CONFLICT', 'An offer has to end after it starts.');
     }
 
-    checkOperating(input.status, input);
+    /* The row defaults pickup on, so the check has to see the same defaults:
+       otherwise every offer created without the flag was refused for a field the
+       caller never had to send. */
+    checkOperating(input.status, { ...input, pickupEnabled: input.pickupEnabled ?? true, deliveryEnabled: input.deliveryEnabled ?? false });
 
     const created = await prisma.$transaction(async (tx) => {
       const row = await tx.offer.create({
@@ -238,6 +241,10 @@ adminOffersRouter.patch(
     if (endsAt <= startsAt) throw new HttpError(409, 'CONFLICT', 'An offer has to end after it starts.');
 
     checkOperating(input.status ?? existing.status, {
+      ...input,
+      /* Every field the check needs, taken from the row when the patch does not
+         carry it: approving an offer used to fail because it was not resent. */
+      price: input.price ?? (existing.price === null ? null : String(existing.price)),
       quantityAvailable: input.quantityAvailable === undefined ? existing.quantityAvailable : input.quantityAvailable,
       preparationMinutes: input.preparationMinutes === undefined ? existing.preparationMinutes : input.preparationMinutes,
       pickupEnabled: input.pickupEnabled ?? existing.pickupEnabled,
@@ -266,6 +273,11 @@ adminOffersRouter.patch(
           pickupEnabled: input.pickupEnabled ?? existing.pickupEnabled,
           deliveryEnabled: input.deliveryEnabled ?? existing.deliveryEnabled,
           status: input.status ?? existing.status,
+          /* The public side only shows an offer an admin approved and stamped,
+             so the stamp is part of approving, not a separate step. */
+          ...(input.status === 'APPROVED'
+            ? { approvedAt: new Date(), approvedById: req.auth!.userId }
+            : {}),
         },
       });
       if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That offer moved a moment ago.');

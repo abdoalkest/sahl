@@ -69,7 +69,7 @@ providerOffersRouter.get(
     const shops = await prisma.restaurant.findMany({
       where: { ownerId: req.auth!.userId },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, name: true, logoUrl: true, verificationStatus: true, isActive: true },
+      select: { id: true, name: true, nameEn: true, logoUrl: true, verificationStatus: true, isActive: true },
     });
     sendData(res, { restaurants: shops });
   }),
@@ -111,6 +111,20 @@ providerOffersRouter.post(
     const status = input.status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL';
 
     checkOperating(status, input);
+
+    /* A picture is part of the offer, not decoration: the owner will not have a
+       shop publish a plate with no photograph of it (22 Dec 2026). A draft can
+       still be saved without one. */
+    if (status !== 'DRAFT' && !input.imageUrl) {
+      throw new HttpError(409, 'PHOTO_REQUIRED', 'Add a photo of the offer before sending it for approval.', {
+        field: 'imageUrl',
+      });
+    }
+    if (status !== 'DRAFT' && !restaurant.logoUrl) {
+      throw new HttpError(409, 'PHOTO_REQUIRED', 'Add the shop logo before publishing an offer.', {
+        field: 'logoUrl',
+      });
+    }
 
     await assertOwnImageUrls(prisma, req.auth!.userId, [input.imageUrl]);
 
@@ -179,7 +193,32 @@ providerOffersRouter.patch(
     const endsAt = input.endsAt ? new Date(input.endsAt) : existing.endsAt;
     if (endsAt <= startsAt) throw new HttpError(409, 'CONFLICT', 'An offer has to end after it starts.');
 
+    /* An edit that leaves the offer without a picture cannot move it out of
+       draft, and a shop with no logo cannot publish one either. */
+    const nextStatus = input.status ?? existing.status;
+    const nextImage = input.imageUrl === undefined ? existing.imageUrl : input.imageUrl;
+    if (nextStatus !== 'DRAFT' && !nextImage) {
+      throw new HttpError(409, 'PHOTO_REQUIRED', 'Add a photo of the offer before sending it for approval.', {
+        field: 'imageUrl',
+      });
+    }
+    if (nextStatus !== 'DRAFT' && !restaurant.logoUrl) {
+      throw new HttpError(409, 'PHOTO_REQUIRED', 'Add the shop logo before publishing an offer.', {
+        field: 'logoUrl',
+      });
+    }
+
     await assertOwnImageUrls(prisma, req.auth!.userId, [input.imageUrl]);
+
+    /* A price or a discount on a live offer is the desk's business: it is what
+       the student reads and what the shop is paid. Changing either sends the
+       offer back for review instead of quietly re-pricing a published deal
+       (review, 22 Dec 2026). */
+    const touchesMoney =
+      (input.price !== undefined && input.price !== existing.price?.toString()) ||
+      (input.discountType !== undefined && input.discountType !== existing.discountType) ||
+      (input.discountValue !== undefined && input.discountValue !== existing.discountValue?.toString());
+    const backToReview = touchesMoney && existing.status === 'APPROVED';
 
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.offer.update({
@@ -200,7 +239,7 @@ providerOffersRouter.patch(
           deliveryFee: input.deliveryFee === undefined ? existing.deliveryFee : input.deliveryFee,
           pickupEnabled: input.pickupEnabled ?? existing.pickupEnabled,
           deliveryEnabled: input.deliveryEnabled ?? existing.deliveryEnabled,
-          status: input.status === 'DRAFT' ? 'DRAFT' : existing.status,
+          status: input.status === 'DRAFT' ? 'DRAFT' : backToReview ? 'PENDING_APPROVAL' : existing.status,
         },
         select: {
           id: true, title: true, titleEn: true, description: true, price: true,
@@ -254,84 +293,6 @@ providerOffersRouter.delete(
       await tx.offer.delete({ where: { id: existing.id } });
     });
     sendData(res, { deleted: true, id: existing.id });
-  }),
-);
-
-/**
- * The tables a shop actually has. Capacity used to be whatever the seed left;
- * from here it is what the owner says, and the booking check reads these rows.
- */
-providerOffersRouter.get(
-  '/restaurant/tables',
-  asyncHandler(async (req, res) => {
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
-    const tables = await prisma.restaurantTable.findMany({
-      where: { restaurantId: restaurant.id },
-      orderBy: [{ createdAt: 'asc' }],
-      select: { id: true, label: true, seats: true, isActive: true },
-    });
-    sendData(res, {
-      tables,
-      seats: tables.filter((table) => table.isActive).reduce((sum, table) => sum + table.seats, 0),
-    });
-  }),
-);
-
-const tablesInput = z.object({
-  tables: z
-    .array(
-      z.object({
-        label: z.string().trim().min(1).max(40),
-        seats: z.coerce.number().int().min(1).max(20),
-        isActive: z.boolean().optional(),
-      }),
-    )
-    .max(40),
-});
-
-providerOffersRouter.put(
-  '/restaurant/tables',
-  asyncHandler(async (req, res) => {
-    const parsed = tablesInput.safeParse(req.body);
-    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
-    const labels = parsed.data.tables.map((table) => table.label);
-    if (new Set(labels).size !== labels.length) {
-      throw new HttpError(409, 'CONFLICT', 'Two tables cannot have the same name.');
-    }
-    const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
-    const existing = await prisma.restaurantTable.findMany({
-      where: { restaurantId: restaurant.id },
-      select: { id: true, label: true, _count: { select: { reservations: true } } },
-    });
-    const saved = await prisma.$transaction(async (tx) => {
-      for (const table of parsed.data.tables) {
-        await tx.restaurantTable.upsert({
-          where: { restaurantId_label: { restaurantId: restaurant.id, label: table.label } },
-          update: { seats: table.seats, isActive: table.isActive ?? true },
-          create: { restaurantId: restaurant.id, label: table.label, seats: table.seats, isActive: table.isActive ?? true },
-        });
-      }
-      /* A table that is gone from the list keeps its row while a booking still
-         points at it, so a past booking never loses the table it sat at. */
-      const kept = new Set(labels);
-      for (const table of existing) {
-        if (kept.has(table.label)) continue;
-        if (table._count.reservations > 0) {
-          await tx.restaurantTable.update({ where: { id: table.id }, data: { isActive: false } });
-        } else {
-          await tx.restaurantTable.delete({ where: { id: table.id } });
-        }
-      }
-      return tx.restaurantTable.findMany({
-        where: { restaurantId: restaurant.id },
-        orderBy: [{ createdAt: 'asc' }],
-        select: { id: true, label: true, seats: true, isActive: true },
-      });
-    });
-    sendData(res, {
-      tables: saved,
-      seats: saved.filter((table) => table.isActive).reduce((sum, table) => sum + table.seats, 0),
-    });
   }),
 );
 

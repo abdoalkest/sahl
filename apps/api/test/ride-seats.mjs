@@ -93,7 +93,7 @@ try {
   });
   const profile = await prisma.driverProfile.create({ data: { userId: driver }, select: { id: true } });
   const car = await prisma.vehicle.create({
-    data: { driverProfileId: profile.id, make: 'تويوتا', model: 'كورولا', plateNumber: `S${tag}`, seats: 4, status: 'VERIFIED' },
+    data: { driverProfileId: profile.id, make: 'تويوتا', model: 'كورولا', plateNumber: `S${tag}`, photoUrl: 'https://example.invalid/car.png', seats: 4, status: 'VERIFIED' },
     select: { id: true },
   });
   const trip = await prisma.rideTrip.create({
@@ -141,7 +141,7 @@ try {
   made.users.push(badDriver, badStudent);
   const badProfile = await prisma.driverProfile.create({ data: { userId: badDriver }, select: { id: true } });
   const pendingCar = await prisma.vehicle.create({
-    data: { driverProfileId: badProfile.id, make: 'كيا', model: 'سيراتو', plateNumber: `P${tag}`, seats: 4, status: 'PENDING_REVIEW' },
+    data: { driverProfileId: badProfile.id, make: 'كيا', model: 'سيراتو', plateNumber: `P${tag}`, photoUrl: 'https://example.invalid/car.png', seats: 4, status: 'PENDING_REVIEW' },
     select: { id: true },
   });
   const pendingTrip = await prisma.rideTrip.create({

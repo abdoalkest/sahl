@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { getPrisma } from '../db/prisma.js';
@@ -19,8 +20,8 @@ import { asyncHandler, HttpError } from './http.js';
  */
 const TABLE = 'idempotency_keys';
 
-const ENSURE_SQL = `
-  CREATE TABLE IF NOT EXISTS ${TABLE} (
+const ENSURE_SQL = Prisma.sql`
+  CREATE TABLE IF NOT EXISTS ${Prisma.raw(TABLE)} (
     id            text        PRIMARY KEY,
     user_id       text        NOT NULL,
     key           text        NOT NULL,
@@ -42,10 +43,14 @@ let ensured = false;
 
 async function ensure(prisma: Prisma): Promise<void> {
   if (ensured) return;
-  await prisma.$executeRawUnsafe(ENSURE_SQL);
+  await prisma.$executeRaw(ENSURE_SQL);
   /* The table predates the expiry column, so an existing one gets it too. */
-  await prisma.$executeRawUnsafe(`ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS expires_at timestamptz NOT NULL DEFAULT now() + ${TTL}`);
-  await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS ${TABLE}_user_key_idx ON ${TABLE} (user_id, key)`);
+  await prisma.$executeRaw(
+    Prisma.sql`ALTER TABLE ${Prisma.raw(TABLE)} ADD COLUMN IF NOT EXISTS expires_at timestamptz NOT NULL DEFAULT now() + ${Prisma.raw(TTL)}`,
+  );
+  await prisma.$executeRaw(
+    Prisma.sql`CREATE UNIQUE INDEX IF NOT EXISTS ${Prisma.raw(`${TABLE}_user_key_idx`)} ON ${Prisma.raw(TABLE)} (user_id, key)`,
+  );
   ensured = true;
 }
 
@@ -88,24 +93,18 @@ export function idempotent(operation: string): RequestHandler {
 
     /* Keys past their day are dropped before a new one is claimed, so the table
        does not grow without end and an old key cannot replay a year later. */
-    await prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE user_id = $1 AND expires_at < now()`, userId);
+    await prisma.$executeRaw(Prisma.sql`DELETE FROM ${Prisma.raw(TABLE)} WHERE user_id = ${userId} AND expires_at < now()`);
 
-    const claimed = await prisma.$queryRawUnsafe<{ id: string }[]>(
-      `INSERT INTO ${TABLE} (id, user_id, key, operation, request_hash)
-       VALUES (gen_random_uuid()::text, $1, $2, $3, $4)
+    const claimed = await prisma.$queryRaw<{ id: string }[]>(
+      Prisma.sql`INSERT INTO ${Prisma.raw(TABLE)} (id, user_id, key, operation, request_hash)
+       VALUES (gen_random_uuid()::text, ${userId}, ${key}, ${operation}, ${hash})
        ON CONFLICT (user_id, key) DO NOTHING
        RETURNING id`,
-      userId,
-      key,
-      operation,
-      hash,
     );
 
     if (claimed.length === 0) {
-      const rows = await prisma.$queryRawUnsafe<StoredRow[]>(
-        `SELECT key, request_hash, status_code, response FROM ${TABLE} WHERE user_id = $1 AND key = $2`,
-        userId,
-        key,
+      const rows = await prisma.$queryRaw<StoredRow[]>(
+        Prisma.sql`SELECT key, request_hash, status_code, response FROM ${Prisma.raw(TABLE)} WHERE user_id = ${userId} AND key = ${key}`,
       );
       const row = rows[0];
       if (row && row.request_hash !== hash) {
@@ -132,16 +131,13 @@ export function idempotent(operation: string): RequestHandler {
       const answered = (async () => {
         try {
           if (res.statusCode >= 200 && res.statusCode < 400) {
-            await prisma.$executeRawUnsafe(
-              `UPDATE ${TABLE} SET status_code = $3, response = $4::jsonb, completed_at = now() WHERE user_id = $1 AND key = $2`,
-              userId,
-              key,
-              res.statusCode,
-              JSON.stringify(body),
+            await prisma.$executeRaw(
+              Prisma.sql`UPDATE ${Prisma.raw(TABLE)} SET status_code = ${res.statusCode}, response = ${JSON.stringify(body)}::jsonb, completed_at = now()
+                WHERE user_id = ${userId} AND key = ${key}`,
             );
             return;
           }
-          await prisma.$executeRawUnsafe(`DELETE FROM ${TABLE} WHERE user_id = $1 AND key = $2`, userId, key);
+          await prisma.$executeRaw(Prisma.sql`DELETE FROM ${Prisma.raw(TABLE)} WHERE user_id = ${userId} AND key = ${key}`);
         } catch {
           /* A key that could not be written back is not worth failing the answer. */
         }

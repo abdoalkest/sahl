@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { api, ApiRequestError } from '../../lib/api';
 import { useAuth } from '../../auth/AuthContext';
 import { useLocale } from '../../i18n/LocaleContext';
-import { Button, Input } from '../ui/primitives';
+import { Button, Input , DateField } from '../ui/primitives';
 
 /**
  * What a student can do on a housing page beyond reading it: write on WhatsApp
@@ -13,12 +14,16 @@ export function HousingPanel({
   propertyId,
   whatsapp,
   ownerName,
+  slots = [],
 }: {
   propertyId: string;
   whatsapp: string | null;
   ownerName: string | null;
+  /** The times the owner opened for a visit; empty means they opened none. */
+  slots?: Array<{ id: string; startsAt: string }>;
 }) {
   const { ar } = { ar: useLocale().locale === 'ar' };
+  const { pathname } = useLocation();
   const { state } = useAuth();
   const signedIn = state.status === 'signedIn';
   const isStudent = signedIn && state.me.user.role === 'STUDENT';
@@ -27,6 +32,9 @@ export function HousingPanel({
      fill the same three fields, so they are one form with a switch, not two. */
   const [intent, setIntent] = useState<'VIEWING' | 'RENT'>('VIEWING');
   const [viewing, setViewing] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  /* The time the owner opened, chosen from their list. A free time is only
+     offered when the owner has opened none yet (owner, 23 Dec 2026). */
+  const [slotId, setSlotId] = useState<string>(slots[0]?.id ?? '');
   const [reference, setReference] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -67,7 +75,8 @@ export function HousingPanel({
       const answer = await api.requestHousing({
         propertyId,
         kind: intent,
-        viewingAt: intent === 'VIEWING' ? new Date(`${day}T${time}:00`).toISOString() : undefined,
+        viewingSlotId: intent === 'VIEWING' && slotId ? slotId : undefined,
+        viewingAt: intent === 'VIEWING' && !slotId ? new Date(`${day}T${time}:00`).toISOString() : undefined,
         preferredMoveIn: intent === 'RENT' ? day : undefined,
         contactPhone: phone,
         message: String(form.get('note') ?? '') || undefined,
@@ -137,8 +146,23 @@ export function HousingPanel({
         </p>
       )}
 
+      {/* A visitor with no account used to reach a dead end here: a note that
+          there is no number and nothing to press (review, 22 Dec 2026). */}
+      {!signedIn && (
+        <div className="housing-actions__signin">
+          <div className="housing-actions__row">
+            <Link className="sahl-btn sahl-btn--primary sahl-btn--md" to={`/login?next=${encodeURIComponent(pathname)}`}>
+              {ar ? 'سجّل دخول' : 'Sign in'}
+            </Link>
+            <Link className="sahl-btn sahl-btn--secondary sahl-btn--md" to={`/register?next=${encodeURIComponent(pathname)}`}>
+              {ar ? 'اعمل حساب' : 'Create account'}
+            </Link>
+          </div>
+        </div>
+      )}
+
       {isStudent && (
-        <form className="housing-actions__form" onSubmit={askForViewing}>
+        <form className="housing-actions__form" onSubmit={askForViewing} noValidate>
           <div className="housing-actions__intent" role="group" aria-label={ar ? 'إنت عايز إيه؟' : 'What do you want?'}>
             <button
               type="button"
@@ -158,14 +182,35 @@ export function HousingPanel({
             </button>
           </div>
           {intent === 'VIEWING' ? (
-            <div className="housing-actions__row">
-              <Input name="day" label={ar ? 'يوم المعاينة' : 'Viewing day'} type="date" required />
-              <Input name="time" label={ar ? 'الساعة' : 'Time'} type="time" required />
-            </div>
+            slots.length > 0 ? (
+              <fieldset className="housing-actions__slots">
+                <legend>{ar ? 'اختار ميعاد المعاينة' : 'Pick a viewing time'}</legend>
+                {slots.map((slot) => (
+                  <label key={slot.id} className={`housing-actions__slot${slotId === slot.id ? ' is-on' : ''}`}>
+                    <input type="radio" name="slot" value={slot.id} checked={slotId === slot.id} onChange={() => setSlotId(slot.id)} />
+                    <span>{new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }).format(new Date(slot.startsAt))}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <div className="housing-actions__row">
+                <DateField name="day" label={ar ? 'يوم المعاينة' : 'Viewing day'} locale={ar ? 'ar' : 'en'} required />
+                <Input name="time" label={ar ? 'الساعة' : 'Time'} type="time" lang={ar ? 'ar-EG' : 'en-GB'} defaultValue="17:00" required />
+              </div>
+            )
           ) : (
-            <Input name="day" label={ar ? 'تاريخ الاستلام' : 'Move-in date'} type="date" required />
+            <DateField name="day" label={ar ? 'تاريخ الاستلام' : 'Move-in date'} locale={ar ? 'ar' : 'en'} required />
           )}
-          <Input name="phone" label={ar ? 'موبايلك' : 'Your mobile'} type="tel" required maxLength={20} />
+          <Input
+            name="phone"
+            label={ar ? 'موبايلك' : 'Your mobile'}
+            type="tel"
+            required
+            maxLength={20}
+            /* The number the account already holds, so a verified student does not
+               type it again (review, 22 Dec 2026). */
+            defaultValue={signedIn && state.status === 'signedIn' ? state.me.user.phone ?? '' : ''}
+          />
           <Input name="note" label={ar ? 'ملاحظة (اختياري)' : 'Note (optional)'} maxLength={300} />
           <Button type="submit" loading={viewing === 'sending'}>
             {viewing === 'sending'
@@ -200,9 +245,10 @@ export function HousingPanel({
               {ar ? 'لسه مفيش رسايل. ابدأ إنت.' : 'No messages yet. Start the conversation.'}
             </p>
           )}
-          <form onSubmit={send} className="housing-actions__send">
+          <form onSubmit={send} className="housing-actions__send" noValidate>
             <Input
               name="message"
+              required
               label={ar ? 'رسالتك' : 'Your message'}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
@@ -218,11 +264,6 @@ export function HousingPanel({
         </div>
       )}
 
-      {!signedIn && (
-        <p className="housing-actions__note">
-          {ar ? 'سجّل دخولك كطالب عشان تحجز معاينة أو تكلّم صاحب المكان.' : 'Sign in as a student to book a viewing or talk to the owner.'}
-        </p>
-      )}
     </section>
   );
 }

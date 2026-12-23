@@ -43,6 +43,9 @@ export async function attachAuth(req: Request, _res: Response, next: NextFunctio
   });
   if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return next();
   if (session.user.status !== 'ACTIVE' || session.user.deletedAt) return next();
+  /* A session made before the account's last password change or suspension is
+     not the account's session any more (owner, 23 Dec 2026). */
+  if (session.sessionVersion !== session.user.sessionVersion) return next();
   req.auth = {
     userId: session.userId,
     sessionId: session.id,
@@ -109,6 +112,26 @@ async function providerRoleFor(userId: string, wanted: Role): Promise<Role | nul
   return null;
 }
 
+/**
+ * The provider role this account actually holds, for routes that read the role
+ * rather than gating on it. A student who was approved as a driver keeps his
+ * student account, so his token still says STUDENT: the profile he holds is
+ * what makes the verification screens his. Returns null when he holds none.
+ */
+export async function heldProviderRoles(userId: string): Promise<Role[]> {
+  const held: Role[] = [];
+  for (const wanted of ['DRIVER', 'PROPERTY_OWNER'] as const) {
+    if (await providerRoleFor(userId, wanted)) held.push(wanted);
+  }
+  return held;
+}
+
+export async function effectiveProviderRole(userId: string, role: Role): Promise<Role | null> {
+  if (role !== 'STUDENT') return role;
+  const [first] = await heldProviderRoles(userId);
+  return first ?? null;
+}
+
 export function requireRole(...roles: Role[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.auth) {
@@ -165,6 +188,12 @@ export async function requireApprovedProvider(req: Request, _res: Response, next
       select: { avatarUrl: true, role: true },
     });
     if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
+    /* The desk is not a provider and never becomes one: it looks at every
+       listing, publishes on nobody's behalf and needs no documents of its own. */
+    if (req.auth.role === 'ADMIN') {
+      next();
+      return;
+    }
     if (!user.avatarUrl) {
       throw new HttpError(
         403,
@@ -172,8 +201,12 @@ export async function requireApprovedProvider(req: Request, _res: Response, next
         'Add a profile photo before you publish anything. It is how students recognise you.',
       );
     }
+    /* A student who was approved as a driver keeps his student account, so the
+       role on his row says STUDENT. The provider role he was let in with is the
+       one his documents were sent under. */
+    const providerRole = (await effectiveProviderRole(req.auth.userId, req.auth.role)) ?? user.role;
     const request = await prisma.verificationRequest.findFirst({
-      where: { userId: req.auth.userId, role: user.role },
+      where: { userId: req.auth.userId, role: providerRole },
       orderBy: { createdAt: 'desc' },
       select: { status: true, decisionReason: true },
     });
@@ -205,20 +238,18 @@ export function requireVerified(req: Request, _res: Response, next: NextFunction
     next(new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.'));
     return;
   }
+  /* The desk's own account passes every gate: whoever runs the platform has to
+     be able to walk the whole flow the way a student does, from the first
+     order to the last, without stopping at a wall built for other accounts. */
+  if (req.auth.role === 'ADMIN') {
+    next();
+    return;
+  }
   if (!req.auth.emailVerified) {
     next(new HttpError(403, 'FORBIDDEN', 'Confirm your email before doing this.'));
     return;
   }
-  const takesBookings = req.auth.role !== 'STUDENT';
-  if (takesBookings && !req.auth.phoneVerified) {
-    next(
-      new HttpError(
-        403,
-        'PHONE_PENDING',
-        'Your mobile number has to be confirmed before you can publish. Ask the admin desk.',
-      ),
-    );
-    return;
-  }
+  /* The mobile number is contact data: there is no mobile verification on the
+     platform at all, so it can never hold a provider back. */
   next();
 }

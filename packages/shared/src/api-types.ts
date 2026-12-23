@@ -16,6 +16,10 @@ export type ApiErrorCode =
   | 'VERIFICATION_REQUIRED'
   | 'VERIFICATION_PENDING'
   | 'PROFILE_PHOTO_MISSING'
+  /** The desk account needs a code from its authenticator before this action. */
+  | 'MFA_REQUIRED'
+  | 'MFA_CODE_INVALID'
+  | 'PHOTO_REQUIRED'
   | 'PAYLOAD_TOO_LARGE'
   | 'RATE_LIMITED'
   | 'DATABASE_NOT_CONFIGURED'
@@ -36,7 +40,10 @@ export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
 export type OfferCard = {
   id: string;
   title: string;
+  /** The same title in English, when the shop wrote one. */
+  titleEn?: string | null;
   providerName: string;
+  providerNameEn?: string | null;
   businessType: string;
   discountLabel: string | null;
   price: Money | null;
@@ -66,6 +73,8 @@ export type TripCard = {
   driverName: string;
   driverNameEn?: string | null;
   vehicleLabel: string | null;
+  /** The car itself, which every ride now has to show. */
+  vehiclePhoto?: string | null;
 };
 
 export type PropertyCard = {
@@ -84,6 +93,13 @@ export type PublicHome = {
   /** True only when the API answered from the live database. */
   live: true;
   generatedAt: string;
+  /** How much is live, not how many cards the page was handed. */
+  counts: {
+    offers: number;
+    studySpots: number;
+    trips: number;
+    properties: number;
+  };
   collections: {
     offers: OfferCard[];
     studySpots: StudySpotCard[];
@@ -128,9 +144,12 @@ export type CatalogRecord = {
   features?: string[];
   coordinates?: [string, string];
   rating?: { average: number; count: number };
-  extras: Record<string, string | number | boolean | null>;
+  /* Free-form facts about a listing. A field can be a list (house rules, what
+     the rent covers) or a list of times (the slots an owner opened), so the
+     record is not limited to scalars (owner, 23 Dec 2026). */
+  extras: Record<string, unknown>;
 };
-export type CatalogResults = { items: CatalogRecord[]; hasMore: boolean; page: number };
+export type CatalogResults = { items: CatalogRecord[]; hasMore: boolean; page: number; /** How many listings there are in all, not just on this page. */ total?: number };
 
 /** The signed-in account, as the API describes it to its own client. */
 export type SessionUser = {
@@ -147,6 +166,8 @@ export type SessionUser = {
   lastLoginAt: string | null;
   /** Provider areas a student may open because the desk approved his request. */
   providerRoles?: Array<'DRIVER' | 'PROPERTY_OWNER'>;
+  /** The account's own photo, set from the account page. */
+  avatarUrl?: string | null;
 };
 
 export type AuthSession = {

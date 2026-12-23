@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SafeImage } from '../../components/ui/SafeImage';
 import { useNavigate } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
@@ -115,7 +116,7 @@ export function CafesPage() {
         {cafes && cafes.length > 0 && (
           <>
             <p className="catalog__count">
-              <b>{cafes.length}</b> {countLabel(cafes.length, CAFE_FORMS, locale)}
+              {cafes.length === 0 ? countLabel(0, CAFE_FORMS, locale) : (<><b>{cafes.length}</b> {countLabel(cafes.length, CAFE_FORMS, locale)}</>)}
             </p>
             <div className="catalog__cards">
               {cafes.map((cafe) => (
@@ -159,6 +160,15 @@ export function CafesPage() {
                         <Button loading={busy === cafe.id} onClick={() => void takeCode(cafe)}>
                           {state.status === 'signedIn' ? L('خد كود', 'Take a code') : L('سجّل دخول وخد كود', 'Sign in and take a code')}
                         </Button>
+                        {state.status !== 'signedIn' && (
+                          /* A guest who taps gets sent to sign in and comes back
+                             here; the line says so before the tap, so the button
+                             never reads as one that does nothing (owner, 22 Dec
+                             2026). */
+                          <p className="cafe-card__hint">
+                            {L('سجّل دخول الأول عشان تاخد كود الخصم.', 'Sign in first to take the discount code.')}
+                          </p>
+                        )}
                         {state.status === 'signedIn' && cafe.offer && (
                           <button
                             type="button"

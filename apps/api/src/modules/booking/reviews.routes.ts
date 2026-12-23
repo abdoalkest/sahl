@@ -3,6 +3,15 @@ import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { notifyUser } from '../../lib/notify.js';
+import type { PrismaClient } from '@prisma/client';
+
+/** The one way a body is read here: zod first, a 422 with the field after. */
+function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+  return parsed.data;
+}
 
 /**
  * Reviews (audit 9). A review is earned, not given: the student has to have
@@ -71,7 +80,7 @@ async function targetExists(prisma: Prisma, targetType: string, targetId: string
 reviewsRouter.post(
   '/me/reviews',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const parsed = writeInput.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
@@ -119,7 +128,7 @@ reviewsRouter.post(
 reviewsRouter.get(
   '/me/reviews/eligibility',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
@@ -180,7 +189,7 @@ publicReviewsRouter.get(
           where: { targetType: 'TRIP', targetId: { in: tripIds }, status: 'PUBLISHED' },
           orderBy: { createdAt: 'desc' },
           take: 20,
-          select: { id: true, rating: true, comment: true, createdAt: true, author: { select: { fullName: true } } },
+          select: { id: true, rating: true, comment: true, reply: true, repliedAt: true, createdAt: true, author: { select: { fullName: true } } },
         }),
       ]);
       sendData(res, {
@@ -287,5 +296,100 @@ adminReviewsRouter.post(
       return tx.review.findUniqueOrThrow({ where: { id: review.id }, select: { id: true, status: true } });
     });
     sendData(res, { review: updated });
+  }),
+);
+
+/**
+ * The owner's side of a review: read what people said, answer once.
+ *
+ * A review is written about a listing or a shop, so the right to answer it is
+ * the right to own that listing: the target is looked up and its owner compared
+ * with the session, and nothing else in the review is editable (owner, 23 Dec
+ * 2026).
+ */
+export const providerReviewsRouter = Router();
+
+async function ownedReview(reviewId: string, userId: string) {
+  const prisma = getPrisma();
+  if (!prisma) throw HttpError.databaseNotConfigured();
+  const review = await prisma.review.findUnique({
+    where: { id: reviewId },
+    include: { author: { select: { fullName: true } } },
+  });
+  if (!review) throw HttpError.notFound('That review does not exist.');
+  const owned =
+    review.targetType === 'PROPERTY'
+      ? await prisma.property.findFirst({ where: { id: review.targetId, ownerProfile: { userId } }, select: { id: true } })
+      : review.targetType === 'RESTAURANT'
+        ? await prisma.restaurant.findFirst({ where: { id: review.targetId, ownerId: userId }, select: { id: true } })
+        : review.targetType === 'OFFER'
+          ? await prisma.offer.findFirst({ where: { id: review.targetId, restaurant: { ownerId: userId } }, select: { id: true } })
+          : null;
+  if (!owned) throw new HttpError(403, 'FORBIDDEN', 'That review is not about one of your places.');
+  return review;
+}
+
+providerReviewsRouter.get(
+  '/provider/reviews',
+  requireAuth,
+  requireRole('RESTAURANT_OWNER', 'ADMIN'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+    const [shops, properties] = await Promise.all([
+      prisma.restaurant.findMany({ where: { ownerId: userId }, select: { id: true, name: true } }),
+      prisma.property.findMany({ where: { ownerProfile: { userId } }, select: { id: true, title: true } }),
+    ]);
+    const targets = [
+      ...shops.map((row) => ({ type: 'RESTAURANT' as const, id: row.id, name: row.name })),
+      ...properties.map((row) => ({ type: 'PROPERTY' as const, id: row.id, name: row.title })),
+    ];
+    const rows = targets.length === 0 ? [] : await prisma.review.findMany({
+      where: { status: 'PUBLISHED', OR: targets.map((target) => ({ targetType: target.type, targetId: target.id })) },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      include: { author: { select: { fullName: true } } },
+    });
+    const nameOf = new Map(targets.map((target) => [`${target.type}:${target.id}`, target.name]));
+    sendData(res, {
+      reviews: rows.map((row) => ({
+        id: row.id,
+        target: nameOf.get(`${row.targetType}:${row.targetId}`) ?? null,
+        rating: row.rating,
+        comment: row.comment,
+        reply: row.reply,
+        repliedAt: row.repliedAt?.toISOString() ?? null,
+        author: row.author.fullName,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      unanswered: rows.filter((row) => !row.reply).length,
+    });
+  }),
+);
+
+providerReviewsRouter.post(
+  '/provider/reviews/:id/reply',
+  requireAuth,
+  requireRole('RESTAURANT_OWNER', 'ADMIN'),
+  asyncHandler(async (req, res) => {
+    const parsed = parse(z.object({ body: z.string().trim().min(2).max(600) }), req.body);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const review = await ownedReview(String(req.params.id), req.auth!.userId);
+    const updated = await prisma.review.update({
+      where: { id: review.id },
+      data: { reply: parsed.body, repliedAt: new Date() },
+    });
+    /* The student hears the answer where he wrote the review. */
+    await notifyUser(
+      prisma as unknown as PrismaClient,
+      review.authorId,
+      'SYSTEM',
+      ['صاحب المكان رد على مراجعتك', `الرد: ${parsed.body.slice(0, 120)}`],
+      ['The owner answered your review', `Reply: ${parsed.body.slice(0, 120)}`],
+      { reviewId: review.id },
+    );
+    sendData(res, { review: { id: updated.id, reply: updated.reply, repliedAt: updated.repliedAt?.toISOString() ?? null } });
   }),
 );

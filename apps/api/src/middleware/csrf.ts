@@ -24,8 +24,8 @@ const same = (a: string, b: string): boolean => {
   return left.length === right.length && timingSafeEqual(left, right);
 };
 
-function issue(res: Response): string {
-  const token = randomBytes(32).toString('base64url');
+function issue(res: Response, known?: string): string {
+  const token = known ?? randomBytes(32).toString('base64url');
   res.cookie(CSRF_COOKIE, token, {
     httpOnly: false,
     sameSite: 'lax',
@@ -33,6 +33,16 @@ function issue(res: Response): string {
     path: '/',
   });
   return token;
+}
+
+/** The token the session itself carries, or null when it has none. */
+async function sessionToken(sessionId: string): Promise<string | null> {
+  const prisma = getPrisma();
+  if (!prisma) return null;
+  const session = await prisma.userSession
+    .findUnique({ where: { id: sessionId }, select: { csrfToken: true } })
+    .catch(() => null);
+  return session?.csrfToken ?? null;
 }
 
 /**
@@ -49,7 +59,18 @@ export async function csrfProtection(req: Request, res: Response, next: NextFunc
   const cookie = readCookie(req, CSRF_COOKIE);
 
   if (SAFE_METHODS.has(req.method)) {
-    if (!cookie) issue(res);
+    /* A signed-in page gets the token its session carries, every time. Minting a
+       fresh random cookie here was the bug: the browser loses the cookie (it is
+       a session cookie, so closing the browser ends it), the next read hands out
+       a new value, and from then on every write is refused with "the token does
+       not belong to this session" — which the assistant showed a signed-in
+       student as "you have no permission" (owner, 22 Dec 2026). */
+    const stored = req.auth ? await sessionToken(req.auth.sessionId) : null;
+    if (stored) {
+      if (cookie !== stored) issue(res, stored);
+    } else if (!cookie) {
+      issue(res);
+    }
     next();
     return;
   }

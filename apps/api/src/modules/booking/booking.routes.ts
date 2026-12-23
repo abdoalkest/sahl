@@ -23,7 +23,10 @@ const reference = (prefix: string) => `SAHL-${prefix}-${randomBytes(6).toString(
 const cents = (value: unknown) => Math.round(Number(value ?? 0) * 100);
 const money = (value: number) => (value / 100).toFixed(2);
 const mobile = z.string().trim().regex(/^(?:\+20|0)1[0125][0-9]{8}$/);
-const id = z.string().trim().regex(/^[a-z0-9]{8,40}$/i);
+/* Ids are cuids or slugs. The slug form is what the demo catalogue uses
+   (`demo-flat-club`), and a hyphen-free rule refused every request on a demo
+   listing with a bare «Invalid request» (review, 22 Dec 2026). */
+const id = z.string().trim().regex(/^[a-z0-9][a-z0-9-]{7,39}$/i);
 
 function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   const parsed = schema.safeParse(body);
@@ -45,7 +48,7 @@ bookingRouter.post(
   '/me/ride-bookings',
   requireAuth,
   requireVerified,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   idempotent('RIDE_BOOKING'),
   asyncHandler(async (req, res) => {
     const input = parse(rideInput, req.body);
@@ -104,6 +107,9 @@ bookingRouter.post(
           seats: input.seats,
           totalAmount: total,
           note: input.note ?? null,
+          /* The code the driver checks at the door: six characters, read out
+             loud, and never the booking reference (owner, 23 Dec 2026). */
+          boardingCode: randomBytes(3).toString('hex').toUpperCase(),
         },
       });
       await tx.rideBookingStatusEvent.create({
@@ -156,6 +162,9 @@ const housingInputShape = z.object({
      it, and then the time is required. */
   kind: z.enum(['RENT', 'VIEWING']).default('RENT'),
   viewingAt: z.string().datetime({ offset: true }).optional(),
+  /* The time the owner opened, chosen from the list they published. A free
+     time is still accepted for an older page, but the slot is the real one. */
+  viewingSlotId: z.string().trim().max(64).optional(),
   message: z.string().trim().max(600).optional(),
   contactPhone: mobile,
   preferredMoveIn: z
@@ -168,7 +177,7 @@ const housingInputShape = z.object({
 /* A viewing without a time is not a viewing, and a time in the past is not one
    either. The message says which of the two is wrong. */
 const housingInput = housingInputShape
-  .refine((value) => value.kind !== 'VIEWING' || Boolean(value.viewingAt), {
+  .refine((value) => value.kind !== 'VIEWING' || Boolean(value.viewingAt) || Boolean(value.viewingSlotId), {
     message: 'Pick a day and a time for the visit.',
     path: ['viewingAt'],
   })
@@ -181,7 +190,7 @@ bookingRouter.post(
   '/me/housing-requests',
   requireAuth,
   requireVerified,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   idempotent('HOUSING_REQUEST'),
   asyncHandler(async (req, res) => {
     const input = parse(housingInput, req.body);
@@ -230,7 +239,22 @@ bookingRouter.post(
       });
     }
 
+    /* A slot is booked, not suggested: it has to be open, in the future and on
+       this listing, and it is taken in the same transaction that creates the
+       request, so two students cannot take the same time (owner, 23 Dec 2026). */
+    const slot = input.kind === 'VIEWING' && input.viewingSlotId
+      ? await prisma.viewingSlot.findFirst({
+          where: { id: input.viewingSlotId, propertyId: property.id, status: 'OPEN', startsAt: { gt: new Date() } },
+        })
+      : null;
+    if (input.kind === 'VIEWING' && input.viewingSlotId && !slot) {
+      throw new HttpError(409, 'CONFLICT', 'That time was just taken. Pick another one.');
+    }
     const request = await prisma.$transaction(async (tx) => {
+      if (slot) {
+        const taken = await tx.viewingSlot.updateMany({ where: { id: slot.id, status: 'OPEN' }, data: { status: 'BOOKED' } });
+        if (taken.count === 0) throw new HttpError(409, 'CONFLICT', 'That time was just taken. Pick another one.');
+      }
       const created = await tx.housingRequest.create({
         data: {
         preview: Boolean(req.auth!.previewRole),
@@ -238,7 +262,8 @@ bookingRouter.post(
           propertyId: property.id,
           studentId,
           kind: input.kind,
-          viewingAt: input.kind === 'VIEWING' && input.viewingAt ? new Date(input.viewingAt) : null,
+          viewingAt: slot ? slot.startsAt : input.kind === 'VIEWING' && input.viewingAt ? new Date(input.viewingAt) : null,
+          viewingSlotId: slot ? slot.id : null,
           message: input.message ?? null,
           contactPhone: input.contactPhone,
           preferredMoveIn: input.preferredMoveIn ? new Date(`${input.preferredMoveIn}T00:00:00Z`) : null,
@@ -247,6 +272,20 @@ bookingRouter.post(
       await tx.housingRequestStatusEvent.create({
         data: { requestId: created.id, toStatus: 'SUBMITTED', actorId: studentId },
       });
+      /* A request opens the conversation. Before this, the only way to start a
+         thread was to find the chat box under the listing, so a student who
+         asked to rent had no conversation and the owner's panel stayed empty.
+         The student's own message, when he wrote one, is the first line. */
+      const thread = await tx.housingThread.upsert({
+        where: { propertyId_studentId: { propertyId: property.id, studentId } },
+        update: { lastMessageAt: new Date() },
+        create: { propertyId: property.id, studentId, ownerUserId: property.ownerProfile.userId },
+      });
+      if (input.message && input.message.trim().length > 0) {
+        await tx.housingMessage.create({
+          data: { threadId: thread.id, senderId: studentId, body: input.message.trim() },
+        });
+      }
       await notify(
         tx as unknown as PrismaClient,
         property.ownerProfile.userId,
@@ -281,6 +320,10 @@ const orderInput = z
     quantity: z.coerce.number().int().min(1).max(20),
     fulfillmentType: z.enum(['PICKUP', 'DELIVERY']),
     note: z.string().trim().max(400).optional(),
+    /* A coupon the desk wrote: the code is checked on the server and the amount
+       it takes off is computed here, never taken from the page (owner, 23 Dec
+       2026). */
+    couponCode: z.string().trim().max(24).optional(),
     address: z
       .object({
         line1: z.string().trim().min(4).max(160),
@@ -296,11 +339,32 @@ const orderInput = z
     message: 'A delivery order needs an address.',
   });
 
+/**
+ * The coupon a code names, or a refusal that says why.
+ *
+ * One function for the till and for the "check this code" button, so the number
+ * a student is shown before paying is the number the order is written with
+ * (owner, 23 Dec 2026).
+ */
+async function usableCoupon(prisma: PrismaClient, rawCode: string, subtotalCents: number) {
+  const code = rawCode.trim().toUpperCase();
+  const row = await prisma.coupon.findUnique({ where: { code } });
+  if (!row || !row.active) throw new HttpError(422, 'VALIDATION_ERROR', 'That coupon is not valid.', { couponCode: code });
+  const now = new Date();
+  if (row.startsAt && row.startsAt > now) throw new HttpError(422, 'VALIDATION_ERROR', 'That coupon has not started yet.', { couponCode: code });
+  if (row.expiresAt && row.expiresAt <= now) throw new HttpError(422, 'VALIDATION_ERROR', 'That coupon has expired.', { couponCode: code });
+  if (row.maxUses !== null && row.usedCount >= row.maxUses) throw new HttpError(422, 'VALIDATION_ERROR', 'That coupon has been used up.', { couponCode: code });
+  if (row.minSubtotal !== null && subtotalCents < Math.round(Number(row.minSubtotal) * 100)) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'That coupon needs a bigger order.', { couponCode: code, minSubtotal: row.minSubtotal.toFixed(2) });
+  }
+  return row;
+}
+
 bookingRouter.post(
   '/me/orders',
   requireAuth,
   requireVerified,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   idempotent('FOOD_ORDER'),
   asyncHandler(async (req, res) => {
     const input = parse(orderInput, req.body);
@@ -351,7 +415,11 @@ bookingRouter.post(
     const unit = cents(offer.price);
     const subtotal = unit * input.quantity;
     const deliveryFee = input.fulfillmentType === 'DELIVERY' ? cents(offer.deliveryFee) : 0;
-    const total = subtotal + deliveryFee;
+    /* A coupon takes its percentage off the food, never off the delivery, and
+       never below zero. */
+    const coupon = input.couponCode ? await usableCoupon(prisma, input.couponCode, subtotal) : null;
+    const discount = coupon ? Math.min(subtotal, Math.round((subtotal * coupon.percent) / 100)) : 0;
+    const total = subtotal + deliveryFee - discount;
 
     const order = await prisma.$transaction(async (tx) => {
       let addressId: string | null = null;
@@ -368,6 +436,19 @@ bookingRouter.post(
         });
         addressId = address.id;
       }
+      if (coupon) {
+        /* The ceiling is spent in the same conditional update that checks it, so
+           two orders arriving together cannot both take the last use. */
+        const spent = await tx.coupon.updateMany({
+          where: {
+            id: coupon.id,
+            active: true,
+            ...(coupon.maxUses === null ? {} : { usedCount: { lt: coupon.maxUses } }),
+          },
+          data: { usedCount: { increment: 1 } },
+        });
+        if (spent.count === 0) throw new HttpError(409, 'CONFLICT', 'That coupon has just been used up.');
+      }
       const created = await tx.order.create({
         data: {
         preview: Boolean(req.auth!.previewRole),
@@ -378,6 +459,8 @@ bookingRouter.post(
           deliveryAddressId: addressId,
           subtotal: money(subtotal),
           deliveryFee: money(deliveryFee),
+          couponCode: coupon?.code ?? null,
+          discountAmount: discount > 0 ? money(discount) : null,
           total: money(total),
           note: input.note ?? null,
           items: {
@@ -452,7 +535,7 @@ bookingRouter.post(
 bookingRouter.get(
   '/me/activity',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
@@ -533,15 +616,38 @@ bookingRouter.get(
 bookingRouter.post(
   '/me/ride-bookings/:id/cancel',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
     const studentId = req.auth!.userId;
     const booking = await prisma.rideBooking.findFirst({ where: { id: String(req.params.id), studentId } });
     if (!booking) throw HttpError.notFound('That booking does not exist.');
+    /* Before the driver answers, the seat is the student's to drop. After that
+       the driver has planned around it, so the student asks and the driver
+       decides; a seat cancelled from under an accepted ride is a driver left at
+       the kerb (owner, 22 Dec 2026). */
+    if (booking.status === 'ACCEPTED') {
+      const tripForAsk = await prisma.rideTrip.findUnique({ where: { id: booking.tripId }, select: { driverProfile: { select: { userId: true } } } });
+      if (tripForAsk) {
+        await notifyUser(
+          prisma as unknown as PrismaClient,
+          tripForAsk.driverProfile.userId,
+          'RIDE',
+          ['الطالب عايز يلغي', `حجز ${booking.reference}: الطالب طلب إلغاء الحجز.`],
+          ['The student asked to cancel', `Booking ${booking.reference}: the student asked to cancel.`],
+          { bookingId: booking.id, reference: booking.reference, ask: 'cancel' },
+        );
+      }
+      throw new HttpError(409, 'CONFLICT', 'The driver accepted this seat. Ask the driver to cancel it.', {
+        asked: true,
+        driverContact: true,
+      });
+    }
     assertTransition('RIDE_BOOKING', booking.status, 'CANCELLED_BY_STUDENT', 'This booking can no longer be cancelled.');
-    const wasAccepted = booking.status === 'ACCEPTED';
+    /* ACCEPTED returned above as a request, so a cancel that reaches here is
+       before the driver answered and no seat has been claimed yet. */
+    const wasAccepted = false;
     const trip = await prisma.rideTrip.findUnique({ where: { id: booking.tripId }, include: { driverProfile: true } });
     await prisma.$transaction(async (tx) => {
       const moved = await tx.rideBooking.updateMany({
@@ -560,6 +666,12 @@ bookingRouter.post(
            WHERE id = ${booking.tripId}
         `;
       }
+      /* The money follows the booking: a cancelled seat leaves no payment
+         waiting for ever (review, 22 Dec 2026). */
+      await tx.payment.updateMany({
+        where: { rideBookingId: booking.id, status: { in: ['PENDING', 'AUTHORIZED'] } },
+        data: { status: 'CANCELLED' },
+      });
       if (trip) {
         await notifyUser(
           tx as unknown as PrismaClient,
@@ -578,7 +690,7 @@ bookingRouter.post(
 bookingRouter.post(
   '/me/housing-requests/:id/withdraw',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
@@ -611,16 +723,204 @@ bookingRouter.post(
   }),
 );
 
+/* The owner said yes; the student says yes back, and only then is the place
+   held. Two people agreeing is the difference between "accepted" and "mine"
+   (owner, 23 Dec 2026). */
+bookingRouter.post(
+  '/me/housing-requests/:id/confirm',
+  requireAuth,
+  requireRole('STUDENT', 'ADMIN'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+    const request = await prisma.housingRequest.findFirst({
+      where: { id: String(req.params.id), studentId },
+      include: { property: { include: { ownerProfile: true } } },
+    });
+    if (!request) throw HttpError.notFound('That request does not exist.');
+    assertTransition('HOUSING_REQUEST', request.status, 'CONFIRMED', 'That request is not waiting for your confirmation.');
+    await prisma.$transaction(async (tx) => {
+      const moved = await tx.housingRequest.updateMany({
+        where: { id: request.id, status: request.status },
+        data: { status: 'CONFIRMED', decidedAt: new Date() },
+      });
+      if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That request moved a moment ago.');
+      await tx.housingRequestStatusEvent.create({
+        data: { requestId: request.id, fromStatus: request.status, toStatus: 'CONFIRMED', actorId: studentId },
+      });
+      await notifyUser(
+        tx as unknown as PrismaClient,
+        request.property.ownerProfile.userId,
+        'HOUSING',
+        ['الطالب أكّد الحجز', `الطلب ${request.reference} اتأكد من الطالب — الوحدة بقت محجوزة.`],
+        ['The student confirmed', `Request ${request.reference} is confirmed by the student; the unit is held.`],
+        { requestId: request.id, reference: request.reference, status: 'CONFIRMED' },
+      );
+    });
+    sendData(res, { request: { id: request.id, status: 'CONFIRMED' } });
+  }),
+);
+
+/**
+ * The same order again, priced today.
+ *
+ * A student who liked his lunch should not rebuild it item by item: the old
+ * order is read, every line is checked against the menu as it stands now
+ * (approved, inside its window, enough stock, kitchen open), and a new order is
+ * written at today's prices. Nothing about the old order is changed (owner, 23
+ * Dec 2026).
+ */
+bookingRouter.post(
+  '/me/orders/:id/reorder',
+  requireAuth,
+  requireVerified,
+  requireRole('STUDENT', 'ADMIN'),
+  idempotent('FOOD_ORDER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+    const source = await prisma.order.findFirst({
+      where: { id: String(req.params.id), studentId },
+      include: { items: true },
+    });
+    if (!source) throw HttpError.notFound('That order does not exist.');
+    if (source.items.length === 0) throw new HttpError(409, 'CONFLICT', 'That order has nothing to repeat.');
+
+    const offers = await prisma.offer.findMany({
+      where: { id: { in: source.items.map((item) => item.offerId) } },
+      include: { restaurant: { include: { owner: { select: { status: true, deletedAt: true } } } } },
+    });
+    const byId = new Map(offers.map((offer) => [offer.id, offer]));
+    const now = Date.now();
+    let subtotal = 0;
+    let deliveryFee = 0;
+    const lines: Array<{ offerId: string; title: string; unit: number; quantity: number; lineTotal: number }> = [];
+    for (const item of source.items) {
+      const offer = byId.get(item.offerId);
+      if (!offer || offer.status !== 'APPROVED' || offer.approvedAt === null) {
+        throw new HttpError(409, 'CONFLICT', 'One of the items is no longer on the menu.', { item: item.titleSnapshot });
+      }
+      if (!offer.restaurant || !offer.restaurant.isActive || offer.restaurant.verificationStatus !== 'VERIFIED') {
+        throw new HttpError(409, 'CONFLICT', 'That kitchen is not taking orders right now.', { item: offer.title });
+      }
+      if (offer.restaurant.owner.status !== 'ACTIVE' || offer.restaurant.owner.deletedAt !== null) {
+        throw new HttpError(409, 'CONFLICT', 'That kitchen is not taking orders right now.', { item: offer.title });
+      }
+      if (offer.startsAt.getTime() > now) throw new HttpError(409, 'CONFLICT', 'One of the items has not started yet.', { item: offer.title });
+      if (offer.endsAt.getTime() <= now) throw new HttpError(409, 'CONFLICT', 'One of the items has ended.', { item: offer.title });
+      if (offer.price === null || Number(offer.price) <= 0) throw new HttpError(409, 'CONFLICT', 'One of the items has no price yet.', { item: offer.title });
+      if (offer.quantityAvailable !== null && offer.quantityAvailable < item.quantity) {
+        throw new HttpError(409, 'CONFLICT', 'There is not enough of one of the items.', { item: offer.title });
+      }
+      const unit = cents(offer.price);
+      const lineTotal = unit * item.quantity;
+      subtotal += lineTotal;
+      if (source.fulfillmentType === 'DELIVERY') deliveryFee = Math.max(deliveryFee, cents(offer.deliveryFee));
+      lines.push({ offerId: offer.id, title: offer.title, unit, quantity: item.quantity, lineTotal });
+    }
+    const total = subtotal + deliveryFee;
+
+    const order = await prisma.$transaction(async (tx) => {
+      const created = await tx.order.create({
+        data: {
+          preview: Boolean(req.auth!.previewRole),
+          reference: reference('O'),
+          restaurantId: source.restaurantId,
+          studentId,
+          fulfillmentType: source.fulfillmentType,
+          deliveryAddressId: source.deliveryAddressId,
+          subtotal: money(subtotal),
+          deliveryFee: money(deliveryFee),
+          total: money(total),
+          note: null,
+          items: {
+            create: lines.map((line) => ({
+              offerId: line.offerId,
+              titleSnapshot: line.title,
+              unitPrice: money(line.unit),
+              quantity: line.quantity,
+              lineTotal: money(line.lineTotal),
+            })),
+          },
+        },
+      });
+      for (const line of lines) {
+        await tx.offer.update({ where: { id: line.offerId }, data: { quantityAvailable: { decrement: line.quantity } } });
+      }
+      await tx.orderStatusEvent.create({ data: { orderId: created.id, toStatus: 'NEW', actorId: studentId } });
+      await tx.payment.create({
+        data: {
+          reference: reference('P'),
+          orderId: created.id,
+          amount: money(total),
+          method: source.fulfillmentType === 'DELIVERY' ? 'CASH_ON_DELIVERY' : 'CASH_ON_PICKUP',
+          purpose: 'RESTAURANT',
+          status: 'PENDING',
+        },
+      });
+      await notifyUser(
+        tx as unknown as PrismaClient,
+        (await tx.restaurant.findUnique({ where: { id: source.restaurantId }, select: { ownerId: true } }))?.ownerId ?? source.restaurantId,
+        'OFFER',
+        ['أوردر جديد', `أوردر ${created.reference} جالك من طالب طلب نفس طلبه القديم.`],
+        ['New order', `Order ${created.reference} came in as a repeat of an earlier one.`],
+        { orderId: created.id, reference: created.reference },
+      );
+      return created;
+    });
+    sendData(res, { order: { id: order.id, reference: order.reference, total: money(total), status: 'NEW' } }, 201);
+  }),
+);
+
+bookingRouter.post(
+  '/me/coupons/check',
+  requireAuth,
+  requireRole('STUDENT', 'ADMIN'),
+  asyncHandler(async (req, res) => {
+    const parsed = parse(z.object({ code: z.string().trim().min(1).max(24), subtotal: z.coerce.number().min(0) }), req.body);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const subtotalCents = Math.round(parsed.subtotal * 100);
+    const row = await usableCoupon(prisma, parsed.code, subtotalCents);
+    const discount = Math.min(subtotalCents, Math.round((subtotalCents * row.percent) / 100));
+    sendData(res, {
+      coupon: { code: row.code, percent: row.percent, discount: money(discount), total: money(subtotalCents - discount) },
+    });
+  }),
+);
+
 bookingRouter.post(
   '/me/orders/:id/cancel',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
     const studentId = req.auth!.userId;
     const order = await prisma.order.findFirst({ where: { id: String(req.params.id), studentId } });
     if (!order) throw HttpError.notFound('That order does not exist.');
+    /* The kitchen has already cooked it once the order is accepted, so from
+       there the student asks and the kitchen decides; before that, cancelling
+       is the student's own call (owner, 22 Dec 2026). */
+    /* Accepting is not cooking: until the kitchen marks the order PREPARING the
+       student can still walk away on his own, and only from PREPARING on does
+       the shop decide (owner, 23 Dec 2026). */
+    if (['PREPARING', 'READY', 'OUT_FOR_DELIVERY'].includes(order.status)) {
+      const shop = await prisma.restaurant.findUnique({ where: { id: order.restaurantId }, select: { ownerId: true } });
+      if (shop) {
+        await notifyUser(
+          prisma as unknown as PrismaClient,
+          shop.ownerId,
+          'OFFER',
+          ['الطالب عايز يلغي أوردر', `أوردر ${order.reference}: الطالب طلب إلغاء.`],
+          ['The student asked to cancel', `Order ${order.reference}: the student asked to cancel.`],
+          { orderId: order.id, reference: order.reference, ask: 'cancel' },
+        );
+      }
+      throw new HttpError(409, 'CONFLICT', 'The kitchen already accepted this order. Ask them to cancel it.', { asked: true });
+    }
     assertTransition('ORDER', order.status, 'CANCELLED', 'The kitchen already answered this order.');
     await prisma.$transaction(async (tx) => {
       /* The conditional update is what keeps one order from giving the stock
@@ -711,8 +1011,15 @@ bookingRouter.get(
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    const user = await prisma.user.findUnique({ where: { id: req.auth!.userId } });
+    const user = await prisma.user.findUnique({
+      where: { id: req.auth!.userId },
+      include: { studentProfile: true },
+    });
     if (!user) throw HttpError.notFound('That account does not exist.');
+    /* The student's own details live on StudentProfile, so the page that shows
+       them reads from there: a profile without a faculty and a city is a name
+       and an inbox, not a student (owner, 22 Dec 2026). */
+    const student = user.studentProfile;
     sendData(res, {
       profile: {
         id: user.id,
@@ -724,6 +1031,11 @@ bookingRouter.get(
         emailVerified: user.emailVerifiedAt !== null,
         phoneVerified: user.phoneVerifiedAt !== null,
         createdAt: user.createdAt,
+        avatarUrl: student?.avatarUrl ?? user.avatarUrl ?? null,
+        university: student?.university ?? null,
+        faculty: student?.faculty ?? null,
+        academicYear: student?.academicYear ?? null,
+        city: student?.city ?? null,
       },
     });
   }),
@@ -737,257 +1049,49 @@ bookingRouter.patch(
       z.object({
         fullName: z.string().trim().min(3).max(80).optional(),
         preferredLocale: z.enum(['AR', 'EN']).optional(),
+        university: z.string().trim().max(120).optional(),
+        faculty: z.string().trim().max(120).optional(),
+        academicYear: z.string().trim().max(40).optional(),
+        city: z.string().trim().max(80).optional(),
       }),
       req.body,
     );
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    if (!input.fullName && !input.preferredLocale) throw HttpError.validation([]);
+    /* University, faculty and year belong to a student record. A driver sending
+       one must not end up with a student row created for them (review,
+       22 Dec 2026). */
+    const touchesStudent =
+      req.auth!.role === 'STUDENT' &&
+      (input.university !== undefined || input.faculty !== undefined || input.academicYear !== undefined || input.city !== undefined);
+    if (!input.fullName && !input.preferredLocale && !touchesStudent) throw HttpError.validation([]);
     const user = await prisma.user.update({
       where: { id: req.auth!.userId },
       data: { ...(input.fullName ? { fullName: input.fullName } : {}), ...(input.preferredLocale ? { preferredLocale: input.preferredLocale } : {}) },
     });
+    if (touchesStudent) {
+      /* The student row is created at registration; upsert covers an account
+         that predates it without asking the student to fill anything twice. */
+      await prisma.studentProfile.upsert({
+        where: { userId: user.id },
+        update: {
+          ...(input.university !== undefined ? { university: input.university } : {}),
+          ...(input.faculty !== undefined ? { faculty: input.faculty } : {}),
+          ...(input.academicYear !== undefined ? { academicYear: input.academicYear } : {}),
+          ...(input.city !== undefined ? { city: input.city } : {}),
+        },
+        create: {
+          userId: user.id,
+          university: input.university ?? '',
+          faculty: input.faculty ?? '',
+          academicYear: input.academicYear ?? '',
+          studentNumber: '',
+          city: input.city ?? null,
+        },
+      });
+    }
     sendData(res, {
       profile: { id: user.id, fullName: user.fullName, preferredLocale: user.preferredLocale },
     });
-  }),
-);
-
-/* ---------------------------------------------------------- reservations */
-
-const reservationInput = z.object({
-  restaurantId: id,
-  startsAt: z.string().trim().min(10),
-  partySize: z.coerce.number().int().min(1).max(12),
-  contactPhone: mobile,
-  note: z.string().trim().max(400).optional(),
-});
-
-/** Two hours either side counts as the same sitting when we look for a free table. */
-const SITTING_MS = 2 * 60 * 60 * 1000;
-
-const CAIRO_DAYS: Record<string, string> = {
-  Sun: 'SUNDAY',
-  Mon: 'MONDAY',
-  Tue: 'TUESDAY',
-  Wed: 'WEDNESDAY',
-  Thu: 'THURSDAY',
-  Fri: 'FRIDAY',
-  Sat: 'SATURDAY',
-};
-
-/** The day and the minute of the day a booking lands on, in Cairo wall time. */
-function cairoSitting(at: Date): { day: string; minute: number } {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Cairo',
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(at);
-  const weekday = parts.find((part) => part.type === 'weekday')?.value ?? 'Sun';
-  const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? '0') % 24;
-  const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? '0');
-  return { day: CAIRO_DAYS[weekday] ?? 'SUNDAY', minute: hour * 60 + minute };
-}
-
-bookingRouter.post(
-  '/me/reservations',
-  requireAuth,
-  requireVerified,
-  requireRole('STUDENT'),
-  idempotent('TABLE_RESERVATION'),
-  asyncHandler(async (req, res) => {
-    const input = parse(reservationInput, req.body);
-    const prisma = getPrisma();
-    if (!prisma) throw HttpError.databaseNotConfigured();
-    const studentId = req.auth!.userId;
-
-    const startsAt = new Date(input.startsAt);
-    if (Number.isNaN(startsAt.getTime())) throw HttpError.validation([]);
-    const now = Date.now();
-    if (startsAt.getTime() < now + 30 * 60 * 1000) {
-      throw new HttpError(409, 'CONFLICT', 'Pick a time at least half an hour from now.');
-    }
-    if (startsAt.getTime() > now + 30 * 24 * 60 * 60 * 1000) {
-      throw new HttpError(409, 'CONFLICT', 'Bookings open 30 days ahead.');
-    }
-
-    const restaurant = await prisma.restaurant.findUnique({ where: { id: input.restaurantId } });
-    if (!restaurant || !restaurant.isActive || restaurant.verificationStatus !== 'VERIFIED') {
-      throw HttpError.notFound('That place is not taking bookings.');
-    }
-
-    /* The seat check and the booking that uses it have to be one step: two
-       students asking for the last table at the same moment must not both get
-       it. A lock on this place, held until the transaction ends, makes the
-       second request read what the first one wrote. */
-    const created = await prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `tables:${restaurant.id}`);
-
-        const tables = await tx.restaurantTable.findMany({ where: { restaurantId: restaurant.id, isActive: true } });
-        const capacity = tables.reduce((sum, table) => sum + table.seats, 0);
-        if (capacity === 0) throw new HttpError(409, 'CONFLICT', 'That place has not opened its tables yet.');
-
-        const taken = await tx.reservation.findMany({
-          where: {
-            restaurantId: restaurant.id,
-            status: { in: ['REQUESTED', 'CONFIRMED', 'SEATED'] },
-            startsAt: { gte: new Date(startsAt.getTime() - SITTING_MS), lte: new Date(startsAt.getTime() + SITTING_MS) },
-          },
-          select: { partySize: true, tableId: true },
-        });
-        /* A booking has to land inside the shop's opening hours. A shop that
-           has not written its hours yet is not blocked by this. */
-        const hours = await tx.openingHours.findMany({ where: { restaurantId: restaurant.id } });
-        if (hours.length > 0) {
-          const sitting = cairoSitting(startsAt);
-          const today = hours.find((row) => row.day === sitting.day);
-          const open =
-            today && !today.isClosed
-              ? today.closesMinute > today.opensMinute
-                ? sitting.minute >= today.opensMinute && sitting.minute < today.closesMinute
-                : sitting.minute >= today.opensMinute || sitting.minute < today.closesMinute
-              : false;
-          if (!open) {
-            throw new HttpError(409, 'CONFLICT', 'That place is closed at that time.', {
-              hours: hours.map(({ day, opensMinute, closesMinute, isClosed }) => ({ day, opensMinute, closesMinute, isClosed })),
-            });
-          }
-        }
-
-        const booked = taken.reduce((sum, row) => sum + row.partySize, 0);
-        if (booked + input.partySize > capacity) {
-          throw new HttpError(409, 'CONFLICT', 'That time is full. Try a little earlier or later.');
-        }
-        const usedTables = new Set(taken.map((row) => row.tableId).filter(Boolean) as string[]);
-        const freeTable =
-          tables.find((table) => !usedTables.has(table.id) && table.seats >= input.partySize) ?? null;
-        /* No free table means no table: the booking used to be created with
-           `tableId: null`, and the table it was really going to use stayed
-           "free" for the next party — one ten-seat table could be promised to a
-           party of six and a party of four at the same sitting (review,
-           21 Dec 2026). The capacity check above is not enough on its own
-           because it counts seats, not tables. */
-        if (!freeTable) {
-          throw new HttpError(409, 'CONFLICT', 'No table is free for that many at that time. Try another time or a smaller party.');
-        }
-
-        const existing = await tx.reservation.findFirst({
-          where: {
-            restaurantId: restaurant.id,
-            studentId,
-            status: { in: ['REQUESTED', 'CONFIRMED'] },
-            startsAt: { gte: new Date(startsAt.getTime() - SITTING_MS), lte: new Date(startsAt.getTime() + SITTING_MS) },
-          },
-        });
-        if (existing) {
-          throw new HttpError(409, 'CONFLICT', 'You already have a booking at that time.', { reference: existing.reference });
-        }
-
-        const row = await tx.reservation.create({
-          data: {
-        preview: Boolean(req.auth!.previewRole),
-            reference: reference('T'),
-            restaurantId: restaurant.id,
-            tableId: freeTable.id,
-            studentId,
-            startsAt,
-            partySize: input.partySize,
-            contactPhone: input.contactPhone,
-            note: input.note ?? null,
-          },
-        });
-        await tx.reservationStatusEvent.create({
-          data: { reservationId: row.id, toStatus: 'REQUESTED', actorId: studentId },
-        });
-        await notify(
-          tx as unknown as PrismaClient,
-          restaurant.ownerId,
-          'OFFER',
-          ['حجز ترابيزة جديد', `حجز لـ ${input.partySize} أفراد في «${restaurant.name}».`],
-          ['New table booking', `A booking for ${input.partySize} at "${restaurant.name}".`],
-          { reservationId: row.id },
-        );
-        return { reservation: row, table: freeTable };
-      },
-      { timeout: 15_000 },
-    );
-    const reservation = created.reservation;
-    const freeTable = created.table;
-
-    sendData(
-      res,
-      {
-        reservation: {
-          id: reservation.id,
-          reference: reservation.reference,
-          status: reservation.status,
-          startsAt: reservation.startsAt,
-          partySize: reservation.partySize,
-          table: freeTable?.label ?? null,
-        },
-      },
-      201,
-    );
-  }),
-);
-
-bookingRouter.get(
-  '/me/reservations',
-  requireAuth,
-  asyncHandler(async (req, res) => {
-    const prisma = getPrisma();
-    if (!prisma) throw HttpError.databaseNotConfigured();
-    const rows = await prisma.reservation.findMany({
-      where: { studentId: req.auth!.userId },
-      orderBy: { startsAt: 'desc' },
-      take: 20,
-      include: { restaurant: true, table: true },
-    });
-    res.setHeader('cache-control', 'no-store');
-    sendData(res, {
-      reservations: rows.map((row) => ({
-        id: row.id,
-        reference: row.reference,
-        status: row.status,
-        startsAt: row.startsAt,
-        partySize: row.partySize,
-        table: row.table?.label ?? null,
-        restaurant: row.restaurant.name,
-        area: row.restaurant.area,
-      })),
-    });
-  }),
-);
-
-bookingRouter.post(
-  '/me/reservations/:id/cancel',
-  requireAuth,
-  requireRole('STUDENT'),
-  asyncHandler(async (req, res) => {
-    const prisma = getPrisma();
-    if (!prisma) throw HttpError.databaseNotConfigured();
-    const row = await prisma.reservation.findFirst({
-      where: { id: String(req.params.id), studentId: req.auth!.userId },
-    });
-    if (!row) throw HttpError.notFound('That booking does not exist.');
-    if (!['REQUESTED', 'CONFIRMED'].includes(row.status)) {
-      throw new HttpError(409, 'CONFLICT', 'This booking can no longer be cancelled.', { status: row.status });
-    }
-    if (row.startsAt.getTime() - Date.now() < 2 * 60 * 60 * 1000) {
-      throw new HttpError(409, 'CONFLICT', 'Cancelling inside two hours needs a call to the place.');
-    }
-    await prisma.$transaction([
-      prisma.reservation.update({
-        where: { id: row.id },
-        data: { status: 'CANCELLED_BY_STUDENT', decidedAt: new Date() },
-      }),
-      prisma.reservationStatusEvent.create({
-        data: { reservationId: row.id, fromStatus: row.status, toStatus: 'CANCELLED_BY_STUDENT', actorId: req.auth!.userId },
-      }),
-    ]);
-    sendData(res, { reservation: { id: row.id, status: 'CANCELLED_BY_STUDENT' } });
   }),
 );

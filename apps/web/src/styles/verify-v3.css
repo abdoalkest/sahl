@@ -4,7 +4,7 @@
   --vfy-line: var(--ink-150, #e6e9e4);
   --vfy-ink: var(--ink-900, #101a16);
   max-width: 74rem;
-  padding-block: clamp(1.25rem, 3vw, 2.5rem) clamp(3rem, 6vw, 5rem);
+  padding-block: clamp(0.5rem, 1.5vw, 1rem) clamp(3rem, 6vw, 5rem);
   display: grid;
   gap: clamp(1.5rem, 3vw, 2.5rem);
 }
@@ -200,19 +200,48 @@
 .vfy__doclist-meta { font-size: var(--text-xs); color: var(--ink-500); }
 .vfy__doclist a { color: var(--green-800); font-weight: 600; text-decoration: none; border-block-end: 1px solid currentColor; }
 
-.vfy__decision { display: grid; gap: var(--space-3); }
-.vfy__segmented { display: flex; flex-wrap: wrap; gap: 1px; background: var(--ink-200, #d8dcd6); }
+/* The decision is a small form in a card, not a page-wide bar: three clear
+   buttons with a hierarchy, then the reason, then one primary action. */
+.vfy__decision {
+  display: grid;
+  gap: var(--space-3);
+  max-inline-size: 34rem;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: #fff;
+}
+.vfy__segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  background: none;
+}
 .vfy__segmented button {
-  flex: 1 1 auto;
-  padding: var(--space-2) var(--space-3);
-  background: var(--white, #fff);
-  border: 0;
+  flex: 0 0 auto;
+  padding: 0.55rem 1rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   font: inherit;
   font-size: var(--text-sm);
   color: var(--ink-700);
   cursor: pointer;
 }
-.vfy__segmented button.is-active { background: var(--green-800); color: #fff; }
+.vfy__segmented button:hover { border-color: var(--green-300, #9fd0b6); }
+.vfy__segmented button.is-active { background: var(--green-800); color: #fff; border-color: var(--green-800); }
+/* Reject reads as the sharp one even before it is chosen. */
+.vfy__segmented button[data-decision='REJECT'] { color: #8c2f2f; border-color: rgba(140, 47, 47, 0.35); }
+.vfy__segmented button[data-decision='REJECT']:hover { border-color: #8c2f2f; }
+.vfy__segmented button[data-decision='REJECT'].is-active { background: #8c2f2f; border-color: #8c2f2f; color: #fff; }
+.vfy__decision-label {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+:root[lang='ar'] .vfy__decision-label { letter-spacing: 0; text-transform: none; font-size: var(--text-xs); }
+.vfy__decision .vfy__button { justify-self: start; min-inline-size: 12rem; }
 .vfy__field { display: grid; gap: 4px; font-size: var(--text-xs); color: var(--ink-600); }
 .vfy__field textarea {
   font: inherit;
@@ -235,3 +264,43 @@
   .vfy__doc-meta { grid-area: meta; }
   .vfy__doc-action { grid-area: action; }
 }
+
+/* A decided request keeps its verdict on the screen: the desk has to be able to
+   answer "who was rejected, and why" without leaving the page. */
+.vfy__segmented--filter {
+  /* A small control above the list, aligned with it, not a page-wide bar. */
+  display: inline-flex;
+  flex-wrap: nowrap;
+  width: fit-content;
+  /* The page grid already separates the filter from the list below it. */
+  margin-block: 0;
+}
+.vfy__segmented--filter button { padding: 0.45rem 0.9rem; font-size: var(--text-xs); }
+.vfy__verdict {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: #fbfcfa;
+}
+.vfy__verdict-state { margin: 0; font-weight: 700; color: var(--green); }
+.vfy__verdict-reason { margin: 0; color: var(--ink-soft); line-height: 1.7; }
+
+/* A waiting count beside a heading, and beside the filter: a number the desk
+   can read without opening anything. */
+.vfy__count {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.6rem;
+  margin-inline-start: 0.5rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--ink-100, #eef1ec);
+  color: var(--ink-700, #33403a);
+  font-family: var(--font-display);
+  font-size: var(--text-2xs, 0.75rem);
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.vfy__segmented--filter { align-items: center; }

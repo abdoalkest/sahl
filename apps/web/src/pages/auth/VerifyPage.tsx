@@ -8,7 +8,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { AuthLayout, DevCodeNote, FormError } from './AuthLayout';
 
 type Copy = readonly [string, string];
-type Purpose = 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION';
+type Purpose = 'EMAIL_VERIFICATION';
 
 export function VerifyPage() {
   const { locale } = useLocale();
@@ -28,9 +28,9 @@ export function VerifyPage() {
   if (state.status === 'signedOut') return <Navigate to="/login" replace />;
 
   const { user } = state.me;
-  /* A student is done once the email is confirmed; the mobile is the
-     provider's line, confirmed at the admin desk. */
-  const both = user.emailVerified && (user.role === 'STUDENT' || user.phoneVerified);
+  /* One confirmation is all there is: the code goes to the mailbox. A mobile
+     number is contact data, with no verification anywhere on the platform. */
+  const both = user.emailVerified;
 
   async function submit(purpose: Purpose, form: HTMLFormElement) {
     const code = String(new FormData(form).get('code') ?? '').trim();
@@ -61,8 +61,23 @@ export function VerifyPage() {
       ])}
       footer={
         both ? (
-          <Button block onClick={() => navigate(ROLE_HOME_PATH[user.role], { replace: true })}>
-            {tx(['افتح لوحتي', 'Open my dashboard'])}
+          /* Confirming a code does not sign anybody in: the button has to lead
+             somewhere that works for a visitor, which is the sign-in page, not a
+             dashboard that bounces him straight back here. */
+          <Button
+            block
+            onClick={() =>
+              navigate(
+                state.status === 'signedIn'
+                  ? ROLE_HOME_PATH[user.role]
+                  : `/login?next=${encodeURIComponent(ROLE_HOME_PATH[user.role])}`,
+                { replace: true },
+              )
+            }
+          >
+            {state.status === 'signedIn'
+              ? tx(['افتح لوحتي', 'Open my dashboard'])
+              : tx(['ادخل بحسابك', 'Sign in with your account'])}
           </Button>
         ) : undefined
       }
@@ -85,7 +100,8 @@ export function VerifyPage() {
                 event.preventDefault();
                 void submit('EMAIL_VERIFICATION', event.currentTarget);
               }}
-            >
+            noValidate
+          >
               <Input name="code" label={tx(['الكود', 'Code'])} inputMode="numeric" maxLength={6} pattern="\d{6}" dir="ltr" required />
               <div className="auth__code-actions">
                 <Button type="submit" loading={busy === 'EMAIL_VERIFICATION'}>
@@ -103,40 +119,6 @@ export function VerifyPage() {
           )}
         </section>
 
-        <section className="auth__verify-block">
-          <header>
-            <h2>{tx(['رقم الموبايل', 'Mobile number'])}</h2>
-            {user.phoneVerified ? (
-              <Badge tone="success" dot>{tx(['مؤكد', 'Confirmed'])}</Badge>
-            ) : (
-              <Badge tone="warning" dot>{tx(['مش مؤكد', 'Not confirmed'])}</Badge>
-            )}
-          </header>
-          <p className="auth__mono" dir="ltr">{user.phone}</p>
-          {!user.phoneVerified && (
-            <form
-              className="auth__code"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submit('PHONE_VERIFICATION', event.currentTarget);
-              }}
-            >
-              <Input name="code" label={tx(['الكود', 'Code'])} inputMode="numeric" maxLength={6} pattern="\d{6}" dir="ltr" required />
-              <div className="auth__code-actions">
-                <Button type="submit" loading={busy === 'PHONE_VERIFICATION'}>
-                  {tx(['تأكيد', 'Confirm'])}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => void resendCode('PHONE_VERIFICATION').catch(() => setError(tx(['تعذر إرسال كود جديد.', 'Could not send a new code.'])))}
-                >
-                  {tx(['ابعت كود تاني', 'Send another code'])}
-                </Button>
-              </div>
-            </form>
-          )}
-        </section>
       </div>
 
       <FormError message={error} />

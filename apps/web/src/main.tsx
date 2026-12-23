@@ -11,6 +11,16 @@ import '@fontsource/inter/700.css';
 import './styles/index.css';
 import { App } from './app/App';
 import { ErrorBoundary } from './app/ErrorBoundary';
+import { installFormGuard } from './lib/formGuard';
+import { installChunkReload } from './lib/chunkReload';
+
+// One guard for every form: browser bubbles are English and can freeze a
+// button before our code runs. See lib/formGuard.ts.
+installFormGuard();
+
+// A tab left open across a deploy asks for chunks that no longer exist.
+// Catch that, reload once, and never show an error screen for it.
+installChunkReload();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element is missing from index.html');

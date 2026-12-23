@@ -1,4 +1,6 @@
 import type { ApiError, ApiResult, CatalogRecord, PublicHome } from '@sahl/shared';
+import { askMfaCode, hasMfaAsker } from './mfaPrompt';
+import { isStillProcessing, keyFor, RETRY_DELAY_MS, RETRY_LIMIT, settle } from './idempotency';
 
 /**
  * One place that talks to the API. It never falls back to bundled sample data:
@@ -6,13 +8,47 @@ import type { ApiError, ApiResult, CatalogRecord, PublicHome } from '@sahl/share
  */
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
+/**
+ * The API answers in English codes. Every screen prints what it gets back, so
+ * one English sentence under an Arabic button makes the whole page look
+ * broken. The message is translated here, once, at the only place the error is
+ * built: a specific Arabic line per code, and the server's own sentence kept
+ * untouched on an English page.
+ */
+const ARABIC_FOR_CODE: Record<string, string> = {
+  CONFLICT: 'الطلب ده مش متاح دلوقتي. راجع البيانات أو جرّب تاني.',
+  VALIDATION_ERROR: 'راجع البيانات وجرّب تاني.',
+  /* A guest is not an expired session: telling a visitor who never signed in
+     that their session ended reads as a fault (owner, 22 Dec 2026). */
+  UNAUTHORIZED: 'لازم تسجّل دخول الأول.',
+  FORBIDDEN: 'مالكش صلاحية تعمل ده.',
+  NOT_FOUND: 'الحاجة دي مش موجودة.',
+  RATE_LIMITED: 'محاولات كتير. استنى شوية وجرّب تاني.',
+  PHOTO_REQUIRED: 'محتاج صورة قبل النشر: صورة العربية للرحلة، وصورة للعرض، وصورتين على الأقل للوحدة.',
+  PROFILE_PHOTO_MISSING: 'ارفع صورتك من صفحة حسابك الأول.',
+  VERIFICATION_REQUIRED: 'توثيقك لسه ما اتعمدش. ابعت المستندات من صفحة التوثيق.',
+  ACCOUNT_SUSPENDED: 'الحساب ده موقوف. راجع الإدارة.',
+  INTERNAL: 'حصل خطأ عندنا. جرّب تاني بعد شوية.',
+  NETWORK: 'النت وصلّح؟ مش قادرين نوصل للسيرفر دلوقتي.',
+};
+
+const hasArabic = (text: string) => /[\u0600-\u06FF]/.test(text);
+
 export class ApiRequestError extends Error {
   readonly code: ApiError['code'] | 'NETWORK';
   readonly status: number;
   readonly requestId?: string;
+  /** The per-field detail a validation refusal carries, when there is one. */
+  readonly details?: unknown;
+  /** What the server actually said, before any translation. */
+  readonly serverMessage: string;
 
-  constructor(code: ApiError['code'] | 'NETWORK', message: string, status = 0, requestId?: string) {
-    super(message);
+  constructor(code: ApiError['code'] | 'NETWORK', message: string, status = 0, requestId?: string, details?: unknown) {
+    const arabicPage = typeof document === 'undefined' || document.documentElement.lang !== 'en';
+    const translated = arabicPage && !hasArabic(message) ? ARABIC_FOR_CODE[code] : undefined;
+    super(translated ?? message);
+    this.serverMessage = message;
+    this.details = details;
     this.name = 'ApiRequestError';
     this.code = code;
     this.status = status;
@@ -48,7 +84,110 @@ function newIdempotencyKey(): string {
   return `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function catalogRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  let answer = await sendRequest<T>(path, init);
+  /* The same write is already open on the server: wait for its answer instead of
+     telling the person it failed. The key is unchanged, so whichever answer comes
+     back is the answer to this one piece of work. */
+  for (let attempt = 0; attempt < RETRY_LIMIT && isStillProcessing(answer.status, answer.error?.message); attempt += 1) {
+    await sleep(RETRY_DELAY_MS);
+    answer = await sendRequest<T>(path, init);
+  }
+  /* The desk's second factor: the first attempt is made without a code, and a
+     refusal that asks for one is answered once, with the code the person
+     typed, and nothing else changes. */
+  if (
+    answer.error &&
+    (answer.error.code === 'MFA_REQUIRED' || answer.error.code === 'MFA_CODE_INVALID') &&
+    hasMfaAsker()
+  ) {
+    const code = await askMfaCode();
+    if (code) {
+      const retry = await sendRequest<T>(path, {
+        ...init,
+        headers: { ...(init?.headers ?? {}), 'x-mfa-code': code },
+      });
+      if (retry.data !== undefined) return retry.data;
+      throw new ApiRequestError(
+        retry.error?.code ?? 'INTERNAL_ERROR',
+        retry.error?.message ?? 'Request failed',
+        retry.status,
+        retry.error?.requestId,
+        retry.error?.details,
+      );
+    }
+  }
+  if (answer.data !== undefined) return answer.data;
+  throw new ApiRequestError(
+    answer.error?.code ?? 'INTERNAL_ERROR',
+    answer.error?.message ?? `Request failed with status ${answer.status}`,
+    answer.status,
+    answer.error?.requestId,
+    answer.error?.details,
+  );
+}
+
+type Answer<T> = {
+  status: number;
+  data?: T;
+  error?: { code?: ApiRequestError['code']; message?: string; requestId?: string; details?: unknown } | null;
+};
+
+/**
+ * A server-sent stream from the assistant.
+ *
+ * The answer arrives in events: `answer` twice at most (the catalogue's answer
+ * first, the model's refinement second) and `done` with the citations. The caller
+ * decides what to draw, so the screen can show words while the rest is written.
+ */
+export async function streamRequest(
+  path: string,
+  body: unknown,
+  onEvent: (event: string, data: Record<string, unknown>) => void,
+): Promise<void> {
+  /* A stream that never closes would leave the box on «بيكتب…» and the input
+     locked for ever, so the reader has a deadline of its own: twenty seconds
+     after the last frame, it gives up and says so (review, 22 Dec 2026). */
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 20_000);
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream', 'x-csrf-token': csrfToken() },
+    body: JSON.stringify(body),
+    signal: controller.signal,
+  }).finally(() => clearTimeout(deadline));
+  if (!response.ok || !response.body) throw new ApiRequestError('NETWORK', 'The assistant is not reachable.', response.status);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let idle = setTimeout(() => controller.abort(), 20_000);
+  for (;;) {
+    const { done, value } = await reader.read().finally(() => {
+      clearTimeout(idle);
+      idle = setTimeout(() => controller.abort(), 20_000);
+    });
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop() ?? '';
+    for (const part of parts) {
+      const event = /^event: (.+)$/m.exec(part)?.[1]?.trim();
+      const payload = /^data: (.+)$/m.exec(part)?.[1];
+      if (!event || !payload) continue;
+      try {
+        onEvent(event, JSON.parse(payload) as Record<string, unknown>);
+      } catch {
+        /* a malformed frame is skipped, the stream carries on */
+      }
+    }
+  }
+  clearTimeout(idle);
+}
+
+async function sendRequest<T>(path: string, init?: RequestInit): Promise<Answer<T>> {
   let response: Response;
   try {
     const method = (init?.method ?? 'GET').toUpperCase();
@@ -57,7 +196,13 @@ export async function catalogRequest<T>(path: string, init?: RequestInit): Promi
       credentials: 'include',
       headers: {
         accept: 'application/json',
-        ...(WRITE_METHODS.has(method) ? { 'x-csrf-token': csrfToken(), 'idempotency-key': newIdempotencyKey() } : {}),
+        /* A body written as text is JSON: the API reads it as JSON, and a write
+           that arrives without the header is refused before it reaches the
+           route (deploy review, 23 Dec 2026). */
+        ...(typeof init?.body === 'string' ? { 'content-type': 'application/json' } : {}),
+        ...(WRITE_METHODS.has(method)
+          ? { 'x-csrf-token': csrfToken(), 'idempotency-key': keyFor(method, path, init?.body as BodyInit | null | undefined) }
+          : {}),
         ...(init?.headers ?? {}),
       },
     });
@@ -73,16 +218,25 @@ export async function catalogRequest<T>(path: string, init?: RequestInit): Promi
   }
 
   if (!response.ok || !body || body.ok === false) {
-    const error = body && body.ok === false ? body.error : null;
-    throw new ApiRequestError(
-      error?.code ?? 'INTERNAL_ERROR',
-      error?.message ?? `Request failed with status ${response.status}`,
-      response.status,
-      error?.requestId,
-    );
+    /* A refusal that is the server's fault keeps the key, so the retry the
+       person makes is still the same piece of work. A refusal about what they
+       asked for (validation, conflict) is settled: fixing the input and sending
+       again is new work with its own key. */
+    const status = response.status;
+    /* A session that ended while the page was open answers 401. The page says so
+       by announcing it once, and the shell sends the person to the sign-in with
+       the page they were on, instead of leaving a raw 401 on screen
+       (review, 23 Dec 2026). */
+    if (status === 401 && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new CustomEvent('sahl:session-ended'));
+    }
+    const inFlight = isStillProcessing(status, body && body.ok === false ? body.error?.message : null);
+    if (status < 500 && !inFlight) settle(String(init?.method ?? 'GET'), path, init?.body as BodyInit | null | undefined);
+    return { status, error: body && body.ok === false ? body.error : null };
   }
 
-  return body.data;
+  settle(String(init?.method ?? 'GET'), path, init?.body as BodyInit | null | undefined);
+  return { status: response.status, data: body.data };
 }
 
 /**
@@ -140,9 +294,39 @@ export type AdminQueueRow = {
   status: string;
   role: string;
   submittedAt: string;
+  decidedAt?: string | null;
+  decisionReason?: string | null;
   waitingOn: 'ADMIN' | 'APPLICANT' | null;
   applicant: { id: string; fullName: string; email: string; phone: string; role: string };
   documents: Array<{ id: string; type: string; status: string; mimeType: string; sizeBytes: number }>;
+};
+
+export type AdminVehicleRow = {
+  id: string;
+  status: string;
+  make: string;
+  model: string;
+  year: number | null;
+  plateNumber: string;
+  color: string | null;
+  seats: number;
+  createdAt: string;
+  driver: { id: string; fullName: string; email: string; phone: string };
+};
+
+export type AdminPropertyRow = {
+  id: string;
+  title: string;
+  area: string;
+  addressLine: string;
+  monthlyRent: string;
+  rooms: number;
+  bathrooms: number;
+  furnishing: string;
+  status: string;
+  createdAt: string;
+  photos: number;
+  owner: { id: string; fullName: string; email: string; phone: string };
 };
 
 export type StudentDashboard = {
@@ -289,10 +473,8 @@ export type PropertyDashboard = {
 };
 
 export type RestaurantDashboard = {
-  business: { name: string | null; area: string | null; verificationStatus: string; active: boolean };
-  counts: { waiting: number; inProgress: number; approvedOffers: number; sales: string | null; reservations?: number };
-  reservations?: Array<{ id: string; reference: string; student: string; startsAt: string; partySize: number; status: string; table: string | null; note: string | null }>;
-  tables?: Array<{ id: string; label: string; seats: number; isActive: boolean }>;
+  business: { name: string | null; nameEn?: string | null; area: string | null; verificationStatus: string; active: boolean };
+  counts: { waiting: number; inProgress: number; approvedOffers: number; sales: string | null; salesScope: 'shop' | 'all' };
   orders: Array<{
     id: string;
     reference: string;
@@ -439,7 +621,22 @@ export type ActivityRequest = { id: string; reference: string; status: string; c
 export type ActivityOrder = { id: string; reference: string; status: string; fulfillmentType: string; total: string; createdAt: string; restaurant: string; items: { title: string; quantity: number; lineTotal: string }[] };
 export type Activity = { bookings: ActivityBooking[]; requests: ActivityRequest[]; orders: ActivityOrder[] };
 export type NotificationRow = { id: string; type: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string; readAt: string | null; createdAt: string };
-export type MyProfile = { id: string; fullName: string; email: string; phone: string; role: string; preferredLocale: 'AR' | 'EN'; emailVerified: boolean; phoneVerified: boolean; createdAt: string };
+export type MyProfile = {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  role: string;
+  preferredLocale: 'AR' | 'EN';
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  createdAt: string;
+  avatarUrl?: string | null;
+  university?: string | null;
+  faculty?: string | null;
+  academicYear?: string | null;
+  city?: string | null;
+};
 
 const patchJson = <T>(path: string, body?: unknown) =>
   catalogRequest<T>(path, {
@@ -480,6 +677,7 @@ export type VehicleRow = {
   plateNumber: string;
   color: string | null;
   seats: number;
+  photoUrl?: string | null;
   status: string;
   trips: number;
 };
@@ -491,6 +689,7 @@ export type VehicleInput = {
   plateNumber: string;
   color?: string | null;
   seats: number;
+  photoUrl?: string | null;
 };
 
 
@@ -535,26 +734,122 @@ export type StudySpotInput = {
   images?: string[];
 };
 
+/** The account's own photo: the file goes up as the raw body, and the API keeps
+ *  it and puts the address on the account, which is what the provider pages ask
+ *  for before anything is published. */
+export async function uploadAvatar(file: File): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}/me/avatar`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { accept: 'application/json', 'content-type': file.type, 'x-csrf-token': csrfToken() },
+      body: file,
+    });
+  } catch {
+    throw new ApiRequestError('NETWORK', 'The API is not reachable.');
+  }
+  const body = (await response.json().catch(() => null)) as ApiResult<{ user: { avatarUrl: string } }> | null;
+  if (!response.ok || !body || body.ok === false) {
+    const error = body && body.ok === false ? body.error : null;
+    throw new ApiRequestError(
+      error?.code ?? 'INTERNAL_ERROR',
+      error?.message ?? `Upload failed with status ${response.status}`,
+      response.status,
+    );
+  }
+  return body.data.user.avatarUrl;
+}
+
+export type ProviderComplaint = {
+  id: string;
+  reference: string;
+  category: string;
+  description: string;
+  status: string;
+  resolution: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  about: string;
+};
+
 export const api = {
+  providerComplaints: () =>
+    catalogRequest<{ items: ProviderComplaint[]; counts: { open: number; resolved: number } }>('/provider/complaints'),
   bookRide: (body: { tripId: string; seats: number; note?: string }, attemptKey?: string) =>
     postJson<{ booking: { id: string; reference: string; status: string; seats: number; totalAmount: string } }>('/me/ride-bookings', body, attemptKey),
   studySpots: () => catalogRequest<{ spots: StudySpotRow[] }>('/provider/study-spots'),
+  publishStudySpot: (spotId: string) =>
+    catalogRequest<{ spot: { id: string; status: string } }>(`/provider/study-spots/${spotId}/publish`, { method: 'POST' }),
   addStudySpot: (body: StudySpotInput) => postJson<{ spot: StudySpotRow }>('/provider/study-spots', body),
   updateStudySpot: (id: string, body: Partial<StudySpotInput>) =>
     patchJson<{ spot: StudySpotRow }>(`/provider/study-spots/${id}`, body),
   finance: (from: string, to: string) =>
     catalogRequest<{ report: FinanceReport }>(`/admin/reports/finance?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   vehicles: () => catalogRequest<{ vehicles: VehicleRow[] }>('/provider/vehicles'),
+  adminVehicles: (status = 'PENDING_REVIEW') =>
+    catalogRequest<{ vehicles: AdminVehicleRow[] }>(`/admin/vehicles?status=${encodeURIComponent(status)}`),
+  adminVehicleDecision: (id: string, body: { decision: 'APPROVE' | 'REJECT'; reason?: string }) =>
+    postJson<{ vehicle: { id: string; status: string } }>(`/admin/vehicles/${id}/decision`, body),
+  publishProperty: (id: string) =>
+    postJson<{ property: { id: string; status: string } }>(`/provider/properties/${id}/publish`, {}),
+  addProperty: (body: {
+    title: string;
+    description: string;
+    propertyType: 'FULL_APARTMENT' | 'ROOM' | 'SHARED_HOUSING';
+    addressLine: string;
+    area: string;
+    monthlyRent: string;
+    rooms: number;
+    furnishing: 'FURNISHED' | 'SEMI_FURNISHED' | 'UNFURNISHED';
+  }) => postJson<{ property: { id: string; status: string } }>('/provider/properties', body),
+  /** An offer a shop sends waits for the desk; this is the one click that accepts it. */
+  approveOffer: (scope: 'admin' | 'provider', id: string) =>
+    patchJson<{ offer: { id: string; status: string } }>(
+      `${scope === 'admin' ? '/admin/offers' : '/provider/offers'}/${id}`,
+      { status: 'APPROVED' },
+    ),
+  adminTrips: (status = 'PUBLISHED') =>
+    catalogRequest<{
+      trips: Array<{
+        id: string;
+        origin: string;
+        destination: string;
+        departAt: string;
+        seatsTotal: number;
+        seatsBooked: number;
+        seatPrice: string;
+        status: string;
+        driver: { id: string; fullName: string; phone: string };
+        vehicle: string | null;
+      }>;
+    }>(`/admin/trips?status=${encodeURIComponent(status)}`),
+  adminCancelTrip: (id: string, reason: string) =>
+    postJson<{ trip: { id: string; status: string } }>(`/admin/trips/${id}/cancel`, { reason }),
+  adminProperties: (status = 'PENDING_REVIEW') =>
+    catalogRequest<{ properties: AdminPropertyRow[] }>(`/admin/properties?status=${encodeURIComponent(status)}`),
+  adminPropertyStatus: (id: string, body: { status: 'SUSPENDED' | 'AVAILABLE' | 'UNAVAILABLE' | 'REJECTED'; reason: string }) =>
+    postJson<{ property: { id: string; status: string } }>(`/admin/properties/${id}/status`, body),
   addVehicle: (body: VehicleInput) => postJson<{ vehicle: VehicleRow }>('/provider/vehicles', body),
   updateVehicle: (id: string, body: Partial<VehicleInput>) => patchJson<{ vehicle: VehicleRow }>(`/provider/vehicles/${id}`, body),
   cancelRide: (id: string) => postJson<{ booking: { id: string; status: string } }>(`/me/ride-bookings/${id}/cancel`),
-  requestHousing: (body: { propertyId: string; kind?: 'RENT' | 'VIEWING'; viewingAt?: string; message?: string; contactPhone: string; preferredMoveIn?: string }, attemptKey?: string) =>
+  requestHousing: (body: { propertyId: string; kind?: 'RENT' | 'VIEWING'; viewingAt?: string; viewingSlotId?: string; message?: string; contactPhone: string; preferredMoveIn?: string }, attemptKey?: string) =>
     postJson<{ request: { id: string; reference: string; status: string } }>('/me/housing-requests', body, attemptKey),
   housingThreadStart: (body: { propertyId: string; body: string }) =>
     postJson<{ thread: { id: string } }>('/me/housing-threads', body),
   housingThreads: () => catalogRequest<{ threads: Array<{ id: string; property: { id: string; title: string }; with: { name: string } }> }>('/me/housing-threads'),
   housingThread: (id: string) =>
     catalogRequest<{ thread: { id: string; with: { name: string } }; messages: Array<{ id: string; mine: boolean; body: string; createdAt: string }> }>(`/me/housing-threads/${id}`),
+  ownerHousingThreads: () =>
+    catalogRequest<{ threads: Array<{ id: string; property: { id: string; title: string }; with: { name: string } }> }>(
+      '/provider/housing-threads',
+    ),
+  ownerHousingThread: (id: string) =>
+    catalogRequest<{ thread: { id: string; with: { name: string } }; messages: Array<{ id: string; mine: boolean; body: string; createdAt: string }> }>(
+      `/provider/housing-threads/${id}`,
+    ),
+  ownerHousingThreadSend: (id: string, body: string) =>
+    postJson<{ message: { id: string } }>(`/provider/housing-threads/${id}/messages`, { body }),
   housingThreadSend: (id: string, body: string) =>
     postJson<{ message: { id: string } }>(`/me/housing-threads/${id}/messages`, { body }),
   withdrawHousing: (id: string) => postJson<{ request: { id: string; status: string } }>(`/me/housing-requests/${id}/withdraw`),
@@ -567,11 +862,6 @@ export const api = {
   }, attemptKey?: string) =>
     postJson<{ order: { id: string; reference: string; status: string; subtotal: string; deliveryFee: string; total: string } }>('/me/orders', body, attemptKey),
   cancelOrder: (id: string) => postJson<{ order: { id: string; status: string } }>(`/me/orders/${id}/cancel`),
-  reserveTable: (body: { restaurantId: string; startsAt: string; partySize: number; contactPhone: string; note?: string }, attemptKey?: string) =>
-    postJson<{ reservation: { id: string; reference: string; status: string; startsAt: string; partySize: number; table: string | null } }>('/me/reservations', body, attemptKey),
-  myReservations: () =>
-    catalogRequest<{ reservations: { id: string; reference: string; status: string; startsAt: string; partySize: number; table: string | null; restaurant: string; area: string }[] }>('/me/reservations'),
-  cancelReservation: (id: string) => postJson<{ reservation: { id: string; status: string } }>(`/me/reservations/${id}/cancel`),
   activity: () => catalogRequest<Activity>('/me/activity'),
   favorites: () =>
     catalogRequest<{
@@ -603,7 +893,14 @@ export const api = {
   notifications: () => catalogRequest<{ unread: number; notifications: NotificationRow[] }>('/me/notifications'),
   markRead: (body: { id?: string; all?: boolean }) => postJson<{ marked: number }>('/me/notifications/read', body),
   profile: () => catalogRequest<{ profile: MyProfile }>('/me/profile'),
-  updateProfile: (body: { fullName?: string; preferredLocale?: 'AR' | 'EN' }) =>
+  updateProfile: (body: {
+    fullName?: string;
+    preferredLocale?: 'AR' | 'EN';
+    university?: string;
+    faculty?: string;
+    academicYear?: string;
+    city?: string;
+  }) =>
     catalogRequest<{ profile: { id: string; fullName: string; preferredLocale: string } }>('/me/profile', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
@@ -649,7 +946,7 @@ export const api = {
 
   /** The shops this owner holds, so a desk can switch between them. */
   providerRestaurants: () =>
-    catalogRequest<{ restaurants: Array<{ id: string; name: string; logoUrl: string | null; verificationStatus: string; isActive: boolean }> }>(
+    catalogRequest<{ restaurants: Array<{ id: string; name: string; nameEn?: string | null; logoUrl: string | null; verificationStatus: string; isActive: boolean }> }>(
       '/provider/restaurants',
     ),
   restaurantDashboard: (restaurantId?: string | null) =>
@@ -657,18 +954,56 @@ export const api = {
       restaurantId ? `/provider/dashboard/restaurant?restaurantId=${encodeURIComponent(restaurantId)}` : '/provider/dashboard/restaurant',
     ),
 
-  decideReservation: (id: string, decision: 'ACCEPT' | 'DECLINE' | 'SEAT' | 'COMPLETE' | 'NO_SHOW') =>
-    catalogRequest<{ reservation: { id: string; reference: string; status: string } }>(`/provider/reservations/${id}/decision`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ decision }),
-    }),
-
-  advanceOrder: (orderId: string, status: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED' | 'CANCELLED') =>
+  advanceOrder: (
+    orderId: string,
+    status: 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'ARRIVED' | 'COMPLETED' | 'CANCELLED',
+    proof?: { proofUrl?: string; proofNote?: string },
+  ) =>
     catalogRequest<{ order: { id: string; reference: string; status: string } }>(`/provider/orders/${orderId}/status`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, ...(proof ?? {}) }),
+    }),
+
+  /* The same order again, priced today. */
+  reorder: (orderId: string) =>
+    catalogRequest<{ order: { id: string; reference: string; total: string | null; status: string } }>(`/me/orders/${orderId}/reorder`, {
+      method: 'POST',
+    }),
+
+  /* Coupons the desk writes: a percentage, a ceiling, and a date it stops. */
+  coupons: () =>
+    catalogRequest<{ coupons: Array<{ id: string; code: string; percent: number; maxUses: number | null; usedCount: number; minSubtotal: string | null; expiresAt: string | null; active: boolean; note: string | null; createdAt: string }> }>('/admin/coupons'),
+
+  createCoupon: (body: { code: string; percent: number; maxUses?: number; minSubtotal?: number; expiresAt?: string; note?: string }) =>
+    catalogRequest<{ coupon: { id: string; code: string; percent: number } }>('/admin/coupons', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  toggleCoupon: (id: string) =>
+    catalogRequest<{ coupon: { id: string; active: boolean } }>(`/admin/coupons/${id}/toggle`, { method: 'POST' }),
+
+  checkCoupon: (code: string, subtotal: number) =>
+    catalogRequest<{ coupon: { code: string; percent: number; discount: string; total: string } }>('/me/coupons/check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, subtotal }),
+    }),
+
+  /* What people said about my places, and my answer under it. */
+  providerReviews: () =>
+    catalogRequest<{
+      reviews: Array<{ id: string; target: string | null; rating: number; comment: string | null; reply: string | null; repliedAt: string | null; author: string; createdAt: string }>;
+      unanswered: number;
+    }>('/provider/reviews'),
+
+  replyToReview: (reviewId: string, body: string) =>
+    catalogRequest<{ review: { id: string; reply: string | null; repliedAt: string | null } }>(`/provider/reviews/${reviewId}/reply`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ body }),
     }),
 
   acceptOrder: (orderId: string) =>
@@ -678,23 +1013,6 @@ export const api = {
     ),
 
   adminOverview: () => catalogRequest<AdminOverview>('/admin/overview'),
-  pendingPhones: () =>
-    catalogRequest<{
-      users: {
-        id: string;
-        fullName: string;
-        email: string;
-        phone: string;
-        role: string;
-        emailVerified: boolean;
-        createdAt: string;
-      }[];
-    }>('/admin/phones'),
-  verifyPhone: (userId: string) =>
-    catalogRequest<{ user: { id: string; phone: string; phoneVerified: boolean }; verifiedAt?: string }>(
-      `/admin/phones/${userId}/verify`,
-      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
-    ),
   driverDashboard: () => catalogRequest<DriverDashboard>('/provider/dashboard'),
   createTrip: (body: {
     originLabel: string;
@@ -776,7 +1094,7 @@ export const api = {
   fileComplaint: (body: {
     targetType: 'TRIP' | 'PROPERTY' | 'RESTAURANT' | 'OFFER' | 'USER' | 'OTHER';
     targetId?: string;
-    category: 'ORDER' | 'RIDE' | 'HOUSING' | 'RESERVATION' | 'ACCOUNT' | 'PAYMENT' | 'OTHER';
+    category: 'ORDER' | 'RIDE' | 'HOUSING' | 'ACCOUNT' | 'PAYMENT' | 'OTHER';
     description: string;
   }) => postJson<{ complaint: { id: string; reference: string; status: string; createdAt: string } }>('/me/complaints', body),
   /** A voice note goes up as the file itself, with its length measured in the browser. */
@@ -822,6 +1140,8 @@ export const api = {
   suspendUser: (id: string, reason: string) =>
     postJson<{ user: AdminUserRow }>(`/admin/users/${id}/suspend`, { reason }),
   reactivateUser: (id: string) => postJson<{ user: AdminUserRow }>(`/admin/users/${id}/reactivate`, {}),
+  /** A colleague's lost phone: clears their second factor, with the reason on record. */
+  resetUserMfa: (id: string, reason: string) => postJson<{ reset: boolean }>(`/admin/users/${id}/mfa-reset`, { reason }),
   changeUserRole: (id: string, role: string) => postJson<{ user: AdminUserRow }>(`/admin/users/${id}/role`, { role }),
   /** The recording as bytes: an <audio> tag cannot carry the session cross-origin. */
   complaintAudio: async (id: string) => {

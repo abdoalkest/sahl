@@ -65,7 +65,9 @@ export async function readDocument(fileKey: string): Promise<Buffer> {
   try {
     await stat(target);
   } catch {
-    throw new HttpError(404, 'NOT_FOUND', 'That document is no longer stored.');
+    /* "No longer stored" reads as history. The truth is that the bytes are not
+     there, so an admin knows the paper still has to be asked for. */
+    throw new HttpError(404, 'NOT_FOUND', 'The file for that document is not on the server.');
   }
   return readFile(target);
 }

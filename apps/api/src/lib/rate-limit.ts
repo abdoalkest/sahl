@@ -75,7 +75,12 @@ export class PgRateLimitStore implements Store {
         this.hitsSinceCleanup = 0;
         void this.cleanup();
       }
-      return { totalHits: count, resetTime: new Date(started.getTime() + this.windowMs) };
+      /* The window start comes from the database clock, the response is timed by
+         this process. When the database is a second ahead, the reset lands at
+         901 seconds for a 900-second window, and a client that waits it out is
+         refused again. Never report more than the window itself. */
+      const resetTime = new Date(Math.min(started.getTime() + this.windowMs, Date.now() + this.windowMs));
+      return { totalHits: count, resetTime };
     } catch (error) {
       if (!this.degraded) {
         this.degraded = true;
@@ -173,9 +178,15 @@ function mirrorStandardHeaders(
     const limit = read('limit');
     const remaining = read('remaining');
     const reset = read('reset');
+    /* The draft-7 line carries the window itself as `w=900`. Rounding the two
+       sides of the subtraction separately can report 901 for a 900-second
+       window, and a client that waits it out is refused again; never report
+       more than the window. */
+    const window = Number(/w=(\d+)/.exec(combined)?.[1]);
+    const clamped = reset && Number.isFinite(window) ? String(Math.min(Number(reset), window)) : reset;
     if (limit) res.setHeader('RateLimit-Limit', limit);
     if (remaining) res.setHeader('RateLimit-Remaining', remaining);
-    if (reset) res.setHeader('RateLimit-Reset', reset);
+    if (clamped) res.setHeader('RateLimit-Reset', clamped);
   }
   next();
 }

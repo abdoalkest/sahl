@@ -154,10 +154,19 @@ try {
   /* A bare process is production, and production without a pepper refuses to
      start: a six-digit code hashed with nothing but SHA-256 is a code anyone
      holding the database can read. */
-  const withoutPepper = JSON.parse(freshEnv() ?? '{}');
+  /* Two things are required in production now, and either one missing stops the
+     boot: the pepper that keys the code hashes, and the public address the
+     stored image links are built from. Each is checked with the other present. */
+  const withoutPepper = JSON.parse(freshEnv({ PUBLIC_BASE_URL: 'https://sahl.example' }) ?? '{}');
   check('production refuses to start without CODE_PEPPER', /CODE_PEPPER is required/.test(String(withoutPepper.error)), String(withoutPepper.error ?? 'it started'));
 
-  const withPepper = JSON.parse(freshEnv({ CODE_PEPPER: 'limits-test-pepper-000000000000' }) ?? '{}');
+  const withoutBase = JSON.parse(freshEnv({ CODE_PEPPER: 'limits-test-pepper-000000000000' }) ?? '{}');
+  check('production refuses to start without PUBLIC_BASE_URL', /PUBLIC_BASE_URL is required/.test(String(withoutBase.error)), String(withoutBase.error ?? 'it started'));
+
+  const insecureBase = JSON.parse(freshEnv({ CODE_PEPPER: 'limits-test-pepper-000000000000', PUBLIC_BASE_URL: 'http://sahl.example' }) ?? '{}');
+  check('and refuses a plain http address for it', /must be an https address/.test(String(insecureBase.error)), String(insecureBase.error ?? 'it started'));
+
+  const withPepper = JSON.parse(freshEnv({ CODE_PEPPER: 'limits-test-pepper-000000000000', PUBLIC_BASE_URL: 'https://sahl.example' }) ?? '{}');
   check('an unset NODE_ENV reads as production', withPepper.nodeEnv === 'production', String(withPepper.nodeEnv));
   check('codes do not come back unless asked for', withPepper.echo === false, String(withPepper.echo));
 } finally {

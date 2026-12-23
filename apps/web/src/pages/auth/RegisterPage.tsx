@@ -4,8 +4,10 @@ import { ROLE_HOME_PATH, ROLE_LABELS, SELF_REGISTERABLE_ROLES, type Role } from 
 import { Badge, Button, Input, Select, Textarea } from '../../components/ui/primitives';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError } from '../../lib/api';
+import { fieldErrors, formMessage } from '../../lib/fieldErrors';
 import { useAuth } from '../../auth/AuthContext';
 import { AuthLayout, FormError } from './AuthLayout';
+import { PasswordReveal } from '../../components/ui/PasswordReveal';
 
 type Copy = readonly [string, string];
 
@@ -22,8 +24,9 @@ export function RegisterPage() {
   const { state, register } = useAuth();
   const navigate = useNavigate();
   const [role, setRole] = useState<Role>('STUDENT');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fields, setFields] = useState<string[]>([]);
+  const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -40,7 +43,7 @@ export function RegisterPage() {
     }
     setBusy(true);
     setError(null);
-    setFields([]);
+    setFields({});
     setSubmitted(true);
     try {
       await register(body);
@@ -55,11 +58,9 @@ export function RegisterPage() {
               : tx(['البريد ده عليه حساب بالفعل.', 'That email already has an account.']),
           );
         } else if (caught.code === 'VALIDATION_ERROR') {
-          const details = (caught as ApiRequestError & { details?: unknown }).details;
-          if (Array.isArray(details)) {
-            setFields(details.map((issue) => String((issue as { path?: string[] }).path?.join('.') ?? '')));
-          }
-          setError(tx(['راجع البيانات المطلوبة.', 'Check the required details.']));
+          /* Each bad field carries its own sentence, under the field itself. */
+          setFields(fieldErrors(caught));
+          setError(formMessage(caught, tx(['راجع البيانات المطلوبة.', 'Check the required details.'])));
         } else {
           setError(tx(['تعذر إنشاء الحساب. جرب تاني.', 'Could not create the account. Try again.']));
         }
@@ -71,11 +72,12 @@ export function RegisterPage() {
     }
   }
 
-  const invalid = (name: string) => (fields.includes(name) ? ' ' : undefined);
+  const shows = (name: string) => (fields[name] ? fields[name] : undefined);
 
   return (
     <AuthLayout
       wide
+      compact
       title={tx(['إنشاء حساب', 'Create an account'])}
       subtitle={tx([
         'اختار نوع الحساب الأول، وكل نوع له بياناته وقواعده.',
@@ -100,7 +102,7 @@ export function RegisterPage() {
               onChange={() => {
                 setRole(value);
                 setError(null);
-                setFields([]);
+                setFields({});
               }}
             />
             <span className="auth__role-name">{ROLE_LABELS[value][locale]}</span>
@@ -119,7 +121,7 @@ export function RegisterPage() {
             autoComplete="email"
             dir="ltr"
             required
-            error={invalid('email') ? tx(['اكتب بريد صحيح.', 'Enter a valid email.']) : undefined}
+            error={shows('email')}
           />
           <Input
             name="phone"
@@ -129,16 +131,19 @@ export function RegisterPage() {
             inputMode="tel"
             dir="ltr"
             required
-            error={invalid('phone') ? tx(['رقم مصري غير صحيح.', 'Not a valid Egyptian mobile number.']) : undefined}
+            error={shows('phone')}
           />
           <Input
             name="password"
-            type="password"
+            type={showPassword ? 'text' : 'password'}
             label={tx(['كلمة السر', 'Password'])}
             hint={tx(['٨ حروف على الأقل، فيها حرف ورقم.', 'At least 8 characters, with a letter and a number.'])}
             autoComplete="new-password"
             required
-            error={invalid('password') ? tx(['كلمة السر مش مطابقة للقواعد.', 'The password does not meet the rules.']) : undefined}
+            error={shows('password')}
+            trailing={
+              <PasswordReveal shown={showPassword} onToggle={() => setShowPassword((value) => !value)} />
+            }
           />
           {role !== 'RESTAURANT_OWNER' && (
             <Input name="city" label={tx(['المدينة', 'City'])} defaultValue={locale === 'ar' ? 'طنطا' : 'Tanta'} />
@@ -177,7 +182,7 @@ export function RegisterPage() {
                 inputMode="tel"
                 dir="ltr"
                 required
-                error={invalid('businessPhone') ? tx(['رقم غير صحيح.', 'Not a valid number.']) : undefined}
+                error={shows('businessPhone')}
               />
             </div>
             <Textarea name="description" label={tx(['نبذة عن النشاط', 'About the business'])} rows={3} maxLength={1000} />

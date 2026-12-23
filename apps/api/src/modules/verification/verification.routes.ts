@@ -1,8 +1,12 @@
 import express, { Router } from 'express';
+import type { Role } from '@sahl/shared';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
-import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { withAccountLock } from '../../lib/upload-lock.js';
+import { ImageRejected, isImageType, reencodeImage } from '../../lib/images.js';
+import { effectiveProviderRole, heldProviderRoles, requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireMfa } from '../../middleware/mfa.js';
 import {
   assertAllowedDocument,
   looksLikeDeclaredType,
@@ -37,12 +41,22 @@ verificationRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const userId = requireUserId(req.auth?.userId);
-    const role = req.auth!.role;
-    if (!VERIFIABLE_ROLES.includes(role)) {
+    /* A student who was approved as a driver or a landlord keeps his student
+       account, so his token still says STUDENT. The profile he holds is what
+       makes these screens his, and the request already on file wins over the
+       order the profiles are checked in. */
+    const held: Role[] = VERIFIABLE_ROLES.includes(req.auth!.role)
+      ? [req.auth!.role]
+      : await heldProviderRoles(userId);
+    if (held.length === 0) {
       sendData(res, { request: null, verifiable: false });
       return;
     }
-    const request = await currentRequest(userId, role);
+    let request = null;
+    for (const role of held) {
+      request = await currentRequest(userId, role);
+      if (request) break;
+    }
     sendData(res, { request: request ? toSummary(request) : null, verifiable: true });
   }),
 );
@@ -51,7 +65,12 @@ verificationRouter.post(
   '/requests',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const request = await openRequest(requireUserId(req.auth?.userId), req.auth!.role);
+    const userId = requireUserId(req.auth?.userId);
+    const role = await effectiveProviderRole(userId, req.auth!.role);
+    if (!role) {
+      throw new HttpError(403, 'FORBIDDEN', 'This account has no provider side to verify.');
+    }
+    const request = await openRequest(userId, role);
     sendData(res, { request: toSummary(request) }, 201);
   }),
 );
@@ -87,31 +106,6 @@ verificationRouter.put(
         declared,
       });
     }
-    /* A per-account ceiling on uploads: twenty files and twenty-five megabytes
-       a day. Without it, one account could fill the database with document
-       bytes (review, 20 Dec 2026 — HIGH-SEC-15). */
-    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const used = await prisma.verificationDocument.aggregate({
-      where: { verificationRequest: { userId }, uploadedAt: { gte: dayAgo } },
-      _count: { _all: true },
-      _sum: { sizeBytes: true },
-    });
-    const filesToday = used._count._all;
-    const bytesToday = used._sum.sizeBytes ?? 0;
-    if (filesToday >= UPLOADS_PER_DAY) {
-      throw new HttpError(429, 'RATE_LIMITED', 'That is too many documents in one day.', {
-        field: 'document',
-        limit: UPLOADS_PER_DAY,
-        used: filesToday,
-      });
-    }
-    if (bytesToday + bytes.length > UPLOAD_BYTES_PER_DAY) {
-      throw new HttpError(429, 'RATE_LIMITED', 'That is too much uploaded in one day.', {
-        field: 'document',
-        limitBytes: UPLOAD_BYTES_PER_DAY,
-        usedBytes: bytesToday,
-      });
-    }
     const allowedTypes = (await import('./verification.service.js')).requiredDocumentsFor(request.role);
     if (!allowedTypes.includes(type as never)) {
       throw new HttpError(422, 'VALIDATION_ERROR', 'That document type is not asked for in this role.', {
@@ -119,32 +113,91 @@ verificationRouter.put(
         allowed: allowedTypes,
       });
     }
-    // A new upload of the same type supersedes the previous one rather than
-    // piling up: the admin sees one current document per type.
-    const previous = await prisma.verificationDocument.findMany({
-      where: { verificationRequestId: request.id, type: type as never, status: { in: ['UPLOADED', 'REJECTED'] } },
-    });
-    const document = await prisma.verificationDocument.create({
-      data: {
-        verificationRequestId: request.id,
-        type: type as never,
-        fileKey: newFileKey(declared),
-        data: new Uint8Array(bytes),
-        mimeType: declared,
-        sizeBytes: bytes.length,
-        status: 'UPLOADED',
-      },
-    });
-    /* Superseding has to remove the old bytes, not just relabel the row: the
-       bytes live in the row itself, so the row keeps its place in the history
-       with the data cleared (review, 20 Dec 2026 — CRITICAL-SEC-16). */
-    for (const old of previous) {
-      await prisma.verificationDocument.update({
-        where: { id: old.id },
-        data: { status: 'SUPERSEDED', data: null, sizeBytes: 0 },
-      });
-      await deleteDocument(old.fileKey);
+    /* A picture is rewritten before it is kept: an ID photo off a phone carries
+       the place it was taken, and this table is the last place that should hold
+       it. A PDF has no pixels to rewrite and is stored as it arrived. */
+    let stored = bytes;
+    let storedType = declared;
+    if (isImageType(declared)) {
+      try {
+        const clean = await reencodeImage(bytes);
+        stored = clean.bytes;
+        storedType = clean.mimeType;
+      } catch (error) {
+        throw new HttpError(422, 'VALIDATION_ERROR', 'That document could not be read as a picture.', {
+          field: 'document',
+          reason: error instanceof ImageRejected ? error.reason : 'unreadable',
+        });
+      }
     }
+
+    /* A per-account ceiling on uploads: twenty files and twenty-five megabytes
+       a day. Without it, one account could fill the database with document
+       bytes (review, 20 Dec 2026 — HIGH-SEC-15). */
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    /* The count and the write happen inside one locked transaction. Counting
+       under the lock and then writing after it ended was a race: twenty-five
+       parallel uploads all took the lock in turn, all read zero rows, and all
+       wrote (review, 22 Dec 2026). The account's own row is the lock, so the
+       tenth upload sees the nine before it. */
+    const { document, previous } = await withAccountLock<{
+      document: { id: string; type: string; mimeType: string; sizeBytes: number; status: string };
+      previous: Array<{ id: string; fileKey: string }>;
+    }>(
+      prisma,
+      userId,
+      async (tx) => {
+        const db = tx as unknown as typeof prisma;
+        const used = await db.verificationDocument.aggregate({
+          where: { verificationRequest: { userId }, uploadedAt: { gte: dayAgo } },
+          _count: { _all: true },
+          _sum: { sizeBytes: true },
+        });
+        const filesToday = used._count._all;
+        const bytesToday = used._sum.sizeBytes ?? 0;
+        if (filesToday >= UPLOADS_PER_DAY) {
+          throw new HttpError(429, 'RATE_LIMITED', 'That is too many documents in one day.', {
+            field: 'document',
+            limit: UPLOADS_PER_DAY,
+            used: filesToday,
+          });
+        }
+        if (bytesToday + stored.length > UPLOAD_BYTES_PER_DAY) {
+          throw new HttpError(429, 'RATE_LIMITED', 'That is too much uploaded in one day.', {
+            field: 'document',
+            limitBytes: UPLOAD_BYTES_PER_DAY,
+            usedBytes: bytesToday,
+          });
+        }
+        // A new upload of the same type supersedes the previous one rather than
+        // piling up: the admin sees one current document per type.
+        const superseded = await db.verificationDocument.findMany({
+          where: { verificationRequestId: request.id, type: type as never, status: { in: ['UPLOADED', 'REJECTED'] } },
+        });
+        const created = await db.verificationDocument.create({
+          data: {
+            verificationRequestId: request.id,
+            type: type as never,
+            fileKey: newFileKey(storedType),
+            data: new Uint8Array(stored),
+            mimeType: storedType,
+            sizeBytes: stored.length,
+            status: 'UPLOADED',
+          },
+        });
+        /* Superseding has to remove the old bytes, not just relabel the row: the
+           bytes live in the row itself, so the row keeps its place in the
+           history with the data cleared (review, 20 Dec 2026 — CRITICAL-SEC-16). */
+        for (const old of superseded) {
+          await db.verificationDocument.update({
+            where: { id: old.id },
+            data: { status: 'SUPERSEDED', data: null, sizeBytes: 0 },
+          });
+        }
+        return { document: created, previous: superseded };
+      },
+    );
+    for (const old of previous) await deleteDocument(old.fileKey);
     sendData(
       res,
       {
@@ -195,9 +248,15 @@ verificationRouter.get(
       throw HttpError.notFound('That document is no longer on file.');
     }
     const bytes = document.data ?? (await readDocument(document.fileKey));
-    if (!bytes || bytes.length === 0) throw HttpError.notFound('That document is no longer on file.');
+    if (!bytes || bytes.length === 0) {
+      throw new HttpError(404, 'NOT_FOUND', 'The file for that document is not on the server.');
+    }
     res.setHeader('Content-Type', document.mimeType);
-    res.setHeader('Content-Disposition', 'inline');
+    /* An image can render; anything else is a file to download. A PDF drawn
+       inline is a document from our own origin executing in a browser tab
+       (review, 22 Dec 2026). */
+    const renders = document.mimeType.startsWith('image/');
+    res.setHeader('Content-Disposition', renders ? 'inline' : 'attachment');
     res.setHeader('Cache-Control', 'private, no-store');
     res.send(bytes);
   }),
@@ -229,6 +288,8 @@ adminVerificationRouter.get(
         status: row.status,
         role: row.role,
         submittedAt: row.submittedAt.toISOString(),
+        decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
+        decisionReason: row.decisionReason,
         applicant: row.user,
         documents: row.documents,
         waitingOn: row.status === 'PENDING_REVIEW' ? 'ADMIN' : row.status === 'ADDITIONAL_DOCUMENTS_REQUIRED' ? 'APPLICANT' : null,
@@ -237,8 +298,84 @@ adminVerificationRouter.get(
   }),
 );
 
+/* A car added after the driver was verified stays in review, and until now
+   nothing could take it out: the desk approved the man, not the car he bought
+   last week. This is the queue and the decision for the car itself. */
+adminVerificationRouter.get(
+  '/vehicles',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const status = typeof req.query.status === 'string' ? req.query.status : 'PENDING_REVIEW';
+    const rows = await prisma.vehicle.findMany({
+      where: { status: status as never },
+      orderBy: [{ createdAt: 'asc' }],
+      take: 100,
+      include: {
+        driverProfile: {
+          include: { user: { select: { id: true, fullName: true, email: true, phone: true } } },
+        },
+      },
+    });
+    sendData(res, {
+      vehicles: rows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        make: row.make,
+        model: row.model,
+        year: row.year,
+        plateNumber: row.plateNumber,
+        color: row.color,
+        seats: row.seats,
+        createdAt: row.createdAt.toISOString(),
+        driver: row.driverProfile.user,
+        driverVerified: row.driverProfile.id ? true : false,
+      })),
+    });
+  }),
+);
+
+adminVerificationRouter.post(
+  '/vehicles/:vehicleId/decision',
+  asyncHandler(async (req, res) => {
+    const body = z
+      .object({ decision: z.enum(['APPROVE', 'REJECT']), reason: z.string().trim().max(500).optional() })
+      .safeParse(req.body);
+    if (!body.success) throw HttpError.validation(body.error.issues);
+    if (body.data.decision === 'REJECT' && !body.data.reason) {
+      throw HttpError.validation([{ path: ['reason'], message: 'Say why the car was refused.' }]);
+    }
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const actorId = requireUserId(req.auth?.userId);
+    const vehicle = await prisma.vehicle.findUnique({ where: { id: String(req.params.vehicleId) } });
+    if (!vehicle) throw HttpError.notFound('That car does not exist.');
+    if (vehicle.status !== 'PENDING_REVIEW') {
+      throw new HttpError(409, 'CONFLICT', 'That car is not waiting for review.', { status: vehicle.status });
+    }
+    const status = body.data.decision === 'APPROVE' ? 'VERIFIED' : 'REJECTED';
+    const [updated] = await prisma.$transaction([
+      prisma.vehicle.update({ where: { id: vehicle.id }, data: { status } }),
+      prisma.auditLog.create({
+        data: {
+          actorId,
+          action: body.data.decision === 'APPROVE' ? 'VEHICLE_APPROVED' : 'VEHICLE_REJECTED',
+          entityType: 'Vehicle',
+          entityId: vehicle.id,
+          before: { status: vehicle.status },
+          after: { status, reason: body.data.reason ?? null },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null,
+        },
+      }),
+    ]);
+    sendData(res, { vehicle: { id: updated.id, status: updated.status } });
+  }),
+);
+
 adminVerificationRouter.post(
   '/verifications/:requestId/decision',
+  requireMfa,
   asyncHandler(async (req, res) => {
     const body = z
       .object({

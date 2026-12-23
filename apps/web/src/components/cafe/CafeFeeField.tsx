@@ -51,7 +51,7 @@ export function CafeFeeField() {
           )}
         </p>
       </div>
-      <form className="ops__row" onSubmit={save}>
+      <form className="ops__row" onSubmit={save} noValidate>
         <label className="ops__field">
           <span>{L('الرسم بالجنيه', 'Fee in EGP')}</span>
           <input value={fee} onChange={(event) => setFee(event.target.value)} dir="ltr" inputMode="decimal" required />

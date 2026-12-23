@@ -13,14 +13,24 @@ type AuthValue = {
   state: State;
   user: SessionUser | null;
   devCodes: DevCodes;
-  signIn: (email: string, password: string) => Promise<SessionUser>;
+  signIn: (email: string, password: string) => Promise<SessionUser | { mfaRequired: true; challengeId: string }>;
+  /** The second half of a desk sign-in: the challenge from signIn, answered. */
+  answerChallenge: (challengeId: string, code: string) => Promise<SessionUser>;
   register: (payload: Record<string, unknown>) => Promise<AuthResult>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
-  confirmCode: (purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION', code: string) => Promise<void>;
-  resendCode: (purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION') => Promise<string | null>;
+  confirmCode: (purpose: 'EMAIL_VERIFICATION', code: string) => Promise<void>;
+  resendCode: (purpose: 'EMAIL_VERIFICATION') => Promise<string | null>;
   setDevCodes: (codes: DevCodes) => void;
 };
+
+/**
+ * True for the moment after the person signed out themselves. The guards read
+ * it: someone who chose to leave goes to the front page, not back to a sign-in
+ * form for the page they just left (review, 23 Dec 2026).
+ */
+let signedOutOnPurpose = false;
+export const wasSignedOutOnPurpose = () => signedOutOnPurpose;
 
 const AuthContext = createContext<AuthValue | null>(null);
 
@@ -51,10 +61,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const result = await catalogRequest<{ user: SessionUser }>('/auth/login', {
+    const result = await catalogRequest<{ user: SessionUser; mfaRequired?: boolean; challengeId?: string }>('/auth/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email, password }),
+    });
+    /* A desk account answers with a challenge instead of a session: the
+       password was right, the code has not been given yet. */
+    if (result.mfaRequired) {
+      return { mfaRequired: true as const, challengeId: String(result.challengeId) };
+    }
+    const me = await catalogRequest<{ signedIn: true } & AuthMe>('/auth/me');
+    setState({ status: 'signedIn', me });
+    return result.user as SessionUser;
+  }, []);
+
+  const answerChallenge = useCallback(async (challengeId: string, code: string) => {
+    const result = await catalogRequest<{ user: SessionUser; csrfToken: string }>('/auth/mfa/challenge', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ challengeId, code }),
     });
     const me = await catalogRequest<{ signedIn: true } & AuthMe>('/auth/me');
     setState({ status: 'signedIn', me });
@@ -73,9 +99,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  /* The API said the session is gone. Nothing on the page can be trusted after
+     that, so the account is dropped and the shell sends the person to the
+     sign-in with the page they were reading. */
+  useEffect(() => {
+    const ended = () => setState((current) => (current.status === 'signedIn' ? { status: 'signedOut' } : current));
+    window.addEventListener('sahl:session-ended', ended);
+    return () => window.removeEventListener('sahl:session-ended', ended);
+  }, []);
+
   const signOut = useCallback(async () => {
-    await catalogRequest<{ signedOut: boolean }>('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    /* The page lets go at once: waiting for the round trip left the button on
+       "leaving…" while the screen behind it still showed the account
+       (review, 23 Dec 2026). The session is revoked on the server either way. */
+    signedOutOnPurpose = true;
     setState({ status: 'signedOut' });
+    await catalogRequest<{ signedOut: boolean }>('/auth/logout', { method: 'POST' }).catch(() => undefined);
   }, []);
 
   const confirmCode = useCallback<AuthValue['confirmCode']>(async (purpose, code) => {
@@ -107,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: state.status === 'signedIn' ? state.me.user : null,
       devCodes,
       signIn,
+      answerChallenge,
       register,
       signOut,
       refresh,

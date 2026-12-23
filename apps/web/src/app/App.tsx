@@ -1,14 +1,17 @@
 import { Suspense, lazy } from 'react';
+import { SectionBoundary } from './SectionBoundary';
 import { useEffect } from 'react';
-import { Navigate } from 'react-router-dom';
 import { ROLE_HOME_PATH, type Role } from '@sahl/shared';
-import { AuthProvider, useAuth } from '../auth/AuthContext';
+import { AuthProvider, useAuth, wasSignedOutOnPurpose } from '../auth/AuthContext';
 import { Spinner } from '../components/ui/primitives';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { PublicShell } from '../components/layout/Shell';
 import { HomeV6 } from '../pages/public/HomeV6';
 import { SimplePage } from '../pages/public/SimplePage';
+import { PageMeta } from './PageMeta';
+import { Button } from '../components/ui/primitives';
+import { ArrowForwardIcon } from '../components/icons';
 
 /** Everything except the landing page and the shells arrives on demand, so the
  *  first screen does not wait for the dashboards and the design page. */
@@ -29,13 +32,63 @@ const VerificationPage = lazy(() => import('../pages/dashboard/VerificationPage'
 const AdminQueuePage = lazy(() => import('../pages/admin/AdminQueuePage').then((m) => ({ default: m.AdminQueuePage })));
 const StudentDayPage = lazy(() => import('../pages/dashboard/StudentDayPage').then((m) => ({ default: m.StudentDayPage })));
 const AccountPage = lazy(() => import('../pages/dashboard/AccountPage').then((m) => ({ default: m.AccountPage })));
+const SavedPage = lazy(() => import('../pages/dashboard/SavedPage').then((m) => ({ default: m.SavedPage })));
+const ReceiptPage = lazy(() => import('../pages/app/ReceiptPage').then((m) => ({ default: m.ReceiptPage })));
+const StudentOrderPage = lazy(() => import('../pages/dashboard/StudentOrderPage').then((m) => ({ default: m.StudentOrderPage })));
+const StudentLedgerPage = lazy(() => import('../pages/dashboard/StudentLedgerPage').then((m) => ({ default: m.StudentLedgerPage })));
+const StudentProfilePage = lazy(() => import('../pages/dashboard/StudentProfilePage').then((m) => ({ default: m.StudentProfilePage })));
+const MfaPromptHost = lazy(() => import('../pages/dashboard/SecondFactor').then((m) => ({ default: m.MfaPromptHost })));
+const JoinPage = lazy(() => import('../pages/public/JoinPage').then((m) => ({ default: m.JoinPage })));
 const DriverDashboardPage = lazy(() => import('../pages/dashboard/DriverDashboardPage').then((m) => ({ default: m.DriverDashboardPage })));
 const PropertyDashboardPage = lazy(() => import('../pages/dashboard/PropertyDashboardPage').then((m) => ({ default: m.PropertyDashboardPage })));
 const RestaurantDashboardPage = lazy(() => import('../pages/dashboard/RestaurantDashboardPage').then((m) => ({ default: m.RestaurantDashboardPage })));
 const AdminOverviewPage = lazy(() => import('../pages/admin/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage })));
 const CafesPage = lazy(() => import('../pages/public/CafesPage').then((m) => ({ default: m.CafesPage })));
+const FloatingAssistant = lazy(() => import('../components/layout/FloatingAssistant').then((m) => ({ default: m.FloatingAssistant })));
 
 type Localized = readonly [string, string];
+
+/** What a route shows while its chunk is on its way.
+ *
+ * A spinner with no visible text reads as a white page: the only label was for
+ * screen readers, so a slow connection looked like a broken site (review,
+ * 23 Dec 2026). These are grey bars in the shape of the page that is coming. */
+function RouteLoading() {
+  return (
+    <div className="route-loading" aria-busy="true">
+      <div className="container container--narrow">
+        <div className="route-loading__bar route-loading__bar--title" />
+        <div className="route-loading__bar" />
+        <div className="route-loading__bar route-loading__bar--short" />
+        <div className="route-loading__bar" />
+        <div className="route-loading__bar route-loading__bar--short" />
+      </div>
+    </div>
+  );
+}
+
+/** A wrong address, said plainly, with the way back. */
+function NotFound() {
+  const { locale } = useLocale();
+  const ar = locale === 'ar';
+  return (
+    <PublicShell>
+      <div className="page-head">
+        <div className="container container--narrow">
+          <h1 className="page-head__title">{ar ? 'الصفحة مش موجودة' : 'This page does not exist'}</h1>
+          <p className="page-head__subtitle">
+            {ar
+              ? 'الرابط اللي فتحته مش على سهل. يمكن يكون قديم أو فيه حرف غلط.'
+              : 'The address you opened is not on SAHL. It may be old, or one letter off.'}
+          </p>
+          <Button variant="secondary" to="/" trailing={<ArrowForwardIcon size={16} />}>
+            {ar ? 'ارجع للرئيسية' : 'Back to the home page'}
+          </Button>
+        </div>
+      </div>
+    </PublicShell>
+  );
+}
 
 function Planned({ title, subtitle }: { title: Localized; subtitle?: Localized }) {
   const { locale } = useLocale();
@@ -49,7 +102,10 @@ export function App() {
       <AuthProvider>
       <BrowserRouter>
         <ScrollLocation />
-        <Suspense fallback={<div className="route-loading"><Spinner label="Loading" /></div>}>
+        <PageMeta />
+        <Suspense fallback={null}><MfaPromptHost /></Suspense>
+        <Suspense fallback={<RouteLoading />}>
+        <SectionBoundary>
         <Routes>
           <Route path="/" element={<HomeV6 />} />
           <Route path="/search" element={<PublicShell><SearchPage /></PublicShell>} />
@@ -68,11 +124,31 @@ export function App() {
           />
           </>)}
           <Route path="/dashboard/student" element={<RequireRole role="STUDENT"><StudentDayPage /></RequireRole>} />
+          <Route path="/dashboard/student/profile" element={<RequireRole role="STUDENT"><StudentProfilePage /></RequireRole>} />
+          {/* The dashboard's figures are doors: each one opens the rows it
+              counted (owner, 23 Dec 2026). */}
+          {(['bookings','orders','discounts','places'] as const).map((kind) => (
+            <Route
+              key={kind}
+              path={`/dashboard/student/${kind}`}
+              element={<RequireRole role="STUDENT"><StudentLedgerPage kind={kind} /></RequireRole>}
+            />
+          ))}
+          <Route path="/dashboard/student/saved" element={<RequireRole role="STUDENT"><SavedPage /></RequireRole>} />
+          <Route path="/receipt/order/:id" element={<RequireRole role="STUDENT"><ReceiptPage kind="order" /></RequireRole>} />
+          <Route path="/receipt/ride/:id" element={<RequireRole role="STUDENT"><ReceiptPage kind="ride" /></RequireRole>} />
+          {/* One order, opened: its stages with their times. */}
+          <Route
+            path="/dashboard/student/orders/:id"
+            element={<RequireRole role="STUDENT"><StudentOrderPage /></RequireRole>}
+          />
           <Route path="/dashboard/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/dashboard/driver" element={<RequireRole role="DRIVER"><DriverDashboardPage /></RequireRole>} />
           <Route path="/dashboard/property" element={<RequireRole role="PROPERTY_OWNER"><PropertyDashboardPage /></RequireRole>} />
           <Route path="/dashboard/restaurant" element={<RequireRole role="RESTAURANT_OWNER"><RestaurantDashboardPage /></RequireRole>} />
+          <Route path="/dashboard" element={<DashboardHome />} />
           <Route path="/dashboard/admin" element={<RequireRole role="ADMIN"><AdminOverviewPage /></RequireRole>} />
+          <Route path="/dashboard/admin/:section" element={<RequireRole role="ADMIN"><AdminOverviewPage /></RequireRole>} />
           <Route
             path="/dashboard/verification"
             element={
@@ -94,24 +170,35 @@ export function App() {
           )}
           <Route path="/cafes" element={<PublicShell><CafesPage /></PublicShell>} />
           <Route path="/login" element={<SignInPage />} />
+          {/* People type these. A "Page not found" where a sign-in belongs is a
+              dead end for anyone who guessed the address (review, 22 Dec 2026). */}
+          <Route path="/signin" element={<Navigate to="/login" replace />} />
+          <Route path="/sign-in" element={<Navigate to="/login" replace />} />
+          <Route path="/signup" element={<Navigate to="/register" replace />} />
+          <Route path="/sign-up" element={<Navigate to="/register" replace />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify" element={<VerifyPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route
-            path="/join"
-            element={
-              <Planned title={["انضم كمقدم خدمة", "Join as a provider"]} subtitle={["قدّم طلب توثيق، وبعد الموافقة يفتح النشر.", "Providers will be able to publish after verification."]} />
-            }
-          />
+          <Route path="/join" element={<JoinPage />} />
+          {/* People type these two. Both used to answer 200 with an empty shell,
+              which reads as a broken site rather than a wrong address (review,
+              23 Dec 2026). */}
+          <Route path="/rides" element={<Navigate to="/transport" replace />} />
+          <Route path="/verification" element={<Navigate to="/dashboard/verification" replace />} />
           <Route
             path="*"
             element={
-              <Planned title={["الصفحة غير موجودة", "Page not found"]} subtitle={["الرابط اللي فتحته مش موجود على سهل.", "This link does not exist on SAHL."]} />
+              /* A wrong address is a wrong address. It used to read "this page
+                 is not built yet, SAHL ships in stages", which sounds like a
+                 planned page rather than a broken link (review, 23 Dec 2026). */
+              <NotFound />
             }
           />
         </Routes>
+        </SectionBoundary>
         </Suspense>
+        <Suspense fallback={null}><FloatingAssistant /></Suspense>
       </BrowserRouter>
       </AuthProvider>
     </LocaleProvider>
@@ -127,12 +214,11 @@ function RequireAnyRole({ roles, children }: { roles: Role[]; children: React.Re
   const location = useLocation();
   if (state.status === 'loading') {
     return (
-      <div className="auth-loading">
-        <Spinner label="Loading" />
-      </div>
+      <RouteLoading />
     );
   }
   if (state.status === 'signedOut') {
+    if (wasSignedOutOnPurpose()) return <Navigate to="/" replace />;
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
   /* A student who was approved as a driver or a landlord keeps his student
@@ -145,14 +231,25 @@ function RequireAnyRole({ roles, children }: { roles: Role[]; children: React.Re
   return <>{children}</>;
 }
 
+/** `/dashboard` on its own is not a page: it is the question "where does this
+ *  account live?". A signed-in visitor lands on their own desk instead of the
+ *  not-found screen a bare link used to give them (review, 22 Dec 2026). */
+function DashboardHome() {
+  const { state } = useAuth();
+  const location = useLocation();
+  if (state.status === 'loading') return <RouteLoading />;
+  if (state.status === 'signedOut') {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
+  return <Navigate to={ROLE_HOME_PATH[state.me.user.role]} replace />;
+}
+
 function RequireSignIn({ children }: { children: React.ReactNode }) {
   const { state } = useAuth();
   const location = useLocation();
   if (state.status === 'loading') {
     return (
-      <div className="auth-loading">
-        <Spinner label="Loading" />
-      </div>
+      <RouteLoading />
     );
   }
   if (state.status === 'signedOut') {
@@ -166,9 +263,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   if (state.status === 'loading') {
     return (
-      <div className="auth-loading">
-        <Spinner label="Loading" />
-      </div>
+      <RouteLoading />
     );
   }
   if (state.status === 'signedOut') {
@@ -177,23 +272,11 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/* One rule for every gated area: the role on the account, or a provider profile
+   the desk approved. A student who was approved as a driver keeps his student
+   account, so the driver area opens through the profile he holds. */
 function RequireRole({ role, children }: { role: Role; children: React.ReactNode }) {
-  const { state } = useAuth();
-  const location = useLocation();
-  if (state.status === 'loading') {
-    return (
-      <div className="auth-loading">
-        <Spinner label="Loading" />
-      </div>
-    );
-  }
-  if (state.status === 'signedOut') {
-    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
-  }
-  if (state.me.user.role !== role) {
-    return <Navigate to={ROLE_HOME_PATH[state.me.user.role]} replace />;
-  }
-  return <>{children}</>;
+  return <RequireAnyRole roles={[role]}>{children}</RequireAnyRole>;
 }
 
 function ScrollLocation() {

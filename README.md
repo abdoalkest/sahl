@@ -8,7 +8,7 @@ The current build is at <https://sahl-ashen.vercel.app> (API health: <https://sa
 
 ## Accounts
 
-Registration and sign-in run against the database: four self-registerable roles, each with its own form, plus an admin account provisioned from the server. Sessions are database rows behind an HttpOnly cookie, email and phone confirmation use hashed single-use codes, and password reset ends every existing session. No mail or SMS provider is wired yet, so in development the code is shown on the confirmation screen and logged by the API; production needs a provider before anyone can confirm an account.
+Registration and sign-in run against the database: four self-registerable roles, each with its own form, plus an admin account provisioned from the server. Sessions are database rows behind an HttpOnly cookie, email and phone confirmation use hashed single-use codes, and password reset ends every existing session. Confirmation and recovery codes go out through a mail provider (Brevo's HTTP API, `EMAIL_API_KEY` and `EMAIL_FROM`); when those are unset, development shows the code on the confirmation screen and logs it instead, and production refuses to echo it. There is no SMS path at all: every code — confirming the email, confirming the mobile, choosing a new password — goes to the address on the account, and the mobile number is contact data that the desk can confirm by hand.
 
 ## Run it
 

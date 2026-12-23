@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, type VehicleInput, type VehicleRow } from '../../lib/api';
 import { VEHICLE_COLOR, VEHICLE_COLOR_CODES, VERIFICATION, word } from '../../lib/opsText';
+import { ImageUpload } from '../../components/ui/ImageUpload';
 
 /**
  * The driver's cars. A driver can run more than one car, and can correct a
@@ -16,9 +17,10 @@ type Draft = {
   plateNumber: string;
   color: string;
   seats: string;
+  photoUrl: string;
 };
 
-const EMPTY: Draft = { id: null, make: '', model: '', year: '', plateNumber: '', color: '', seats: '4' };
+const EMPTY: Draft = { id: null, make: '', model: '', year: '', plateNumber: '', color: '', seats: '4', photoUrl: '' };
 
 function draftOf(vehicle: VehicleRow): Draft {
   return {
@@ -29,6 +31,7 @@ function draftOf(vehicle: VehicleRow): Draft {
     plateNumber: vehicle.plateNumber,
     color: vehicle.color ?? '',
     seats: String(vehicle.seats),
+    photoUrl: vehicle.photoUrl ?? '',
   };
 }
 
@@ -64,6 +67,7 @@ export function VehiclesPanel() {
       plateNumber: draft.plateNumber.trim(),
       color: draft.color.trim() || null,
       seats: Number(draft.seats),
+      photoUrl: draft.photoUrl.trim() || null,
     };
     try {
       if (draft.id) {
@@ -103,7 +107,9 @@ export function VehiclesPanel() {
         <ul className="ops__list">
           {vehicles.map((vehicle) => (
             <li className="ops__row" key={vehicle.id}>
-              <span className="ops__rowwhen">{vehicle.year ?? '—'}</span>
+              {/* A car with no year says nothing; an em dash on its own line
+                  only looked like something went missing. */}
+              {vehicle.year ? <span className="ops__rowwhen">{vehicle.year}</span> : null}
               <div>
                 <div className="ops__rowtitle">
                   {vehicle.make} {vehicle.model}
@@ -150,7 +156,8 @@ export function VehiclesPanel() {
             event.preventDefault();
             void save();
           }}
-        >
+            noValidate
+          >
           <label>
             {L('الماركة', 'Make')}
             <input value={draft.make} onChange={(e) => setDraft({ ...draft, make: e.target.value })} required minLength={2} maxLength={40} />
@@ -192,6 +199,15 @@ export function VehiclesPanel() {
               required
             />
           </label>
+          <div className="ops__photo">
+            <ImageUpload
+              kind="PROPERTY"
+              label={L('صورة العربية (مطلوبة قبل نشر أي رحلة)', 'Photo of the car (needed before any ride goes live)')}
+              value={draft.photoUrl}
+              onChange={(url) => setDraft({ ...draft, photoUrl: url })}
+              onError={setError}
+            />
+          </div>
           <p className="ops__formfoot">
             {L(
               'لو غيرت رقم اللوحة أو الماركة أو الموديل أو الكراسي، العربية هترجع للمراجعة تاني.',

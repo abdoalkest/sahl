@@ -66,6 +66,7 @@ model User {
   emailVerifiedAt DateTime?  @db.Timestamptz(6)
   phoneVerifiedAt DateTime?  @db.Timestamptz(6)
   lastLoginAt     DateTime?  @db.Timestamptz(6)
+  sessionVersion Int @default(0)
   createdAt       DateTime   @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
   deletedAt       DateTime?  @db.Timestamptz(6)
@@ -96,12 +97,22 @@ model User {
   aiUsageLogs             AiUsageLog[]
   offersApproved          Offer[]               @relation("OfferApprover")
   pagesUpdated            ContentPage[]
-  reservations            Reservation[]
   cafeCodes               CafeCode[]            @relation("CafeCodeStudent")
   cafeCodesRedeemed       CafeCode[]            @relation("CafeCodeRedeemer")
   studySpots              StudySpot[]           @relation("StudySpotOwner")
 
   @@index([role, status])
+  /// A second factor for the desk: the TOTP seed sealed with a key that lives in
+  /// the environment, never the seed itself. Null means MFA is not set up.
+  mfaSecret        String?   @map("mfa_secret")
+  mfaEnabledAt     DateTime? @map("mfa_enabled_at") @db.Timestamptz(6)
+  /// Hashes of the one-time recovery codes, and the last step a code was used
+  /// at, so the same code cannot be replayed inside its window.
+  mfaRecoveryCodes String[]  @default([]) @map("mfa_recovery_codes")
+  mfaLastStep      Int?      @map("mfa_last_step")
+  mfaRecoveries    MfaRecoveryRequest[]
+  mfaChallenges    MfaChallenge[]
+
   @@map("users")
 }
 
@@ -148,6 +159,10 @@ model UserSession {
   csrfToken   String?
   revokedAt   DateTime? @db.Timestamptz(6)
   createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  /// The account's session generation at the moment this session was made. A
+  /// password change or a suspension bumps the account's number, and every
+  /// session holding an older one stops being accepted (owner, 23 Dec 2026).
+  sessionVersion Int     @default(0)
 
   @@index([userId, expiresAt])
   @@map("user_sessions")
@@ -330,6 +345,8 @@ model VerificationDocument {
   reviewNote            String?
   uploadedAt            DateTime                 @default(now()) @db.Timestamptz(6)
   reviewedAt            DateTime?                @db.Timestamptz(6)
+  /// When the paper stops being valid. Null means no expiry is known.
+  expiresAt             DateTime?                @db.Timestamptz(6)
 
   @@index([verificationRequestId, type])
   @@map("verification_documents")
@@ -365,6 +382,9 @@ model Vehicle {
   /// has to read "White" in English and "أبيض" in Arabic.
   color           String?
   seats           Int
+  /// The photo of the car itself. A ride without one is a plate number and a
+  /// promise: the owner asked for the car to be shown (22 Dec 2026).
+  photoUrl        String?
   status          VerificationStatus @default(PENDING_REVIEW)
   createdAt       DateTime           @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime           @updatedAt @db.Timestamptz(6)
@@ -430,6 +450,10 @@ model RideBooking {
   note         String?
   decidedAt    DateTime?         @db.Timestamptz(6)
   cancelReason String?
+  /// The code the driver checks at the door: six characters, unique per seat.
+  boardingCode String?           @unique
+  boardedAt    DateTime?         @db.Timestamptz(6)
+  noShowAt     DateTime?         @db.Timestamptz(6)
   createdAt    DateTime          @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime          @updatedAt @db.Timestamptz(6)
 
@@ -442,6 +466,9 @@ model RideBooking {
   /// True when an admin was trying the student journey; such a row is
   /// not a customer's and the desks can tell the two apart.
   preview      Boolean  @default(false)
+  /// When the student hid an ended row from their own lists. The record stays:
+  /// the desks still see it (owner, 23 Dec 2026).
+  hiddenByStudentAt DateTime? @db.Timestamptz(6)
 }
 
 model RideBookingStatusEvent {
@@ -518,9 +545,24 @@ model Property {
   createdAt      DateTime             @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
 
+  /// What a student needs before deciding: when it can be moved into, how long
+  /// the offer stands, how many people it holds, what it costs up front and
+  /// what the rent does and does not cover (owner, 23 Dec 2026).
+  availableFrom      DateTime? @db.Date
+  availableUntil     DateTime? @db.Date
+  capacity           Int?
+  deposit            Decimal?  @db.Decimal(10, 2)
+  billsIncluded      String[]
+  gender             String    @default("ANY")
+  houseRules         String[]
+  cancellationPolicy String?
+  /// Days the owner cannot show the place: exams, travel, a tenant in place.
+  blockedDates       DateTime[]
+
   images   PropertyImage[]
   requests HousingRequest[]
   threads  HousingThread[]
+  viewings ViewingSlot[]
 
   @@index([status, area])
   @@index([ownerProfileId, status])
@@ -561,9 +603,29 @@ enum HousingRequestStatus {
   SUBMITTED
   VIEWED
   ACCEPTED
+  /// The owner accepted and the student confirmed: the place is held.
+  CONFIRMED
   DECLINED
   WITHDRAWN
   COMPLETED
+}
+
+/// A time the owner is willing to show the place. A student books one of these
+/// instead of naming a time of their own, so "viewing" is an appointment two
+/// people agreed on rather than a wish (owner, 23 Dec 2026).
+model ViewingSlot {
+  id         String   @id @default(cuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  startsAt   DateTime @db.Timestamptz(6)
+  endsAt     DateTime @db.Timestamptz(6)
+  status     String   @default("OPEN")
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  requests HousingRequest[]
+
+  @@index([propertyId, startsAt])
+  @@map("viewing_slots")
 }
 
 model HousingRequest {
@@ -577,6 +639,9 @@ model HousingRequest {
   /// RENT asks about renting the place; VIEWING asks for an appointment to see it.
   kind            String               @default("RENT")
   viewingAt       DateTime?            @db.Timestamptz(6)
+  /// The slot this request booked, when it asked to see the place.
+  viewingSlotId   String?
+  viewingSlot     ViewingSlot?         @relation(fields: [viewingSlotId], references: [id], onDelete: SetNull)
   message         String?
   contactPhone    String
   preferredMoveIn DateTime?            @db.Date
@@ -795,8 +860,6 @@ model Restaurant {
   offers       Offer[]
   orders       Order[]
   openingHours OpeningHours[]
-  tables       RestaurantTable[]
-  reservations Reservation[]
 
   @@index([verificationStatus, isActive])
   @@index([area, businessType])
@@ -909,6 +972,7 @@ enum OrderStatus {
   PREPARING
   READY
   OUT_FOR_DELIVERY
+  ARRIVED
   COMPLETED
   CANCELLED
 }
@@ -919,77 +983,10 @@ enum FulfillmentType {
 }
 
 /// A delivery address belongs to the student and is reused across orders (8).
-/// A physical table a kitchen can hold for a student (spec 10.10).
-model RestaurantTable {
-  id           String     @id @default(cuid())
-  restaurantId String
-  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  label        String
-  seats        Int
-  isActive     Boolean    @default(true)
-  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
-
-  reservations Reservation[]
-
-  @@unique([restaurantId, label])
-  @@map("restaurant_tables")
-}
 
 /// A student holding a table at a kitchen (spec 7.7). The status machine is its
-/// own, separate from orders and payments.
-model Reservation {
-  id           String            @id @default(cuid())
-  reference    String            @unique
-  restaurantId String
-  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  tableId      String?
-  table        RestaurantTable?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
-  studentId    String
-  student      User              @relation(fields: [studentId], references: [id], onDelete: Restrict)
-  startsAt     DateTime          @db.Timestamptz(6)
-  partySize    Int
-  status       ReservationStatus @default(REQUESTED)
-  note         String?
-  contactPhone String
-  decidedAt    DateTime?         @db.Timestamptz(6)
-  cancelReason String?
-  createdAt    DateTime          @default(now()) @db.Timestamptz(6)
-  updatedAt    DateTime          @updatedAt @db.Timestamptz(6)
 
-  statusEvents ReservationStatusEvent[]
 
-  @@index([studentId, status])
-  @@index([restaurantId, startsAt])
-  @@map("reservations")
-  /// True when an admin was trying the student journey; such a row is
-  /// not a customer's and the desks can tell the two apart.
-  preview      Boolean  @default(false)
-}
-
-model ReservationStatusEvent {
-  id            String             @id @default(cuid())
-  reservationId String
-  reservation   Reservation        @relation(fields: [reservationId], references: [id], onDelete: Cascade)
-  fromStatus    ReservationStatus?
-  toStatus      ReservationStatus
-  actorId       String?
-  reason        String?
-  createdAt     DateTime           @default(now()) @db.Timestamptz(6)
-
-  @@index([reservationId, createdAt])
-  @@map("reservation_status_events")
-}
-
-enum ReservationStatus {
-  REQUESTED
-  CONFIRMED
-  DECLINED
-  SEATED
-  CANCELLED_BY_STUDENT
-  CANCELLED_BY_RESTAURANT
-  NO_SHOW
-  COMPLETED
-}
 
 model DeliveryAddress {
   id        String   @id @default(cuid())
@@ -1035,6 +1032,17 @@ model Order {
   estimatedReadyAt  DateTime?        @db.Timestamptz(6)
   completedAt       DateTime?        @db.Timestamptz(6)
   cancelledAt       DateTime?        @db.Timestamptz(6)
+  /* Proof that the food reached the door: the moment, a picture, and the
+     courier's own line about it. A completed order used to be a status with
+     nothing behind it (owner, 23 Dec 2026). */
+  deliveredAt       DateTime?        @db.Timestamptz(6)
+  deliveryProofUrl  String?
+  deliveryProofNote String?
+  /* The code that was spent on this order and what it took off, kept with the
+     order so the receipt and the statement can explain the number (owner, 23
+     Dec 2026). */
+  couponCode        String?
+  discountAmount    Decimal?         @db.Decimal(12, 2)
   createdAt         DateTime         @default(now()) @db.Timestamptz(6)
   updatedAt         DateTime         @updatedAt @db.Timestamptz(6)
 
@@ -1048,6 +1056,9 @@ model Order {
   /// True when an admin was trying the student journey; such a row is
   /// not a customer's and the desks can tell the two apart.
   preview      Boolean  @default(false)
+  /// When the student hid an ended row from their own lists. The record stays:
+  /// the desks still see it (owner, 23 Dec 2026).
+  hiddenByStudentAt DateTime? @db.Timestamptz(6)
 }
 
 /// A code a student shows at the cafe. Simulation only: no money moves, and
@@ -1264,6 +1275,11 @@ model Review {
   sourceType String?
   sourceId   String?
   status     ReviewStatus     @default(PUBLISHED)
+  /* The owner's answer, written once under the review. A shop that can answer
+     is a shop that reads: the reply sits with the review it answers, not in a
+     message thread nobody finds (owner, 23 Dec 2026). */
+  reply      String?
+  repliedAt  DateTime?        @db.Timestamptz(6)
   createdAt  DateTime         @default(now()) @db.Timestamptz(6)
   updatedAt  DateTime         @updatedAt @db.Timestamptz(6)
 
@@ -1403,6 +1419,26 @@ model Complaint {
 
 /// Every sensitive action lands here: admin operations, verification decisions,
 /// data edits, permission changes (11.16).
+/// A code the platform hands out: a percentage off an order, with a ceiling on
+/// how many times it can be used and when it stops working. One row per code,
+/// written by the desk, spent by the till (owner, 23 Dec 2026).
+model Coupon {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  percent     Int
+  maxUses     Int?
+  usedCount   Int       @default(0)
+  minSubtotal Decimal?  @db.Decimal(12, 2)
+  startsAt    DateTime? @db.Timestamptz(6)
+  expiresAt   DateTime? @db.Timestamptz(6)
+  active      Boolean   @default(true)
+  note        String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([active, expiresAt])
+  @@map("coupons")
+}
+
 model AuditLog {
   id         String   @id @default(cuid())
   actorId    String?
@@ -1639,4 +1675,139 @@ model ContactMessageEvent {
 
   @@index([messageId, createdAt], map: "contact_message_events_message_idx")
   @@map("contact_message_events")
+}
+
+/// A desk account that lost its phone: the request that waits out the cooling
+/// period before it can clear the second factor, with the code that proves the
+/// mailbox is still the person's.
+model MfaRecoveryRequest {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash     String    @map("code_hash")
+  requestedAt  DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  availableAt  DateTime  @map("available_at") @db.Timestamptz(6)
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(6)
+  attempts     Int       @default(0)
+  ipAddress    String?   @map("ip_address")
+  userAgent    String?   @map("user_agent")
+
+  @@index([userId, usedAt], map: "mfa_recovery_user_idx")
+  @@map("mfa_recovery_requests")
+}
+
+/// A desk sign-in that has the password and is waiting for the code. The session
+/// is not created until the second factor is proved, so a stolen password alone
+/// still opens nothing.
+model MfaChallenge {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  attempts  Int       @default(0)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  ipAddress String?   @map("ip_address")
+  userAgent String?   @map("user_agent")
+
+  @@index([userId, usedAt], map: "mfa_challenge_user_idx")
+  @@map("mfa_challenges")
+}
+
+/// One conversation per service: an order and a ride get the same thread the
+/// housing pages already have, so a question about a delivery is asked where
+/// the delivery is (owner, 23 Dec 2026).
+model ServiceThread {
+  id             String   @id @default(cuid())
+  /// ORDER or RIDE.
+  scope          String
+  refId          String
+  studentId      String
+  providerUserId String
+  lastMessageAt  DateTime @default(now()) @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  messages ServiceMessage[]
+
+  @@unique([scope, refId, studentId])
+  @@index([providerUserId, lastMessageAt])
+  @@index([studentId, lastMessageAt])
+  @@map("service_threads")
+}
+
+model ServiceMessage {
+  id        String        @id @default(cuid())
+  threadId  String
+  thread    ServiceThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId  String
+  body      String
+  createdAt DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([threadId, createdAt])
+  @@map("service_messages")
+}
+
+/// One line per thing a provider earned: the money the platform keeps and the
+/// money owed, written once and never recomputed, so a statement can be read
+/// the same way a year later (owner, 23 Dec 2026).
+model StatementLine {
+  id             String   @id @default(cuid())
+  providerUserId String
+  period         String
+  /// ORDER or RIDE.
+  kind           String
+  refId          String
+  reference      String
+  gross          Decimal  @db.Decimal(12, 2)
+  commission     Decimal  @db.Decimal(12, 2)
+  net            Decimal  @db.Decimal(12, 2)
+  occurredAt     DateTime @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([kind, refId])
+  @@index([providerUserId, period])
+  @@map("statement_lines")
+}
+
+/// A payout to a provider for a period. Nothing moves money: this is the record
+/// of what the desk decided to pay and when (owner, 23 Dec 2026).
+model Payout {
+  id             String    @id @default(cuid())
+  providerUserId String
+  period         String
+  amount         Decimal   @db.Decimal(12, 2)
+  method         String    @default("BANK")
+  status         String    @default("PENDING")
+  note           String?
+  createdById    String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  paidAt         DateTime? @db.Timestamptz(6)
+
+  @@index([providerUserId, period])
+  @@map("payouts")
+}
+
+/// A student asking for money back, and the desk's answer to it. The row is the
+/// whole story: who asked, how much, on what, who decided and when.
+model RefundRequest {
+  id           String    @id @default(cuid())
+  reference    String    @unique
+  /// ORDER or RIDE.
+  kind         String
+  refId        String
+  studentId    String
+  amount       Decimal   @db.Decimal(12, 2)
+  currency     String    @default("EGP")
+  method       String    @default("CASH")
+  status       String    @default("REQUESTED")
+  reason       String
+  decisionNote String?
+  decidedById  String?
+  decidedAt    DateTime? @db.Timestamptz(6)
+  paidAt       DateTime? @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([studentId, createdAt])
+  @@index([status, createdAt])
+  @@map("refund_requests")
 }

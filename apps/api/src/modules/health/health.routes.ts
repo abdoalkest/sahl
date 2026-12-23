@@ -1,3 +1,4 @@
+import { getPrisma } from '../../db/prisma.js';
 import { Router } from 'express';
 import type { HealthReport, LivenessReport } from '@sahl/shared';
 import { pingDatabase } from '../../db/prisma.js';
@@ -47,13 +48,28 @@ healthRouter.get(
 );
 
 /**
- * The original single endpoint, kept for anything already pointed at it.
- * It answers 200 with the truth in `database`, so an old monitor that only
- * looks at the status code keeps working.
+ * The public liveness answer: whether the API is up, and nothing else.
+ *
+ * It used to name the service, its version, how long the process had been
+ * running and whether the database answered — a free map of the deployment for
+ * anyone who asked (review, 22 Dec 2026). A monitor only needs the status code,
+ * and the details live on `/health/ready`, which is what the platform's own
+ * check calls.
  */
 healthRouter.get(
   '/health',
   asyncHandler(async (_req, res) => {
-    sendData(res, report(await pingDatabase()));
+    /* A health line that never looks at the database says "fine" while the
+       database is gone. One cheap question, and the answer is in the body
+       (review, 22 Dec 2026). */
+    const prisma = getPrisma();
+    if (!prisma) return res.status(200).json({ ok: true, database: 'not_configured' });
+    const started = Date.now();
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      res.status(200).json({ ok: true, database: 'connected', ms: Date.now() - started });
+    } catch {
+      res.status(503).json({ ok: false, database: 'disconnected' });
+    }
   }),
 );

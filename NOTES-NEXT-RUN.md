@@ -309,3 +309,95 @@ deleted account.
 Left on purpose: ogg/mp3 have no server-side duration reader (client length is
 used and capped); the assistant has no chat screen in the web yet, so fromDesk
 has no visible home beyond the notification.
+
+## The push, the morning the code arrives — REVISED: a branch, never main
+
+Nothing here has been run yet. There is **no git remote** in this clone today,
+so the first command adds one. 34 commits sit on `main` after `42def70`, the
+last commit that reached GitHub.
+
+The owner's decision (22 Dec, 06:07): never push `main`, because a push to main
+may deploy production through Vercel. Push the same commits to a branch instead,
+open a pull request to start CI, and do not merge.
+
+There is no named remote in this clone and the setup blocks adding one, so the
+push goes to an explicit URL.
+
+```
+cd /workspace/sahl
+git status --short                       # expect nothing
+git ls-remote https://github.com/abdoalkest/sahl.git refs/heads/main
+# on 22 Dec 06:08 that printed 90928d8, which is an ancestor of HEAD:
+# 37 commits ahead, nothing on the remote that is missing here. Re-check it.
+git push https://github.com/abdoalkest/sahl.git HEAD:refs/heads/work/dec22-full-walkthrough
+gh run list --branch work/dec22-full-walkthrough --limit 1 --json databaseId,status,conclusion,headSha
+gh run watch <databaseId> --exit-status
+gh pr create --base main --head work/dec22-full-walkthrough --title "..." --body "..."   # opens CI, do not merge
+```
+
+Rules for that push:
+- Every commit goes up as it is, in order. No amend, no rebase, no squash, no
+  force. If the push is rejected as non-fast-forward, stop and report; do not
+  force anything.
+- After the push: wait for CI and report the run id and the conclusion. Nothing
+  else.
+- No deploy, no migration against the production database, no `--showcase`
+  there, and no Vercel action of any kind.
+
+What CI will run (`.github/workflows/ci.yml`, job `check`): schema onto a
+Postgres 16 service, `db-drift`, the migrations replay, the runtime tables,
+`scripts/ci-seed.mjs`, typecheck, lint, both builds, `npm test` (which now runs
+`prisma/seed-fixtures.mjs` itself), then Playwright and the browser journey.
+
+`vercel.json` in the repository root builds `@sahl/web` to `apps/web/dist` and
+rewrites `/api/v1/*` to `https://sahl-api-v2.vercel.app/api/v1/*`, and
+`api/index.js` is the serverless entry that loads `apps/api/dist/server.cjs`.
+That is how the two live projects are wired, so a push to `main` is expected to
+start a production deploy of the web project unless its Git integration is
+switched off in the Vercel dashboard. That setting cannot be read from here.
+
+## 22 Dec, late — where the build stands (7f2d68e)
+
+Shipped and bundled from `333e744`: chunk-reload + section boundary, one-click
+decision reasons, dash header on a phone, `/ai/ask` fast path, one photo per
+listing (seed writes flats 18 / study 18 / cars 20 / offers 36 distinct), the
+student bar (mark, six places, search, EN/عربي), English by default, and the ops
+panel scoped to its own section.
+
+Next, in the owner's order:
+1. Any **critical** finding from the independent security review, before features.
+2. Student profile rebuilt and short; after sign-in land on the home page, not
+   the profile. Sections: account, requests, bookings, saved, wallet, reports,
+   verification (with document upload).
+3. Admin endpoints audit line by line (IDOR pass done: bookings/orders/housing
+   scope by studentId, provider routes by profile id, `shopFor` checks owner).
+4. Admin lists that do not exist yet: study spots, businesses, orders — no API
+   at all today, so each needs an endpoint before a panel.
+5. Housing review queue before publishing (owner-approved units only).
+6. Shop/spot page: map link, whatsapp/phone/email, «اطلب من سهل» and «اطلب من
+   واتساب المحل», with a prefilled message carrying the site-issued discount code;
+   guests are asked to sign in first.
+7. Footer: five columns in one row on desktop, 2+3 on a phone.
+8. Ride card: show the car photo (now in `vehicles.photoUrl`) with a clean
+   fallback, and check the card at 390.
+
+Open question put to the parent: admin MFA is bypassed entirely
+(`middleware/mfa.ts:37`) — offer was to require a second step for role change,
+MFA reset and password change of another account only.
+
+### Still open after c83f96e
+- Payment data model is in the schema (`PaymentPolicy`, `commissionRate`,
+  `Payment.proofUrl/commissionAmount/merchantNet`, `AWAITING_REVIEW`,
+  `VODAFONE_CASH/INSTAPAY/CARD`) with **no migration and no code using it**.
+  Generate the migration when the flow is built, and name it to the parent
+  before any deploy.
+- Vodafone Cash / InstaPay flow: number shown, receipt upload, order becomes
+  `AWAITING_REVIEW`, admin queue confirms to `PAID`; `PREPAID_REQUIRED` orders do
+  not start until paid. Card stays behind `PAYMENTS_CARD_ENABLED=false`.
+- Commission ledger per shop (total, commission, net, order count), admin sees
+  all, a shop sees only its own.
+- Shop profile (35): cover, rating, order count, best sellers, opening hours,
+  place, order buttons — a designed page, not a table of numbers.
+- Still from earlier: student profile short and rebuilt, land on home after
+  sign-in, admin lists for study spots/businesses/orders, housing review queue,
+  footer five columns in one row, ride card photo at 390.

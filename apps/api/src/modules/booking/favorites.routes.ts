@@ -123,7 +123,7 @@ async function describe(prisma: NonNullable<ReturnType<typeof getPrisma>>, rows:
 favoritesRouter.get(
   '/me/favorites',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
@@ -140,7 +140,7 @@ favoritesRouter.get(
 favoritesRouter.post(
   '/me/favorites',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const parsed = targetInput.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
@@ -172,7 +172,7 @@ favoritesRouter.post(
 favoritesRouter.delete(
   '/me/favorites/:targetType/:targetId',
   requireAuth,
-  requireRole('STUDENT'),
+  requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();

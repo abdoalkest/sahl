@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { api, ApiRequestError, type FinanceReport } from '../../lib/api';
 import { formatMoney, formatNumber } from '../../lib/format';
 import { OpsSection } from '../../components/layout/OpsShell';
+import { DateField } from '../../components/ui/primitives';
 
 /**
  * The money over a period the admin picks. Two figures, kept apart on purpose:
@@ -51,11 +52,11 @@ export function FinancePanel() {
       <div className="ops__arow">
         <label>
           {L('من', 'From')}
-          <input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} />
+          <DateField name="from" label={locale === 'ar' ? 'من تاريخ' : 'From'} value={from} onChange={setFrom} locale={locale === 'ar' ? 'ar' : 'en'} yearsBack={2} />
         </label>
         <label>
           {L('لحد', 'To')}
-          <input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} />
+          <DateField name="to" label={locale === 'ar' ? 'إلى تاريخ' : 'To'} value={to} onChange={setTo} locale={locale === 'ar' ? 'ar' : 'en'} yearsBack={2} />
         </label>
         <a
           className="sahl-btn sahl-btn--secondary sahl-btn--md"

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
@@ -14,27 +15,28 @@ inboxRouter.use(requireAuth, requireRole('ADMIN'));
 
 const TABLE = 'contact_message_events';
 
-const ENSURE_SQL = `
-  CREATE TABLE IF NOT EXISTS ${TABLE} (
+/* The table name is a constant in this file, and it is still passed through
+   Prisma.raw rather than pasted into a string: nothing here is built by
+   concatenation, so no future edit can turn a name into an injection (review,
+   22 Dec 2026). */
+const ENSURE_STATEMENTS = [
+  Prisma.sql`CREATE TABLE IF NOT EXISTS ${Prisma.raw(TABLE)} (
     id         text        PRIMARY KEY,
     message_id text        NOT NULL REFERENCES contact_messages(id) ON DELETE CASCADE,
     status     text        NOT NULL,
     reply      text,
     actor_id   text,
     created_at timestamptz NOT NULL DEFAULT now()
-  );
-  CREATE INDEX IF NOT EXISTS ${TABLE}_message_idx ON ${TABLE} (message_id, created_at);
-`;
+  )`,
+  Prisma.sql`CREATE INDEX IF NOT EXISTS ${Prisma.raw(`${TABLE}_message_idx`)} ON ${Prisma.raw(TABLE)} (message_id, created_at)`,
+];
 
-type Prisma = NonNullable<ReturnType<typeof getPrisma>>;
+type PrismaClientType = NonNullable<ReturnType<typeof getPrisma>>;
 let ensured = false;
 
-async function ensure(prisma: Prisma): Promise<void> {
+async function ensure(prisma: PrismaClientType): Promise<void> {
   if (ensured) return;
-  for (const statement of ENSURE_SQL.split(';')) {
-    const sql = statement.trim();
-    if (sql.length > 0) await prisma.$executeRawUnsafe(sql);
-  }
+  for (const statement of ENSURE_STATEMENTS) await prisma.$executeRaw(statement);
   ensured = true;
 }
 
@@ -53,15 +55,16 @@ type Row = {
   replied_at: Date | null;
 };
 
-const SELECT_SQL = `
+const selectFrom = (where: Prisma.Sql) => Prisma.sql`
   SELECT m.id, m."restaurantId" AS restaurant_id, m."fullName" AS full_name, m.email, m.phone, m.topic, m.message,
          m."handledAt" AS handled_at, m."createdAt" AS created_at,
          COALESCE(e.status, 'NEW') AS status, e.reply, e.created_at AS replied_at
   FROM contact_messages m
   LEFT JOIN LATERAL (
-    SELECT status, reply, created_at FROM ${TABLE} ev
+    SELECT status, reply, created_at FROM ${Prisma.raw(TABLE)} ev
     WHERE ev.message_id = m.id ORDER BY ev.created_at DESC LIMIT 1
   ) e ON true
+  ${where}
 `;
 
 function shape(row: Row) {
@@ -96,9 +99,8 @@ ownerInboxRouter.get(
       sendData(res, { messages: [] });
       return;
     }
-    const rows = await prisma.$queryRawUnsafe<Row[]>(
-      `${SELECT_SQL} WHERE m."restaurantId" = ANY($1) ORDER BY m."createdAt" DESC LIMIT 60`,
-      places.map((place) => place.id),
+    const rows = await prisma.$queryRaw<Row[]>(
+      selectFrom(Prisma.sql`WHERE m."restaurantId" = ANY(${places.map((place) => place.id)}) ORDER BY m."createdAt" DESC LIMIT 60`),
     );
     sendData(res, { messages: rows.map(shape) });
   }),
@@ -111,13 +113,14 @@ inboxRouter.get(
     if (!prisma) throw HttpError.databaseNotConfigured();
     await ensure(prisma);
     const status = String(req.query.status ?? 'ALL').toUpperCase();
-    const rows = await prisma.$queryRawUnsafe<Row[]>(
-      `${SELECT_SQL} WHERE ($1 = 'ALL' OR COALESCE(e.status, 'NEW') = $1) ORDER BY m."createdAt" DESC LIMIT 60`,
-      status,
+    const rows = await prisma.$queryRaw<Row[]>(
+      selectFrom(
+        Prisma.sql`WHERE (${status} = 'ALL' OR COALESCE(e.status, 'NEW') = ${status}) ORDER BY m."createdAt" DESC LIMIT 60`,
+      ),
     );
-    const counts = await prisma.$queryRawUnsafe<Array<{ status: string; count: bigint }>>(
-      `SELECT COALESCE(e.status,'NEW') AS status, count(*)::bigint AS count FROM contact_messages m
-       LEFT JOIN LATERAL (SELECT status FROM ${TABLE} ev WHERE ev.message_id = m.id ORDER BY ev.created_at DESC LIMIT 1) e ON true
+    const counts = await prisma.$queryRaw<Array<{ status: string; count: bigint }>>(
+      Prisma.sql`SELECT COALESCE(e.status,'NEW') AS status, count(*)::bigint AS count FROM contact_messages m
+       LEFT JOIN LATERAL (SELECT status FROM ${Prisma.raw(TABLE)} ev WHERE ev.message_id = m.id ORDER BY ev.created_at DESC LIMIT 1) e ON true
        GROUP BY 1`,
     );
     sendData(res, {
@@ -153,13 +156,9 @@ inboxRouter.post(
 
     const id = `cme_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     await prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(
-        `INSERT INTO ${TABLE} (id, message_id, status, reply, actor_id) VALUES ($1, $2, $3, $4, $5)`,
-        id,
-        message.id,
-        parsed.data.status,
-        reply.length > 0 ? reply : null,
-        req.auth!.userId,
+      await tx.$executeRaw(
+        Prisma.sql`INSERT INTO ${Prisma.raw(TABLE)} (id, message_id, status, reply, actor_id)
+          VALUES (${id}, ${message.id}, ${parsed.data.status}, ${reply.length > 0 ? reply : null}, ${req.auth!.userId})`,
       );
       /* handledAt marks the moment it left the queue. */
       await tx.contactMessage.update({

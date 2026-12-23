@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SafeImage } from '../ui/SafeImage';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
@@ -82,7 +83,7 @@ export function StudentPicks() {
             {(data[group.key] ?? []).map((item) => (
               <Link className="dsh__pick" to={`${group.to}/${item.id}`} key={item.id}>
                 {item.images[0] ? (
-                  <img src={item.images[0]} alt="" loading="lazy" />
+                  <SafeImage src={item.images[0]} alt="" />
                 ) : (
                   <span className={`dsh__pickblank dsh__pickblank--${group.key}`} aria-hidden="true">
                     {group.key === 'transport' ? '↔' : group.key === 'offers' ? '٪' : '✎'}
@@ -92,7 +93,7 @@ export function StudentPicks() {
                   <span className="dsh__pickname">{title(item)}</span>
                   <span className="dsh__pickmeta">
                     {item.extras.departure
-                      ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }).format(new Date(String(item.extras.departure)))
+                      ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }).format(new Date(String(item.extras.departure)))
                       : item.provider ?? (item.area ? placeLabel(item.area, locale) : '')}
                     {item.price ? ` · ${formatMoney(item.price, locale)}` : ''}
                   </span>

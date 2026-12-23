@@ -15,7 +15,7 @@ import { requireAuth, requireRole } from '../../middleware/auth.js';
  * decision lands in the audit log with a name and a time.
  */
 const TARGETS = ['TRIP', 'PROPERTY', 'RESTAURANT', 'OFFER', 'USER', 'OTHER'] as const;
-const CATEGORIES = ['ORDER', 'RIDE', 'HOUSING', 'RESERVATION', 'ACCOUNT', 'PAYMENT', 'OTHER'] as const;
+const CATEGORIES = ['ORDER', 'RIDE', 'HOUSING', 'ACCOUNT', 'PAYMENT', 'OTHER'] as const;
 const DECISIONS = ['IN_REVIEW', 'RESOLVED', 'REJECTED', 'CLOSED'] as const;
 
 const reference = () => `SAHL-C-${randomBytes(6).toString('hex').toUpperCase()}`;

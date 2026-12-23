@@ -44,6 +44,15 @@ const DISTRICTS: Record<string, string> = {
 
 const CITIES: Record<string, string> = {
   tanta: 'طنطا',
+  mansoura: 'المنصورة',
+  zagazig: 'الزقازيق',
+  damietta: 'دمياط',
+  damanhour: 'دمنهور',
+  'shebin el kom': 'شبين الكوم',
+  banha: 'بنها',
+  'tanta club': 'نادي طنطا',
+  'tanta station': 'محطة طنطا',
+  'kafr el sheikh': 'كفر الشيخ',
   cairo: 'القاهرة',
   alexandria: 'الإسكندرية',
   'el mahalla': 'المحلة',
@@ -56,6 +65,22 @@ const CITIES: Record<string, string> = {
 import { AREA } from './opsText';
 
 const titleCase = (value: string) => value.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+
+/* Last resort for the English page: a place the dictionary has never seen was
+   typed in Arabic, and the English page must not print an Arabic word
+   (review, 22 Dec 2026). Readable Latin letters, not a transliteration
+   standard. */
+const LETTERS: Record<string, string> = {
+  'ا': 'a', 'أ': 'a', 'إ': 'e', 'آ': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'g',
+  'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh',
+  'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh', 'ف': 'f', 'ق': 'q',
+  'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a',
+  'ة': 'a', 'ء': '', 'ئ': 'e', 'ؤ': 'o', 'ـ': '',
+};
+const ARABIC = /[\u0600-\u06FF]/;
+export function latinise(value: string): string {
+  return value.split('').map((letter) => LETTERS[letter] ?? letter).join('').replace(/\s+/g, ' ').trim();
+}
 
 /**
  * The other direction: an owner may type the district in Arabic, and the English
@@ -85,7 +110,11 @@ export function placeLabel(value: string | null | undefined, locale: string): st
     if (code) return code[1];
     return value
       .split(',')
-      .map((part) => ARABIC_TO_LATIN[part.trim()] ?? part.trim())
+      .map((part) => {
+        const known = ARABIC_TO_LATIN[part.trim()];
+        if (known) return known;
+        return ARABIC.test(part) ? titleCase(latinise(part)) : part.trim();
+      })
       .filter(Boolean)
       .join(', ');
   }
@@ -98,4 +127,13 @@ export function placeLabel(value: string | null | undefined, locale: string): st
     return city ? `${head}، ${city}` : `${head}، ${one(last)}`;
   }
   return one(last);
+}
+
+/** An area and its city, said once: "Tanta, Tanta" is one place, not two. */
+export function placeText(area: string | null | undefined, city: string | null | undefined, locale: string): string {
+  const first = placeLabel(area, locale);
+  const second = placeLabel(city, locale);
+  if (!first) return second;
+  if (!second || second === first) return first;
+  return `${first}${locale === 'ar' ? '، ' : ', '}${second}`;
 }

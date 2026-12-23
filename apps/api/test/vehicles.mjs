@@ -76,7 +76,7 @@ try {
   const firstPlate = plate('A');
   const added = await call(driver.token, '/provider/vehicles', {
     method: 'POST',
-    body: JSON.stringify({ make: 'Toyota', model: 'Hiace', year: 2019, plateNumber: firstPlate, color: 'WHITE', seats: 14 }),
+    body: JSON.stringify({ make: 'Toyota', model: 'Hiace', year: 2019, plateNumber: firstPlate, photoUrl: 'https://example.invalid/car.png', color: 'WHITE', seats: 14 }),
   });
   check('a car is added', added.status === 201, JSON.stringify(added.body).slice(0, 160));
   const firstId = added.body?.data?.vehicle?.id;
@@ -84,7 +84,7 @@ try {
 
   const second = await call(driver.token, '/provider/vehicles', {
     method: 'POST',
-    body: JSON.stringify({ make: 'Hyundai', model: 'Starex', year: 2021, plateNumber: plate('B'), seats: 7 }),
+    body: JSON.stringify({ make: 'Hyundai', model: 'Starex', year: 2021, plateNumber: plate('B'), photoUrl: 'https://example.invalid/car.png', seats: 7 }),
   });
   check('a second car is added', second.status === 201, JSON.stringify(second.body).slice(0, 160));
 
@@ -93,7 +93,7 @@ try {
 
   const duplicate = await call(driver.token, '/provider/vehicles', {
     method: 'POST',
-    body: JSON.stringify({ make: 'Kia', model: 'Carnival', plateNumber: firstPlate, seats: 7 }),
+    body: JSON.stringify({ make: 'Kia', model: 'Carnival', plateNumber: firstPlate, photoUrl: 'https://example.invalid/car.png', seats: 7 }),
   });
   check('a plate already in use is refused', duplicate.status === 409, `${duplicate.status} ${JSON.stringify(duplicate.body).slice(0, 100)}`);
 

@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient, type User } from '@prisma/client';
 import type { AuthMe, AuthSession, Role, SessionUser } from '@sahl/shared';
 import { env } from '../../env.js';
 import { HttpError } from '../../lib/http.js';
+import { beginChallenge } from './mfa.service.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
 import { hashToken } from '../../middleware/auth.js';
 import { logger } from '../../lib/logger.js';
@@ -33,6 +34,7 @@ export function toSessionUser(user: User): SessionUser {
     phoneVerified: user.phoneVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+    avatarUrl: user.avatarUrl ?? null,
   };
 }
 
@@ -54,12 +56,16 @@ export async function createSession(
      it, so it cannot fill in the header. */
   const csrfToken = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
+  /* The generation the account is on right now. When it moves, this session
+     stops being accepted even if its cookie is still valid (owner, 23 Dec 2026). */
+  const account = await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } });
   await prisma.userSession.create({
     data: {
       userId,
       tokenHash: hashToken(token),
       csrfToken,
       expiresAt,
+      sessionVersion: account?.sessionVersion ?? 0,
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent?.slice(0, 300) ?? null,
     },
@@ -120,15 +126,17 @@ function codeMatches(stored: string, code: string, userId: string, purpose: stri
 }
 
 /**
- * Codes are six digits, hashed, single use, ten minutes, five attempts. Delivery
- * is logged rather than sent: no mail or SMS provider is connected in this
- * build, so outside development the code cannot leave the server and the
- * response says so instead of pretending a message went out.
+ * Codes are six digits, hashed, single use, ten minutes, five attempts.
+ *
+ * Every code goes to the account's mailbox, whatever it is for: confirming the
+ * address or choosing a new password. There is no mobile verification at all —
+ * a text message costs money the project does not spend, and the owner wants
+ * none of it — so the mobile is contact data and nothing more.
  */
 async function issueCode(
   prisma: PrismaClient,
   user: User,
-  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET',
+  purpose: 'EMAIL_VERIFICATION' | 'PASSWORD_RESET',
 ): Promise<{ code: string; delivered: boolean }> {
   /* Five codes an hour for one account, across every purpose. The free mail
      plan is 300 messages a day for the whole platform, so a single account
@@ -140,7 +148,7 @@ async function issueCode(
     throw new HttpError(429, 'RATE_LIMITED', 'You asked for too many codes. Try again in an hour.');
   }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  const target = purpose === 'PHONE_VERIFICATION' ? user.phone : user.email;
+  const target = user.email;
   await prisma.$transaction([
     prisma.verificationCode.updateMany({
       where: { userId: user.id, purpose, consumedAt: null },
@@ -160,14 +168,14 @@ async function issueCode(
     logger.info('verification_code_issued', { userId: user.id, purpose, target, code });
     return { code, delivered: true };
   }
-  if (purpose !== 'PHONE_VERIFICATION' && mailConfigured) {
+  if (mailConfigured) {
     const sent = await sendCodeEmail(user.email, code, purpose, user.preferredLocale);
     if (sent) return { code, delivered: true };
   }
   logger.warn('verification_code_not_delivered', {
     userId: user.id,
     purpose,
-    reason: purpose === 'PHONE_VERIFICATION' ? 'no sms provider configured' : 'mail delivery failed or not configured',
+    reason: 'mail delivery failed or not configured',
   });
   return { code, delivered: false };
 }
@@ -175,7 +183,7 @@ async function issueCode(
 async function consumeCode(
   prisma: PrismaClient,
   user: User,
-  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET',
+  purpose: 'EMAIL_VERIFICATION' | 'PASSWORD_RESET',
   code: string,
 ): Promise<void> {
   /* Every row that has not been used yet, newest first. Issuing a code closes
@@ -272,8 +280,8 @@ export async function register(
   user: User;
   token: string;
   csrfToken: string;
-  devCodes: { email: string; phone: string };
-  delivered: { email: boolean; phone: boolean };
+  devCodes: { email: string };
+  delivered: { email: boolean };
 }> {
   const passwordHash = await hashPassword(input.password);
   let user: User;
@@ -343,14 +351,13 @@ export async function register(
   }
 
   const emailCode = await issueCode(prisma, user, 'EMAIL_VERIFICATION');
-  const phoneCode = await issueCode(prisma, user, 'PHONE_VERIFICATION');
   const { token, csrfToken } = await createSession(prisma, user.id, meta);
   return {
     user,
     token,
     csrfToken,
-    devCodes: { email: emailCode.code, phone: phoneCode.code },
-    delivered: { email: emailCode.delivered, phone: phoneCode.delivered },
+    devCodes: { email: emailCode.code },
+    delivered: { email: emailCode.delivered },
   };
 }
 
@@ -383,10 +390,12 @@ async function noteFailure(prisma: PrismaClient, key: string): Promise<void> {
     INSERT INTO rate_limit_hits (key, hit_at) VALUES (${key}, now())
   `;
   /* The rows outside the window are of no use to anybody; clearing them here
-     keeps the table from growing with every typo ever made. */
+     keeps the table from growing with every typo ever made. The sweep is for
+     every key, not just this one: a key that is never tried again would
+     otherwise keep its rows for ever (review, 22 Dec 2026). */
   await prisma.$executeRaw`
     DELETE FROM rate_limit_hits
-    WHERE key = ${key} AND hit_at <= now() - make_interval(mins => ${FAILURE_WINDOW_MINUTES}::int)
+    WHERE hit_at <= now() - make_interval(mins => ${FAILURE_WINDOW_MINUTES}::int)
   `;
 }
 
@@ -394,12 +403,17 @@ async function clearFailures(prisma: PrismaClient, key: string): Promise<void> {
   await prisma.$executeRaw`DELETE FROM rate_limit_hits WHERE key = ${key}`;
 }
 
+export type LoginResult =
+  | { user: User; token: string; csrfToken: string }
+  /** The password was right; the desk account still owes its code. */
+  | { user: User; mfaRequired: true; challengeId: string };
+
 export async function login(
   prisma: PrismaClient,
   email: string,
   password: string,
   meta: SessionMeta,
-): Promise<{ user: User; token: string; csrfToken: string }> {
+): Promise<LoginResult> {
   const key = failureKey(email);
   if ((await recentFailures(prisma, key)) >= FAILURE_LIMIT) {
     throw new HttpError(429, 'RATE_LIMITED', 'Too many attempts. Try again in a few minutes.');
@@ -424,6 +438,12 @@ export async function login(
     throw new HttpError(403, 'FORBIDDEN', 'This account is not active. Contact support.');
   }
   await clearFailures(prisma, key);
+  /* The desk carries a second factor, so its password is only the first half:
+     no session, no cookie, just a challenge waiting for the code. */
+  if (user.mfaEnabledAt) {
+    const challengeId = await beginChallenge(prisma, user.id, meta);
+    return { user, mfaRequired: true, challengeId };
+  }
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   const { token, csrfToken } = await createSession(prisma, user.id, meta);
   return { user, token, csrfToken };
@@ -515,15 +535,12 @@ export async function revokeAllSessions(prisma: PrismaClient, userId: string): P
 export async function resendCode(
   prisma: PrismaClient,
   userId: string,
-  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION',
+  purpose: 'EMAIL_VERIFICATION',
 ): Promise<{ code: string; delivered: boolean }> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in to continue.');
   if (purpose === 'EMAIL_VERIFICATION' && user.emailVerifiedAt) {
     throw new HttpError(409, 'CONFLICT', 'Your email is already confirmed.');
-  }
-  if (purpose === 'PHONE_VERIFICATION' && user.phoneVerifiedAt) {
-    throw new HttpError(409, 'CONFLICT', 'Your mobile number is already confirmed.');
   }
   return issueCode(prisma, user, purpose);
 }
@@ -532,7 +549,7 @@ export async function resendCode(
 export async function issueCodeForAdmin(
   prisma: PrismaClient,
   userId: string,
-  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION',
+  purpose: 'EMAIL_VERIFICATION',
 ): Promise<{ code: string }> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new HttpError(404, 'NOT_FOUND', 'That account does not exist.');
@@ -543,7 +560,7 @@ export async function issueCodeForAdmin(
 export async function verifyCode(
   prisma: PrismaClient,
   userId: string,
-  purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION',
+  purpose: 'EMAIL_VERIFICATION',
   code: string,
 ): Promise<User> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -551,10 +568,7 @@ export async function verifyCode(
   await consumeCode(prisma, user, purpose, code);
   return prisma.user.update({
     where: { id: user.id },
-    data:
-      purpose === 'EMAIL_VERIFICATION'
-        ? { emailVerifiedAt: user.emailVerifiedAt ?? new Date() }
-        : { phoneVerifiedAt: user.phoneVerifiedAt ?? new Date() },
+    data: { emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
   });
 }
 
@@ -578,7 +592,7 @@ export async function resetPassword(
   await consumeCode(prisma, user, 'PASSWORD_RESET', code);
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await hashPassword(newPassword) },
+    data: { passwordHash: await hashPassword(newPassword), sessionVersion: { increment: 1 } },
   });
   // A reset ends every existing session: whoever had the old password is out.
   await revokeAllSessions(prisma, user.id);
@@ -598,7 +612,7 @@ export async function changePassword(
   }
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await hashPassword(newPassword) },
+    data: { passwordHash: await hashPassword(newPassword), sessionVersion: { increment: 1 } },
   });
   await prisma.userSession.updateMany({
     where: { userId, revokedAt: null, id: { not: currentSessionId } },

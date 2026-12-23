@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PublicShell } from '../../components/layout/Shell';
 import { Button, Input } from '../../components/ui/primitives';
 import { SparkleIcon } from '../../components/icons';
 import { useLocale } from '../../i18n/LocaleContext';
-import { catalogRequest, ApiRequestError } from '../../lib/api';
+import { catalogRequest, streamRequest, ApiRequestError } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 
 type Answer = {
@@ -13,6 +13,8 @@ type Answer = {
   path: string | null;
   citations: string[];
   items: Array<{ id: string; title: string; price: string | null; area: string | null }>;
+  source?: 'catalogue' | 'model';
+  stage?: 'quick' | 'final';
 };
 
 type Turn = { role: 'you' | 'sahl'; text: string; answer?: Answer };
@@ -20,7 +22,6 @@ type Turn = { role: 'you' | 'sahl'; text: string; answer?: Answer };
 const SUGGESTIONS: Array<[string, string]> = [
   ['عايز شقة قريبة من الجامعة', 'A flat near the university'],
   ['إيه العروض اللي موجودة؟', 'What offers are there?'],
-  ['إزاي أحجز ترابيزة؟', 'How do I book a table?'],
   ['الدفع بيتم إزاي؟', 'How does payment work?'],
 ];
 
@@ -35,25 +36,71 @@ function Assistant() {
      something the bot decides for him. */
   const [handoff, setHandoff] = useState<'idle' | 'asking' | 'waiting' | 'answered'>('idle');
 
+  /* The answer arrives while it is being written: the catalogue's answer lands in
+     milliseconds and is drawn at once, and the model's refinement replaces it if
+     it comes inside the short window (owner, 22 Dec 2026). */
   async function ask(text: string) {
     if (!text.trim() || busy) return;
     setBusy(true);
     setFailure(null);
-    setTurns((current) => [...current, { role: 'you', text }]);
+    setTurns((current) => [...current, { role: 'you', text }, { role: 'sahl', text: '…' }]);
+    let settled = false;
     try {
-      const answer = await catalogRequest<Answer>('/ai/ask', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message: text, locale, conversationId: thread }),
-      });
-      setThread(answer.conversationId);
-      setTurns((current) => [...current, { role: 'sahl', text: answer.answer, answer }]);
+      await streamRequest(
+        '/ai/stream',
+        { message: text, locale, conversationId: thread },
+        (event, data) => {
+          if (event === 'answer') {
+            settled = true;
+            const answer: Answer = {
+              conversationId: String(data.conversationId ?? thread ?? ''),
+              answer: String(data.answer ?? ''),
+              path: (data.path as string | null) ?? null,
+              citations: (data.citations as string[]) ?? [],
+              items: (data.items as Answer['items']) ?? [],
+              /* Where this answer came from. The quick answer is the catalogue;
+                 the model replaces it when it answers in time, and the line
+                 under the reply says which one the reader is looking at
+                 (owner, 22 Dec 2026). */
+              source: data.source === 'model' ? 'model' : 'catalogue',
+              stage: data.stage === 'quick' ? 'quick' : 'final',
+            };
+            setTurns((current) => {
+              const copy = [...current];
+              const last = copy[copy.length - 1];
+              if (last && last.role === 'sahl') copy[copy.length - 1] = { role: 'sahl', text: answer.answer, answer };
+              return copy;
+            });
+            setBusy(false);
+          }
+          if (event === 'done' && data.conversationId) setThread(String(data.conversationId));
+        },
+      );
+      if (!settled) {
+        setTurns((current) => current.slice(0, -1));
+        setFailure(ar ? 'المساعد مش راضي يرد.' : 'The assistant did not answer.');
+      }
     } catch (error) {
+      setTurns((current) => current.slice(0, -1));
       setFailure(error instanceof ApiRequestError ? error.message : ar ? 'المساعد مش راضي يرد.' : 'The assistant did not answer.');
     } finally {
       setBusy(false);
     }
   }
+
+  /* A term typed in the header search opens the assistant on that question, so
+     the search box leads to a conversation instead of a page of filters
+     (owner, 22 Dec 2026). */
+  const [params, setParams] = useSearchParams();
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    const first = params.get('q')?.trim() ?? '';
+    if (first.length < 2 || asked.current === first) return;
+    asked.current = first;
+    setParams({}, { replace: true });
+    void ask(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
 
   async function askHuman() {
     if (!thread || handoff === 'asking' || handoff === 'waiting') return;
@@ -126,6 +173,14 @@ function Assistant() {
                   {ar ? 'افتح الصفحة' : 'Open the page'}
                 </Link>
               )}
+              {turn.answer?.source === 'catalogue' && (
+                /* An answer assembled from the platform's own catalogue says so:
+                   it is a real answer, but it is not the model talking (owner,
+                   22 Dec 2026). */
+                <p className="assistant__source">
+                  {ar ? 'إجابة من كتالوج سهل' : 'Answered from the SAHL catalogue'}
+                </p>
+              )}
             </li>
           ))}
         </ol>
@@ -149,7 +204,7 @@ function Assistant() {
 
       {failure && <p className="assistant__fail" role="alert">{failure}</p>}
 
-      <form className="assistant__ask" onSubmit={submit}>
+      <form className="assistant__ask" onSubmit={submit} noValidate>
         <Input name="q" label={ar ? 'سؤالك' : 'Your question'} placeholder={ar ? 'مثال: عايز شقة قريبة من الجامعة' : 'e.g. a flat near the university'} maxLength={600} required />
         <Button type="submit" loading={busy}>{ar ? 'اسأل' : 'Ask'}</Button>
       </form>

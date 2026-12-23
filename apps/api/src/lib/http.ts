@@ -67,11 +67,15 @@ function statusForCode(code: ApiErrorCode): number {
       return 413;
     case 'RATE_LIMITED':
       return 429;
+    case 'PHOTO_REQUIRED':
+      return 409;
     case 'DATABASE_NOT_CONFIGURED':
-    case 'PHONE_PENDING':
     case 'VERIFICATION_PENDING':
     case 'PROFILE_PHOTO_MISSING':
+    case 'MFA_REQUIRED':
       return 403;
+    case 'MFA_CODE_INVALID':
+      return 401;
     case 'DATABASE_UNAVAILABLE':
       return 503;
     default:

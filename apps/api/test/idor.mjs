@@ -63,7 +63,7 @@ try {
   const shopOwner = await person('RESTAURANT_OWNER', 'صاحب كافيه');
 
   const profile = await prisma.driverProfile.create({ data: { userId: driverId, city: 'Tanta' }, select: { id: true } });
-  const vehicle = await prisma.vehicle.create({ data: { driverProfileId: profile.id, make: 'Toyota', model: 'Hiace', year: 2018, plateNumber: `ن ص ${Math.floor(Math.random() * 9000 + 1000)}`, color: 'White', seats: 14 }, select: { id: true } });
+  const vehicle = await prisma.vehicle.create({ data: { driverProfileId: profile.id, make: 'Toyota', model: 'Hiace', year: 2018, plateNumber: `ن ص ${Math.floor(Math.random() * 9000 + 1000)}`, photoUrl: 'https://example.invalid/car.png', color: 'White', seats: 14 }, select: { id: true } });
   const trip = await prisma.rideTrip.create({
     data: { driverProfileId: profile.id, vehicleId: vehicle.id, originLabel: 'طنطا', destinationLabel: 'الجامعة', departAt: new Date(Date.now() + 5 * 3600_000), seatsTotal: 4, seatPrice: '20.00', status: 'PUBLISHED', publishedAt: new Date() },
     select: { id: true },

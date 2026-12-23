@@ -62,7 +62,7 @@ const SELECT = {
 /* ---------------------------------------------------------------- student */
 
 export const cafeStudentRouter = Router();
-cafeStudentRouter.use('/cafe-codes', requireAuth, requireRole('STUDENT'));
+cafeStudentRouter.use('/cafe-codes', requireAuth, requireRole('STUDENT', 'ADMIN'));
 
 cafeStudentRouter.get(
   '/cafe-codes',
@@ -113,6 +113,22 @@ cafeStudentRouter.post(
     if (offer.endsAt.getTime() <= now) throw new HttpError(409, 'CONFLICT', 'That offer has ended.');
     if (offer.quantityAvailable !== null && offer.quantityAvailable <= 0) {
       throw new HttpError(409, 'CONFLICT', 'That offer has nothing left.');
+    }
+
+    /* One code per student, per offer, per day. Without the day the same
+       student could take a code, redeem it, and take another straight away,
+       which spends the shop's offer without the shop agreeing to it (review,
+       22 Dec 2026). */
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const alreadyToday = await prisma.cafeCode.findFirst({
+      where: { studentId: req.auth!.userId, offerId: offer.id, issuedAt: { gte: dayStart } },
+      select: { id: true },
+    });
+    if (alreadyToday) {
+      throw new HttpError(429, 'CONFLICT', 'You already took a code for this offer today. Come back tomorrow.', {
+        codeId: alreadyToday.id,
+      });
     }
 
     const open = await prisma.cafeCode.findFirst({
@@ -258,6 +274,13 @@ cafeProviderRouter.post(
         data: { status: 'REDEEMED', redeemedAt: new Date(), redeemedById: req.auth!.userId, feeAmount: fee },
       });
       if (moved.count === 0) throw new HttpError(409, 'CONFLICT', 'That code has already been used.');
+      /* A redeemed code spends one of the offer's units, and never below zero:
+         the shop counted on that quantity when it joined (review, 22 Dec 2026). */
+      await tx.$executeRaw`
+        UPDATE "offers"
+           SET "quantityAvailable" = GREATEST("quantityAvailable" - 1, 0)
+         WHERE id = ${row.offer.id} AND "quantityAvailable" IS NOT NULL
+      `;
       const fresh = await tx.cafeCode.findUniqueOrThrow({ where: { id: row.id }, select: SELECT });
       await tx.auditLog.create({
         data: {

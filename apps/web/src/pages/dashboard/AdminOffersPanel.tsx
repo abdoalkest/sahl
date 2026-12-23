@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
-import { Button } from '../../components/ui/primitives';
+import { Button, DateTimeField } from '../../components/ui/primitives';
 import { OpsSection } from '../../components/layout/OpsShell';
-import { catalogRequest, ApiRequestError } from '../../lib/api';
+import { api, catalogRequest, ApiRequestError } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 import { OFFER, word } from '../../lib/opsText';
 import { ImageUpload } from '../../components/ui/ImageUpload';
@@ -92,6 +92,10 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
       imageUrl: offerImage.trim() || null,
       quantityAvailable: Number(form.get('quantityAvailable')) || 0,
       preparationMinutes: Number(form.get('preparationMinutes')) || 0,
+      /* How the food reaches the student. Without one of these the offer cannot
+         be published, and the form never asked. */
+      pickupEnabled: form.get('pickupEnabled') === 'on',
+      deliveryEnabled: form.get('deliveryEnabled') === 'on',
       status: String(form.get('status') ?? 'APPROVED'),
     };
     setBusy(true);
@@ -107,6 +111,19 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
       await load();
     } catch (caught) {
       setError(caught instanceof ApiRequestError ? caught.message : L('الحفظ ما تمّش.', 'The save did not go through.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approveOffer = async (offer: Offer) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.approveOffer(scope, offer.id);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof ApiRequestError ? caught.message : L('الاعتماد ما تمّش.', 'The approval did not go through.'));
     } finally {
       setBusy(false);
     }
@@ -139,7 +156,7 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
         'Write an offer for any restaurant, with its discount and its dates. Every save is written to the audit log with who did it.',
       )}
     >
-      <form className="ops__form" onSubmit={submit} key={editing?.id ?? 'new'}>
+      <form className="ops__form" onSubmit={submit} key={editing?.id ?? 'new'} noValidate>
         <div className="ops__grid">
           {scope === 'admin' ? (
             <label className="ops__field">
@@ -167,7 +184,7 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
           </label>
           <label className="ops__field">
             <span>{L('نوع الخصم', 'Discount type')}</span>
-            <select name="discountType" defaultValue={editing?.discountType ?? 'PERCENTAGE'}>
+            <select name="discountType" defaultValue={editing?.discountType ?? 'NONE'}>
               {Object.entries(DISCOUNT_LABEL).map(([key, label]) => (
                 <option key={key} value={key}>
                   {locale === 'ar' ? label.ar : label.en}
@@ -187,14 +204,24 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
             <span>{L('وقت التجهيز (دقيقة)', 'Preparation (minutes)')}</span>
             <input name="preparationMinutes" type="number" min="1" defaultValue={editing ? '' : '15'} dir="ltr" />
           </label>
-          <label className="ops__field">
-            <span>{L('يبدأ', 'Starts')}</span>
-            <input type="datetime-local" name="startsAt" defaultValue={editing ? toInput(editing.startsAt) : ''} required />
-          </label>
-          <label className="ops__field">
-            <span>{L('ينتهي', 'Ends')}</span>
-            <input type="datetime-local" name="endsAt" defaultValue={editing ? toInput(editing.endsAt) : ''} required />
-          </label>
+          <DateTimeField
+            name="startsAt"
+            label={L('يبدأ', 'Starts')}
+            /* A new offer starts now and runs six hours unless the shop says
+               otherwise: an empty required date only stops the save. */
+            defaultValue={editing ? toInput(editing.startsAt) : toInput(new Date().toISOString())}
+            locale={locale === 'ar' ? 'ar' : 'en'}
+            required
+          />
+          <DateTimeField
+            name="endsAt"
+            label={L('ينتهي', 'Ends')}
+            defaultValue={
+              editing ? toInput(editing.endsAt) : toInput(new Date(Date.now() + 6 * 3600_000).toISOString())
+            }
+            locale={locale === 'ar' ? 'ar' : 'en'}
+            required
+          />
           <label className="ops__field ops__field--wide">
             <span>{L('الوصف', 'Description')}</span>
             <input name="description" defaultValue={editing?.description ?? ''} required minLength={3} />
@@ -208,6 +235,20 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
               onError={setError}
             />
           </div>
+          <label className="ops__field">
+            <span>{L('الاستلام', 'Pickup')}</span>
+            <span className="ops__check">
+              <input type="checkbox" name="pickupEnabled" defaultChecked />
+              <span>{L('الطالب يستلم من المحل', 'The student picks it up')}</span>
+            </span>
+          </label>
+          <label className="ops__field">
+            <span>{L('التوصيل', 'Delivery')}</span>
+            <span className="ops__check">
+              <input type="checkbox" name="deliveryEnabled" />
+              <span>{L('فيه توصيل', 'It can be delivered')}</span>
+            </span>
+          </label>
           <label className="ops__field">
             <span>{L('الحالة', 'Status')}</span>
             <select name="status" defaultValue={editing?.status ?? (scope === 'provider' ? 'PENDING_APPROVAL' : 'APPROVED')}>
@@ -245,6 +286,13 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
               </small>
             </div>
             <span className="ops__rowact">
+              {/* An offer a shop sends waits for the desk; the only way to accept
+                  it used to be editing the row and changing a dropdown. */}
+              {offer.status === 'PENDING_APPROVAL' && (
+                <Button size="sm" onClick={() => void approveOffer(offer)}>
+                  {L('اعتماد', 'Approve')}
+                </Button>
+              )}
               <Button size="sm" variant="secondary" onClick={() => startEdit(offer)}>
                 {L('عدّل', 'Edit')}
               </Button>

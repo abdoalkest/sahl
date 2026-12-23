@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { PasswordReveal } from '../../components/ui/PasswordReveal';
 import { Link } from 'react-router-dom';
 import { Button, Input } from '../../components/ui/primitives';
 import { useLocale } from '../../i18n/LocaleContext';
@@ -54,8 +55,14 @@ export function ForgotPasswordPage() {
         <div className="auth__notice" role="status">
           <p>
             {tx([
-              'لو البريد ده عليه حساب، الكود اتبعت. لو مفيش مزود بريد متوصل في النسخة المحلية، الكود بيظهر في سجل الخدمة.',
-              'If that email has an account, a code was issued. With no mail provider connected in this local build, the code appears in the service log.',
+              'لو البريد ده عليه حساب، طلع له كود صالح ١٠ دقايق.',
+              'If that email has an account, a code is waiting for it and it lasts ten minutes.',
+            ])}
+          </p>
+          <p className="auth__aside">
+            {tx([
+              'المكتب لسه موصّلش خدمة بريد، فالكود بيتطبع عند المكتب — كلّمهم وهيدوهولك.',
+              'The desk has no mail service connected yet, so the code is printed at the desk — ask them for it.',
             ])}
           </p>
           <Button variant="secondary" to="/reset-password">
@@ -76,6 +83,7 @@ export function ForgotPasswordPage() {
 }
 
 export function ResetPasswordPage() {
+  const [showPassword, setShowPassword] = useState(false);
   const { locale } = useLocale();
   const tx = (value: Copy) => value[locale === 'ar' ? 0 : 1];
   const [done, setDone] = useState(false);
@@ -147,11 +155,12 @@ export function ResetPasswordPage() {
           />
           <Input
             name="password"
-            type="password"
+            type={showPassword ? 'text' : 'password'}
             label={tx(['كلمة السر الجديدة', 'New password'])}
             hint={tx(['٨ حروف على الأقل، فيها حرف ورقم.', 'At least 8 characters, with a letter and a number.'])}
             autoComplete="new-password"
             required
+            trailing={<PasswordReveal shown={showPassword} onToggle={() => setShowPassword((value) => !value)} />}
           />
           <FormError message={error} />
           <Button type="submit" block loading={busy}>

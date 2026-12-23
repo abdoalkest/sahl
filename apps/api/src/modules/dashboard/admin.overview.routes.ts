@@ -181,7 +181,16 @@ adminOverviewRouter.get(
     };
 
     if (req.query.format === 'csv') {
-      const line = (cells: (string | number)[]) => cells.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',');
+      /* A cell that starts with = + - @ is a formula to a spreadsheet, so it is
+         prefixed with a quote: today's cells are numbers and fixed words, and
+         the day a name lands in this file it is already safe (review, 22 Dec
+         2026). */
+      const cellText = (cell: string | number) => {
+        const text = String(cell);
+        const risky = /^[=+\-@\t\r]/.test(text);
+        return `"${(risky ? `'${text}` : text).replace(/"/g, '""')}"`;
+      };
+      const line = (cells: (string | number)[]) => cells.map(cellText).join(',');
       const rows = [
         line(['section', 'key', 'orders', 'amount']),
         line(['orders', 'all counted', orderCount, orderValue.toFixed(2)]),

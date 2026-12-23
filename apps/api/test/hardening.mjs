@@ -231,6 +231,38 @@ try {
     const first = await call(otherToken, `/verification/requests/${otherRequest.id}/documents/NATIONAL_ID_FRONT`, 'PUT', null, { raw: { type: 'image/png', bytes: png } });
     check('another account still uploads', first.status === 201, String(first.status));
   }
+
+  /* --------------------------- SEC-15 under concurrency: the cap is a lock */
+  {
+    const racer = await person('PROPERTY_OWNER');
+    const request = await prisma.verificationRequest.create({
+      data: { userId: racer, role: 'PROPERTY_OWNER', status: 'NOT_SUBMITTED' },
+      select: { id: true },
+    });
+    made.requests.push(request.id);
+    const token = await sessionFor(racer);
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    /* Twenty-five uploads at once: a read-then-write let every one of them see
+       the same total and all pass. The account's row lock decides. */
+    const answers = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        call(token, `/verification/requests/${request.id}/documents/NATIONAL_ID_FRONT`, 'PUT', null, { raw: { type: 'image/png', bytes: png } }),
+      ),
+    );
+    const accepted = answers.filter((answer) => answer.status === 201).length;
+    const refused = answers.filter((answer) => answer.status === 429).length;
+    console.log('status spread:', JSON.stringify(answers.reduce((acc, a) => ({ ...acc, [a.status]: (acc[a.status] ?? 0) + 1 }), {})), JSON.stringify(answers.find((a) => a.status !== 201 && a.status !== 429)?.body?.error ?? null).slice(0, 200));
+    /* The contract is the ceiling, not an exact count: under contention one
+       request may be told to come back later even though a slot was free, and
+       that is the safe direction. What must never happen is twenty-one rows. */
+    check('twenty-five at once never store more than twenty', accepted <= 20, `accepted ${accepted}`);
+    check('every one of them gets an answer', accepted + refused === 25, `accepted ${accepted}, refused ${refused}`);
+    const stored = await prisma.verificationDocument.count({ where: { verificationRequestId: request.id } });
+    check('the table holds what was accepted, never more than twenty', stored === accepted && stored <= 20, `${stored} rows, ${accepted} accepted`);
+  }
 } finally {
   await prisma.verificationDocument.deleteMany({ where: { verificationRequestId: { in: made.requests } } }).catch(() => {});
   await prisma.verificationRequest.deleteMany({ where: { id: { in: made.requests } } }).catch(() => {});

@@ -18,7 +18,9 @@ const propertyInput = z.object({
   propertyType: z.enum(['FULL_APARTMENT', 'ROOM', 'SHARED_HOUSING']),
   addressLine: z.string().trim().min(4).max(200),
   area: z.string().trim().min(2).max(80),
-  monthlyRent: z.string().regex(/^\d{1,7}(\.\d{1,2})?$/),
+  /* A rent of zero, a seat for zero, an entry for zero: a zero is a missing
+     number, not a cheap one (review, 22 Dec 2026). */
+  monthlyRent: z.string().regex(/^\d{1,7}(\.\d{1,2})?$/).refine((value) => Number(value) > 0, 'The rent has to be more than zero.'),
   rooms: z.coerce.number().int().min(1).max(20),
   furnishing: z.enum(['FURNISHED', 'SEMI_FURNISHED', 'UNFURNISHED']),
 });
@@ -133,13 +135,24 @@ providerRouter.post(
       ? await prisma.property.findFirst({ where: { id: String(req.params.propertyId), ownerProfileId: profile.id } })
       : null;
     if (!property) throw HttpError.notFound('That listing does not exist.');
-    // The gate: no verified owner, no published listing, whatever the client asks.
+    // The gate: no verified owner, no listing sent for review, whatever the client asks.
     await assertMayPublish(userId, req.auth!.role);
-    const published = await prisma.property.update({
+    /* A unit with no photo used to reach the desk and pass: the review card
+       said "0 صورة" and the listing went live with an empty frame on every
+       card. The photo comes first, and the answer says what is missing. */
+    const photos = await prisma.propertyImage.count({ where: { propertyId: property.id } });
+    if (photos < 2) {
+      throw new HttpError(409, 'PHOTO_REQUIRED', 'A unit needs at least two photos before the desk can review it.', { photos, needed: 2 });
+    }
+    /* Sending a unit for review is not publishing it. The desk decides what
+       students see — the product says so on the owner's own page — so this
+       moves a draft into the queue and the desk's approval is what puts it on
+       the site (review, 22 Dec 2026). */
+    const sent = await prisma.property.update({
       where: { id: property.id },
-      data: { status: 'AVAILABLE', publishedAt: new Date() },
+      data: { status: 'PENDING_REVIEW' },
     });
-    sendData(res, { property: { id: published.id, status: published.status, publishedAt: published.publishedAt } });
+    sendData(res, { property: { id: sent.id, status: sent.status } });
   }),
 );
 
@@ -151,7 +164,7 @@ const tripInput = z.object({
   destinationLabel: z.string().trim().min(2).max(120),
   departAt: z.string().trim().min(10),
   seatsTotal: z.coerce.number().int().min(1).max(8),
-  seatPrice: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/),
+  seatPrice: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/).refine((value) => Number(value) > 0, 'A seat has to cost something.'),
   description: z.string().trim().max(400).optional(),
   vehicle: z
     .object({
@@ -161,6 +174,7 @@ const tripInput = z.object({
       plateNumber: z.string().trim().min(3).max(20),
       color: z.enum(VEHICLE_COLORS).optional(),
       seats: z.coerce.number().int().min(1).max(8),
+      photoUrl: z.string().trim().url().max(500).optional(),
     })
     .optional(),
 });
@@ -183,6 +197,7 @@ const vehicleInput = z
     plateNumber: z.string().trim().min(3).max(20),
     color: z.enum(VEHICLE_COLORS).nullish(),
     seats: z.coerce.number().int().min(1).max(20),
+    photoUrl: z.string().trim().url().max(500).nullish(),
   })
   .strict();
 
@@ -240,8 +255,9 @@ providerRouter.post(
         plateNumber: input.plateNumber,
         color: input.color ?? null,
         seats: input.seats,
+        photoUrl: input.photoUrl ?? null,
       },
-      select: { id: true, make: true, model: true, year: true, plateNumber: true, color: true, seats: true, status: true },
+      select: { id: true, make: true, model: true, year: true, plateNumber: true, color: true, seats: true, photoUrl: true, status: true },
     });
     await prisma.auditLog.create({
       data: {
@@ -304,9 +320,10 @@ providerRouter.patch(
         ...(input.plateNumber !== undefined ? { plateNumber: input.plateNumber } : {}),
         ...(input.color !== undefined ? { color: input.color ?? null } : {}),
         ...(input.seats !== undefined ? { seats: input.seats } : {}),
+        ...(input.photoUrl !== undefined ? { photoUrl: input.photoUrl ?? null } : {}),
         ...(identityChanged ? { status: 'PENDING_REVIEW' as const } : {}),
       },
-      select: { id: true, make: true, model: true, year: true, plateNumber: true, color: true, seats: true, status: true },
+      select: { id: true, make: true, model: true, year: true, plateNumber: true, color: true, seats: true, photoUrl: true, status: true },
     });
     if (identityChanged) {
       await prisma.auditLog.create({
@@ -336,6 +353,10 @@ providerRouter.post(
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
     const userId = req.auth!.userId;
+    /* A driver who cannot publish must not leave a draft behind either: the
+       screen writes the trip and then publishes it, so without this check a
+       missing photo produced an empty ride row on every press (22 Dec 2026). */
+    await assertMayPublish(userId, req.auth!.role);
     const departAt = new Date(input.departAt);
     if (Number.isNaN(departAt.getTime())) throw HttpError.validation([]);
     if (departAt.getTime() < Date.now() + 15 * 60_000) {
@@ -348,7 +369,19 @@ providerRouter.post(
       create: { userId },
     });
 
-    let vehicleId = (await prisma.vehicle.findFirst({ where: { driverProfileId: profile.id }, select: { id: true } }))?.id ?? null;
+    /* The car the driver picked, not whichever row comes first: a driver with
+       two cars was publishing every ride on the older one (review, 22 Dec 2026). */
+    const askedVehicleId = typeof req.body?.vehicleId === 'string' ? req.body.vehicleId : null;
+    if (askedVehicleId) {
+      const chosen = await prisma.vehicle.findFirst({
+        where: { id: askedVehicleId, driverProfileId: profile.id },
+        select: { id: true },
+      });
+      if (!chosen) throw HttpError.notFound('That car is not yours.');
+      (req as unknown as { chosenVehicleId?: string }).chosenVehicleId = chosen.id;
+    }
+    const pickedId = (req as unknown as { chosenVehicleId?: string }).chosenVehicleId ?? null;
+    let vehicleId = pickedId ?? (await prisma.vehicle.findFirst({ where: { driverProfileId: profile.id }, select: { id: true } }))?.id ?? null;
     if (!vehicleId) {
       if (!input.vehicle) {
         throw new HttpError(409, 'CONFLICT', 'Add the car that will run this trip first.');
@@ -364,10 +397,21 @@ providerRouter.post(
           plateNumber: input.vehicle.plateNumber,
           color: input.vehicle.color ?? null,
           seats: input.vehicle.seats,
+          photoUrl: input.vehicle.photoUrl ?? null,
         },
         select: { id: true },
       });
       vehicleId = vehicle.id;
+    }
+
+    /* A ride with no picture of the car is a plate number and a promise. The
+       owner wants the car shown on every ride, so the gate is here, on the
+       server, and the answer says what is missing (22 Dec 2026). */
+    const photo = await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicleId }, select: { photoUrl: true } });
+    if (!photo.photoUrl) {
+      throw new HttpError(409, 'PHOTO_REQUIRED', 'Add a photo of the car before publishing a ride.', {
+        field: 'vehiclePhoto',
+      });
     }
 
     /* A trip cannot sell more seats than the car has. The check is here and
@@ -625,6 +669,7 @@ const studySpotInput = z
     priceFrom: z
       .string()
       .regex(/^\d{1,6}(\.\d{1,2})?$/)
+      .refine((value) => Number(value) > 0, 'The entry price has to be more than zero.')
       .nullish(),
     priceNote: z.string().trim().max(120).nullish(),
     amenities: z.array(z.string().trim().min(1).max(30)).max(20).optional(),
@@ -667,6 +712,8 @@ providerRouter.get(
 
 providerRouter.post(
   '/study-spots',
+  /* Drafting stays open to any owner: a draft is invisible, and the gate that
+     matters is on publishing. Gating the draft too only added friction. */
   requireAuth,
   requireRole('PROPERTY_OWNER'),
   asyncHandler(async (req, res) => {
@@ -704,6 +751,44 @@ providerRouter.post(
       },
     });
     sendData(res, { spot }, 201);
+  }),
+);
+
+/* A study place was saved as a draft and nothing could ever publish it: the
+   desk had no route for it either, so the feature ended at a draft nobody
+   could see. Publishing is the owner's, behind the same gate as a unit. */
+providerRouter.post(
+  '/study-spots/:spotId/publish',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  requireApprovedProvider,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const current = await prisma.studySpot.findFirst({
+      where: { id: String(req.params.spotId), ownerId: req.auth!.userId },
+      select: { id: true, name: true, status: true, images: { select: { id: true } } },
+    });
+    if (!current) throw new HttpError(404, 'NOT_FOUND', 'That place is not on your account.');
+    if (current.images.length === 0) {
+      throw new HttpError(409, 'PHOTO_REQUIRED', 'Add a photo of the place before you publish it.');
+    }
+    const spot = await prisma.studySpot.update({
+      where: { id: current.id },
+      data: { status: 'PUBLISHED' },
+      select: { id: true, status: true },
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.auth!.userId,
+        action: 'STUDY_SPOT_PUBLISHED',
+        entityType: 'StudySpot',
+        entityId: spot.id,
+        before: { status: current.status },
+        after: { status: spot.status },
+      },
+    });
+    sendData(res, { spot });
   }),
 );
 
@@ -765,5 +850,83 @@ providerRouter.patch(
     sendData(res, {
       spot: { ...spot, priceFrom: spot.priceFrom ? spot.priceFrom.toFixed(2) : null, images: spot.images.map((image) => image.url) },
     });
+  }),
+);
+
+/* ------------------------------------------------------- viewing slots */
+/* The owner opens times they are willing to show the place; a student books
+   one. A viewing is then an appointment two people agreed on, not a wish the
+   student typed into a free field (owner, 23 Dec 2026). */
+
+const slotInput = z.object({
+  startsAt: z.string().datetime({ offset: true }),
+  endsAt: z.string().datetime({ offset: true }),
+});
+
+providerRouter.get(
+  '/properties/:propertyId/viewings',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
+    const slots = await prisma.viewingSlot.findMany({
+      where: { propertyId: property.id },
+      orderBy: { startsAt: 'asc' },
+      include: {
+        requests: {
+          select: { id: true, reference: true, status: true, student: { select: { fullName: true } } },
+        },
+      },
+    });
+    sendData(res, {
+      slots: slots.map((slot) => ({
+        id: slot.id,
+        startsAt: slot.startsAt.toISOString(),
+        endsAt: slot.endsAt.toISOString(),
+        status: slot.status,
+        requests: slot.requests,
+      })),
+    });
+  }),
+);
+
+providerRouter.post(
+  '/properties/:propertyId/viewings',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const parsed = slotInput.safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const { prisma, property } = await ownedProperty(req, String(req.params.propertyId));
+    const startsAt = new Date(parsed.data.startsAt);
+    const endsAt = new Date(parsed.data.endsAt);
+    if (endsAt.getTime() <= startsAt.getTime()) {
+      throw HttpError.validation([{ path: ['endsAt'], message: 'The slot has to end after it starts.' }]);
+    }
+    if (startsAt.getTime() < Date.now()) {
+      throw HttpError.validation([{ path: ['startsAt'], message: 'Pick a time that has not passed.' }]);
+    }
+    const slot = await prisma.viewingSlot.create({ data: { propertyId: property.id, startsAt, endsAt } });
+    sendData(res, { slot: { id: slot.id, startsAt: slot.startsAt.toISOString(), endsAt: slot.endsAt.toISOString(), status: slot.status } }, 201);
+  }),
+);
+
+providerRouter.delete(
+  '/viewings/:slotId',
+  requireAuth,
+  requireRole('PROPERTY_OWNER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const profile = await prisma.propertyOwnerProfile.findUnique({ where: { userId: req.auth!.userId } });
+    const slot = profile
+      ? await prisma.viewingSlot.findFirst({ where: { id: String(req.params.slotId), property: { ownerProfileId: profile.id } } })
+      : null;
+    if (!slot) throw HttpError.notFound('That slot does not exist.');
+    if (slot.status !== 'OPEN') {
+      throw new HttpError(409, 'CONFLICT', 'Someone has booked this time; answer their request instead of deleting it.');
+    }
+    await prisma.viewingSlot.delete({ where: { id: slot.id } });
+    sendData(res, { id: slot.id, deleted: true });
   }),
 );

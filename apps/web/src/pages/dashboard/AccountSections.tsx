@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { PasswordReveal } from '../../components/ui/PasswordReveal';
 import { ROLE_LABELS } from '@sahl/shared';
 import { Badge, Button, Input } from '../../components/ui/primitives';
 import { useLocale } from '../../i18n/LocaleContext';
@@ -23,11 +24,13 @@ export function AccountPanel() {
   const tx = (value: Copy) => value[locale === 'ar' ? 0 : 1];
   const { state } = useAuth();
   const [changing, setChanging] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   if (state.status !== 'signedIn') return null;
   const { user } = state.me;
-  const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+  const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     dateStyle: 'medium',
     timeZone: 'Africa/Cairo',
   });
@@ -99,11 +102,7 @@ export function AccountPanel() {
           <dt>{tx(['الموبايل', 'Mobile'])}</dt>
           <dd>
             <span dir="ltr">{user.phone}</span>{' '}
-            {user.phoneVerified ? (
-              <Badge tone="success">{tx(['مؤكد', 'Confirmed'])}</Badge>
-            ) : (
-              <Badge tone="warning">{tx(['مش مؤكد', 'Not confirmed'])}</Badge>
-            )}
+            <span className="sahl-muted">{tx(['بيانات تواصل', 'Contact only'])}</span>
           </dd>
         </div>
         <div>
@@ -116,7 +115,7 @@ export function AccountPanel() {
         </div>
       </dl>
 
-      {(!user.emailVerified || (user.role !== 'STUDENT' && !user.phoneVerified)) && (
+      {!user.emailVerified && (
         <p className="sahl-inline-note">
           <Badge tone="warning" dot>
             {tx(['فيه بيانات مش مؤكدة', 'Something is not confirmed yet'])}
@@ -128,21 +127,23 @@ export function AccountPanel() {
       )}
 
       {changing && (
-        <form className="sahl-inline-form" onSubmit={changePassword}>
+        <form className="sahl-inline-form" onSubmit={changePassword} noValidate>
           <Input
             name="currentPassword"
-            type="password"
+            type={showCurrent ? 'text' : 'password'}
             label={tx(['كلمة السر الحالية', 'Current password'])}
             autoComplete="current-password"
             required
+            trailing={<PasswordReveal shown={showCurrent} onToggle={() => setShowCurrent((value) => !value)} />}
           />
           <Input
             name="password"
-            type="password"
+            type={showNew ? 'text' : 'password'}
             label={tx(['كلمة السر الجديدة', 'New password'])}
             hint={tx(['٨ حروف على الأقل، فيها حرف ورقم.', 'At least 8 characters, with a letter and a number.'])}
             autoComplete="new-password"
             required
+            trailing={<PasswordReveal shown={showNew} onToggle={() => setShowNew((value) => !value)} />}
           />
           <div className="sahl-inline-form__actions">
             <Button type="submit" loading={busy}>
@@ -221,7 +222,7 @@ export function SessionsPanel() {
   const { state, refresh } = useAuth();
   const [busy, setBusy] = useState(false);
   if (state.status !== 'signedIn') return null;
-  const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+  const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'Africa/Cairo',

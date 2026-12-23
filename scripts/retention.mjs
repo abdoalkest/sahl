@@ -161,7 +161,6 @@ const RULES = [
 
 const FOREVER = [
   'orders and their items',
-  'reservations',
   'ride bookings',
   'cafe codes',
   'payment and fee records',

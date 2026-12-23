@@ -207,6 +207,24 @@ outcome.
 معاينة الأول قبل ما يروح production. المعاينات نفسها بقت شغالة (السقف اليومي
 اتشال) وبتبني في ~٢٠ ثانية.
 
+## توصيل نشر الـAPI: `apps/api` بيتثبّت لوحده
+
+فيرسل بيثبّت `apps/api` لوحده من غير جذر الـmonorepo، فمرجع الـworkspace
+`@sahl/shared` مش بيتلاقى هناك والتثبيت بيفشل. الحل اللي اتطبّق:
+
+- نسخة من `packages/shared` جوه `apps/api/shared`، و`packages/shared` فضل هو
+  المصدر: أي تعديل فيه بيتنسخ تاني بـ`cp -r packages/shared/src packages/shared/package.json packages/shared/tsconfig.json apps/api/shared/`.
+- `apps/api/package.json`: `"@sahl/shared": "file:./shared"`.
+- `apps/api/vercel.json`: `builds` + `routes` القديمة، مدخل واحد
+  `api/index.js` بـ`@vercel/node`، وبيدخّل معاه `dist/**` و`prisma/**`
+  و`node_modules/.prisma/client/**` و`node_modules/@prisma/client/**`.
+- `apps/api/api/index.js` بيستورد `../dist/server.cjs`، والملف ده ناتج
+  `npm run build:cjs`. **لازم يتبني قبل النشر**، وأي تعديل في الـAPI بعده
+  محتاج إعادة بناء وإلا النشر بيشيل نسخة قديمة.
+
+`dist/` في `.gitignore`، فـ`dist/server.cjs` متعمول له commit بالقوة عن قصد:
+الـ`builds` القديمة مش بتشغّل `buildCommand`، فلو الملف مش موجود النشر بيفشل.
+
 ## الاختبارات بتكتب في قاعدة `test` مش في قاعدة التطوير
 
 `npm test` بيشغّل اختبارات بتعمل صفوف حقيقية: تسجيل حساب، حجز مقعد، طلب أكل.

@@ -105,7 +105,7 @@ try {
   });
   const profile = await prisma.driverProfile.create({ data: { userId: driver }, select: { id: true } });
   const car = await prisma.vehicle.create({
-    data: { driverProfileId: profile.id, make: 'تويوتا', model: 'ياريس', plateNumber: `E${tag}`, seats: 4, status: 'VERIFIED' },
+    data: { driverProfileId: profile.id, make: 'تويوتا', model: 'ياريس', plateNumber: `E${tag}`, photoUrl: 'https://example.invalid/car.png', seats: 4, status: 'VERIFIED' },
     select: { id: true },
   });
   const trip = await prisma.rideTrip.create({
@@ -189,7 +189,7 @@ try {
   });
   const unconfirmedProfile = await prisma.driverProfile.create({ data: { userId: unconfirmed }, select: { id: true } });
   const unconfirmedCar = await prisma.vehicle.create({
-    data: { driverProfileId: unconfirmedProfile.id, make: 'فيات', model: 'تيبو', plateNumber: `U${tag}`, seats: 4, status: 'VERIFIED' },
+    data: { driverProfileId: unconfirmedProfile.id, make: 'فيات', model: 'تيبو', plateNumber: `U${tag}`, photoUrl: 'https://example.invalid/car.png', seats: 4, status: 'VERIFIED' },
     select: { id: true },
   });
   const tokenUnconfirmed = await sessionFor(unconfirmed);

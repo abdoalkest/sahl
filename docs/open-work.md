@@ -24,13 +24,6 @@ the terms and privacy text.
   the web app ships with, so no page is ever blank, and a written page replaces
   the default rather than sitting above it. `apps/api/test/pages.mjs`: 11 cases.
 
-- **Restaurant tables.** The owner sets the tables and each one's chairs
-  (`GET/PUT /provider/restaurant/tables`), the reservation check reads those
-  rows instead of a fixed number, and the check plus the booking that uses it
-  run inside one transaction holding a per-restaurant advisory lock, so two
-  students asking for the last table cannot both get it.
-  `apps/api/test/tables.mjs` covers 14 cases including that race.
-
 - **Image management.** `POST /provider/images` takes a JPEG, PNG or WebP up to
   3 MB as the raw body, checks the leading bytes against the declared type, and
   keeps the bytes in `image_assets` so a deploy cannot lose them;

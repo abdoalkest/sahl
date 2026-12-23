@@ -391,6 +391,22 @@
   cursor: default;
   opacity: 0.45;
 }
+.day__choicego {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  padding: 0.6rem 1.1rem;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--day-ink);
+  background: var(--day-ink);
+  color: var(--day-paper, #fff);
+  text-decoration: none;
+}
+
 .day__choicecancel {
   font: inherit;
   font-size: var(--text-sm);
@@ -437,4 +453,127 @@
 }
 @media (min-width: 720px) {
   .day__choicepair { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+
+/* ---------------------------- the student's day on a phone, fixed */
+/* The section bar scrolls sideways: no clipped last item, no grey scrollbar
+   under it, and only the active link carries the green line (owner, 23 Dec 2026). */
+@media (max-width: 859px) {
+  .day__nav {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding-inline-end: 10px;
+    scroll-padding-inline: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .day__nav::-webkit-scrollbar { display: none; height: 0; }
+  .day__navlink { padding-block: 2px; }
+}
+
+/* The head on a phone: the mark and the two icons on one line, the sections on
+   the next, and the language and sign-out beside them instead of fighting the
+   account name for the same row. */
+@media (max-width: 560px) {
+  .day__top {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding-block: 10px 6px;
+  }
+  .day__top > a:first-child { order: 1; }
+  .day__topside { order: 2; gap: 8px; }
+  .day__nav { order: 3; }
+  .day__account span { max-width: 88px; }
+  .day__signout { font-size: 0.78rem; }
+}
+
+/* A phone does not need a 50px greeting gap: the card the student came for
+   starts sooner. */
+@media (max-width: 640px) {
+  .day__hello { margin-block-end: 0.9rem; }
+  .day__body { padding-block-start: 1.1rem; }
+}
+
+/* On the dark band the label is light, not orange: orange on dark green was the
+   least readable line on the page (owner, 23 Dec 2026). */
+.day__anchor .day__anchorlabel,
+.day__anchor .day__anchorlabel-sm { color: #cfe8dc; }
+
+/* The money figure is a figure, not a headline. */
+.day__moneyfig { font-size: clamp(1.9rem, 8vw, 2.6rem); }
+@media (min-width: 1024px) { .day__moneyfig { font-size: clamp(2.2rem, 3vw, 2.8rem); } }
+
+/* The head on a phone, in three ordered parts: the mark and the two icons, the
+   sections, then the language and sign-out at the end of that row. */
+.day__topctl { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; }
+@media (max-width: 560px) {
+  .day__top > a:first-child { order: 1; }
+  .day__topside { order: 2; }
+  .day__nav { order: 3; flex: 1 1 auto; min-inline-size: 0; }
+  .day__topctl { order: 4; gap: 6px; }
+  .day__signout { font-size: 0.76rem; }
+}
+@media (min-width: 561px) {
+  .day__topctl { order: 0; }
+}
+/* A scrolling row shows its cut edge as "there is more", not as a broken item:
+   a short fade on the reading end, and nothing else. */
+@media (max-width: 859px) {
+  .day__nav {
+    mask-image: linear-gradient(to left, transparent 0, #000 14px);
+    -webkit-mask-image: linear-gradient(to left, transparent 0, #000 14px);
+  }
+  :root[lang='en'] .day__nav {
+    mask-image: linear-gradient(to right, transparent 0, #000 14px);
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px);
+  }
+}
+
+/* ---- the student's day on a phone: the hotfix the owner asked for */
+@media (max-width: 640px) {
+  /* The greeting is a greeting, not a headline: one line at 24px, and it may
+     wrap once rather than break a name in half. */
+  .day__hello {
+    font-size: 1.5rem;
+    line-height: 1.35;
+    margin-block: 0.2rem 0.8rem;
+    overflow-wrap: anywhere;
+  }
+  .day__date { font-size: 0.72rem; }
+  /* The dark band hugs its words instead of holding a screenful of padding. */
+  .day__anchor { padding-block: 1.15rem; gap: 0.25rem; }
+  .day__time { font-size: clamp(2.2rem, 13vw, 3.4rem); }
+  .day__time--none { font-size: 1.5rem; }
+  /* The money figure is a figure: 32px at most, and the page ends with room to
+     scroll past it. */
+  .day__moneyfig { font-size: 2rem; line-height: 1.1; }
+  .day__body { padding-block-end: 80px; }
+  /* No stray rules: the last row of the day has no line under it. */
+  .day__item { padding-block: 0.85rem; }
+  .day__item:last-child { border-block-end: 0; }
+}
+
+/* The sections bar: a smooth sideways scroll with nothing cut, no visible
+   scrollbar, and the active item in green type rather than a filled block. */
+@media (max-width: 859px) {
+  .day__nav { padding-inline: 4px; gap: 14px; }
+  .day__navlink.is-active,
+  .day__navlink[aria-current='page'] { color: var(--color-primary); font-weight: 600; }
+}
+
+/* Six short names across a 360px phone: every item whole, nothing cut, no
+   sideways scroll needed at all. */
+.day__navshort { display: none; }
+@media (max-width: 480px) {
+  .day__nav {
+    gap: 12px;
+    padding-inline: 16px;
+    overflow-x: visible;
+    mask-image: none;
+    -webkit-mask-image: none;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+  .day__navlong { display: none; }
+  .day__navshort { display: inline; }
+  .day__navlink { font-size: 13px; white-space: nowrap; }
 }

@@ -24,11 +24,21 @@ type LocaleContextValue = {
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
-const STORAGE_KEY = 'sahl.locale';
+/* A new key on purpose: the old one was written on every visit, so an English
+   default from before the switch looked like a choice the reader had made and
+   kept them on English for good (owner, 23 Dec 2026). */
+const STORAGE_KEY = 'sahl.locale.v2';
 
+/* The site opens in English: the owner reads it in English and finds it the
+   better-looking of the two (22 Dec 2026). A visitor who switches to Arabic
+   keeps it — the choice is stored — and Arabic stays a full language, not a
+   translation of the screen. */
 function readStoredLocale(): Locale {
-  if (typeof window === 'undefined') return 'ar';
+  if (typeof window === 'undefined') return 'en';
   const stored = window.localStorage.getItem(STORAGE_KEY);
+  /* The site speaks Arabic until the reader chooses otherwise. A visitor whose
+     browser is in English used to land on an English site and had to switch
+     back; the saved choice still wins (owner, 23 Dec 2026). */
   return stored === 'en' || stored === 'ar' ? stored : 'ar';
 }
 
@@ -38,17 +48,38 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   // The document element carries the language and direction, so every logical
   // property in CSS resolves for the whole tree at once.
+  /* The document element carries the language and direction, so every logical
+     property in CSS resolves for the whole tree at once. Nothing is written to
+     storage here: a visit is not a choice. */
   useEffect(() => {
     const root = document.documentElement;
     root.lang = locale;
     root.dir = direction;
-    window.localStorage.setItem(STORAGE_KEY, locale);
   }, [locale, direction]);
 
-  const setLocale = useCallback((next: Locale) => setLocaleState(next), []);
+  const remember = useCallback((next: Locale) => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Private mode: the choice lasts for the visit.
+    }
+  }, []);
+
+  const setLocale = useCallback(
+    (next: Locale) => {
+      remember(next);
+      setLocaleState(next);
+    },
+    [remember],
+  );
   const toggleLocale = useCallback(
-    () => setLocaleState((current) => (current === 'ar' ? 'en' : 'ar')),
-    [],
+    () =>
+      setLocaleState((current) => {
+        const next = current === 'ar' ? 'en' : 'ar';
+        remember(next);
+        return next;
+      }),
+    [remember],
   );
 
   const value = useMemo<LocaleContextValue>(

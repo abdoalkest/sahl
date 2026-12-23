@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SafeImage } from '../../components/ui/SafeImage';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SERVICE_BY_KEY, type CatalogRecord, type ServiceKey } from '@sahl/shared';
 import { ArrowForwardIcon, MapPinIcon } from '../../components/icons';
@@ -98,7 +99,7 @@ export function SearchPage() {
                       to={`${def.path}/${item.id}`}
                       className={`catalog__tile result-card${item.images[0] ? '' : ' result-card--notext'}`}
                     >
-                      {item.images[0] ? <img src={item.images[0]} alt="" loading="lazy" className="result-card__media" /> : null}
+                      {item.images[0] ? <SafeImage src={item.images[0]} alt="" className="result-card__media" /> : null}
                       <div className="result-card__body">
                         <h3 className="result-card__title">
                           {group.service === 'transport'

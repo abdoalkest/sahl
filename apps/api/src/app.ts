@@ -11,19 +11,24 @@ import { publicRouter } from './modules/public/public.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { adminVerificationRouter, verificationRouter } from './modules/verification/verification.routes.js';
 import { providerRouter } from './modules/provider/provider.routes.js';
+import { providerComplaintsRouter } from './modules/provider/complaints.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { accountRouter } from './modules/account/account.routes.js';
 import { providerDashboardRouter } from './modules/dashboard/provider.dashboard.routes.js';
 import { adminOverviewRouter } from './modules/dashboard/admin.overview.routes.js';
 import { adminPhoneRouter } from './modules/dashboard/admin.phone.routes.js';
 import { adminOffersRouter } from './modules/dashboard/admin.offers.routes.js';
+import { adminReportsRouter } from './modules/dashboard/admin.reports.routes.js';
+import { meReportsRouter } from './modules/dashboard/me.reports.routes.js';
+import { meLedgerRouter } from './modules/dashboard/me.ledger.routes.js';
+import { serviceRouter } from './modules/service/service.routes.js';
 import { providerOffersRouter } from './modules/dashboard/provider.offers.routes.js';
 import { cafeAdminRouter, cafeProviderRouter, cafeStudentRouter } from './modules/dashboard/cafe.routes.js';
 import { previewRouter } from './modules/dashboard/preview.routes.js';
 import { bookingRouter } from './modules/booking/booking.routes.js';
 import { favoritesRouter } from './modules/booking/favorites.routes.js';
 import { housingChatRouter } from './modules/booking/housing-chat.routes.js';
-import { adminReviewsRouter, publicReviewsRouter, reviewsRouter } from './modules/booking/reviews.routes.js';
+import { adminReviewsRouter, providerReviewsRouter, publicReviewsRouter, reviewsRouter } from './modules/booking/reviews.routes.js';
 import { inboxRouter, ownerInboxRouter } from './modules/dashboard/inbox.routes.js';
 import { providerImagesRouter } from './modules/provider/images.routes.js';
 import { adminPagesRouter, publicPagesRouter } from './modules/content/pages.routes.js';
@@ -31,6 +36,8 @@ import { aiRouter } from './modules/ai/ai.routes.js';
 import { adminComplaintRouter, complaintRouter } from './modules/complaints/complaint.routes.js';
 import { studentOptionsRouter } from './modules/booking/student-options.routes.js';
 import { adminUsersRouter } from './modules/dashboard/admin.users.routes.js';
+import { adminCatalogRouter } from './modules/dashboard/admin.catalog.routes.js';
+import { adminChartsRouter, restaurantChartsRouter } from './modules/dashboard/charts.routes.js';
 import { attachAuth, refusePreviewWrites } from './middleware/auth.js';
 import { sameOriginOnly } from './middleware/same-origin.js';
 import { csrfProtection } from './middleware/csrf.js';
@@ -89,6 +96,16 @@ export function createApp(): Express {
   app.use('/api/v1/admin', adminOverviewRouter);
   app.use('/api/v1/admin', adminPhoneRouter);
   app.use('/api/v1/admin', adminOffersRouter);
+  app.use('/api/v1/admin', adminReportsRouter);
+  /* The assistant answers a guest too, so it is mounted above the routers that
+     put a sign-in in front of every path they see. Below them it was asked for
+     a session it does not need and refused with 401 (deploy review, 23 Dec
+     2026). */
+  app.use('/api/v1', aiRouter);
+  app.use('/api/v1', meReportsRouter);
+  app.use('/api/v1', meLedgerRouter);
+  app.use('/api/v1', serviceRouter);
+  app.use('/api/v1/provider', providerComplaintsRouter);
   app.use('/api/v1/provider', providerRouter);
   app.use('/api/v1/provider', providerDashboardRouter);
   app.use('/api/v1/provider', providerOffersRouter);
@@ -98,6 +115,7 @@ export function createApp(): Express {
   app.use('/api/v1', favoritesRouter);
   app.use('/api/v1', housingChatRouter);
   app.use('/api/v1', reviewsRouter);
+  app.use('/api/v1', providerReviewsRouter);
   app.use('/api/v1/public', publicReviewsRouter);
   app.use('/api/v1/admin', adminReviewsRouter);
   app.use('/api/v1/admin', inboxRouter);
@@ -105,10 +123,12 @@ export function createApp(): Express {
   app.use('/api/v1/provider', ownerInboxRouter);
   app.use('/api/v1/provider', providerImagesRouter);
   app.use('/api/v1', bookingRouter);
-  app.use('/api/v1', aiRouter);
   app.use('/api/v1', complaintRouter);
   app.use('/api/v1', studentOptionsRouter);
   app.use('/api/v1/admin', adminUsersRouter);
+  app.use('/api/v1/admin', adminCatalogRouter);
+  app.use('/api/v1/admin', adminChartsRouter);
+  app.use('/api/v1/provider/restaurant', restaurantChartsRouter);
   app.use('/api/v1/admin', adminComplaintRouter);
   app.use('/api/v1/me', dashboardRouter);
   app.use('/api/v1/me', accountRouter);

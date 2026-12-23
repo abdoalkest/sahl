@@ -10,7 +10,6 @@ export type Lifecycle =
   | 'RIDE_BOOKING'
   | 'HOUSING_REQUEST'
   | 'ORDER'
-  | 'RESERVATION'
   | 'PAYMENT';
 
 const RIDE_BOOKING: Record<string, string[]> = {
@@ -23,35 +22,35 @@ const RIDE_BOOKING: Record<string, string[]> = {
   NO_SHOW: [],
 };
 
+/* A housing request is a conversation with a place at the end of it: the student
+   asks, the owner answers, the student confirms, and the unit is held. Either
+   side can step out before the confirmation (owner, 23 Dec 2026). */
 const HOUSING_REQUEST: Record<string, string[]> = {
   SUBMITTED: ['VIEWED', 'ACCEPTED', 'DECLINED', 'WITHDRAWN'],
   VIEWED: ['ACCEPTED', 'DECLINED', 'WITHDRAWN'],
-  ACCEPTED: ['COMPLETED'],
+  ACCEPTED: ['CONFIRMED', 'WITHDRAWN', 'COMPLETED'],
+  CONFIRMED: ['COMPLETED'],
   DECLINED: [],
   WITHDRAWN: [],
   COMPLETED: [],
 };
 
+/* The order's stages, in order: placed, accepted, being prepared, picked up by
+   the driver, on the way, at the door, delivered. A stage never moves back and
+   none is skipped; cancelling stops being possible once the driver has the
+   food (owner, 23 Dec 2026). */
 const ORDER: Record<string, string[]> = {
-  NEW: ['ACCEPTED', 'PREPARING', 'CANCELLED'],
+  NEW: ['ACCEPTED', 'CANCELLED'],
   ACCEPTED: ['PREPARING', 'CANCELLED'],
   PREPARING: ['READY', 'CANCELLED'],
-  READY: ['OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED'],
-  OUT_FOR_DELIVERY: ['COMPLETED'],
+  /* READY hands over two ways: out to the door, or across the counter for a
+     pickup. The second one had no edge at all, so a pickup order could never be
+     finished (deploy review, 23 Dec 2026). */
+  READY: ['OUT_FOR_DELIVERY', 'COMPLETED'],
+  OUT_FOR_DELIVERY: ['ARRIVED'],
+  ARRIVED: ['COMPLETED'],
   COMPLETED: [],
   CANCELLED: [],
-};
-
-/* A table booking, in the words the ReservationStatus enum uses. */
-const RESERVATION: Record<string, string[]> = {
-  REQUESTED: ['CONFIRMED', 'DECLINED', 'CANCELLED_BY_STUDENT', 'CANCELLED_BY_RESTAURANT'],
-  CONFIRMED: ['SEATED', 'NO_SHOW', 'COMPLETED', 'CANCELLED_BY_STUDENT', 'CANCELLED_BY_RESTAURANT'],
-  SEATED: ['COMPLETED'],
-  DECLINED: [],
-  CANCELLED_BY_STUDENT: [],
-  CANCELLED_BY_RESTAURANT: [],
-  COMPLETED: [],
-  NO_SHOW: [],
 };
 
 const PAYMENT: Record<string, string[]> = {
@@ -65,7 +64,6 @@ const TABLES: Record<Lifecycle, Record<string, string[]>> = {
   RIDE_BOOKING,
   HOUSING_REQUEST,
   ORDER,
-  RESERVATION,
   PAYMENT,
 };
 

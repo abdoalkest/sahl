@@ -1,3 +1,6 @@
+import { placeLabel } from '../../lib/places';
+import { RoleReportsCard } from '../../components/dashboard/RoleReportsCard';
+import { ProviderComplaintsCard } from '../../components/dashboard/ProviderComplaintsCard';
 import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useAuth } from '../../auth/AuthContext';
@@ -6,6 +9,7 @@ import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { VehiclesPanel } from './VehiclesPanel';
 import { TRIP, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
+import { countLabel } from '../../lib/plural';
 
 export function DriverDashboardPage() {
   const { locale } = useLocale();
@@ -41,7 +45,7 @@ export function DriverDashboardPage() {
   const initials = fullName.trim().charAt(0) || 'س';
   const next = data?.rides[0] ?? null;
   const at = next ? clock(next.departAt, locale) : null;
-  const verification = data?.driver.verificationStatus ?? 'NOT_SUBMITTED';
+  const verification = data?.driver.verificationStatus ?? null;
 
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const [tripForm, setTripForm] = useState({
@@ -60,6 +64,9 @@ export function DriverDashboardPage() {
   const [saving, setSaving] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [askReasonFor, setAskReasonFor] = useState<string | null>(null);
+  /* The same reason box serves a no-show and a driver who cannot make the ride;
+     which one it is decides what the confirm button does. */
+  const [reasonMode, setReasonMode] = useState<'NO_SHOW' | 'CANCEL'>('NO_SHOW');
   const [reasonText, setReasonText] = useState('');
   const [answer, setAnswer] = useState<string | null>(null);
 
@@ -86,7 +93,7 @@ export function DriverDashboardPage() {
               ? L('اتسجلت الرحلة مكتملة.', 'Marked complete.')
               : decision === 'NO_SHOW'
                 ? L('اتسجل غياب، والطالب هيتبلغ.', 'Recorded as a no-show.')
-                : L('الرحلة اتلغت والكرسي رجع متاح.', 'Cancelled, and the seat is free again.'),
+                : L('الرحلة اتلغت، والكرسي بقى متاح تاني.', 'Cancelled, and the seat is free again.'),
       );
     } catch (error) {
       setAnswer(error instanceof ApiRequestError ? error.message : L('مقدرتش أنفذ الطلب', 'That did not go through'));
@@ -118,6 +125,12 @@ export function DriverDashboardPage() {
   const years = [new Date().getFullYear(), new Date().getFullYear() + 1];
 
   const publishTrip = async () => {
+    /* The route was never checked: a driver could publish a ride with no
+       "from" and no "to" and the students saw a blank trip. */
+    if (!tripForm.originLabel.trim() || !tripForm.destinationLabel.trim()) {
+      setTripNote(L('اكتب الرحلة من فين ولفين، عشان الطالب يعرف يركب منين.', 'Write where the ride leaves from and where it goes.'));
+      return;
+    }
     if (Number.isNaN(departAt.getTime()) || departAt.getTime() <= Date.now()) {
       setTripNote(L('اختار وقت بعد دلوقتي عشان الرحلة تظهر للطلبة.', 'Pick a time after now so the ride can be booked.'));
       return;
@@ -141,8 +154,18 @@ export function DriverDashboardPage() {
       const fresh = await api.driverDashboard();
       setState({ status: 'ready', data: fresh });
     } catch (error) {
+      /* The API answers in codes; the screen answers in Arabic. A driver who
+         cannot publish is told what is missing and who is holding it, instead
+         of reading an English sentence with nothing to do next. */
+      const code = error instanceof ApiRequestError ? error.code : null;
       setTripNote(
-        error instanceof ApiRequestError ? error.message : L('مش قادر أنشر الرحلة دلوقتي.', 'Could not publish that ride.'),
+        code === 'PROFILE_PHOTO_MISSING'
+            ? L('ارفع صورتك من صفحة حسابك الأول، وبعدها انشر.', 'Add your photo on the account page first, then publish.')
+            : code === 'VERIFICATION_REQUIRED'
+              ? L('توثيقك لسه ما اتعمدش. ابعت المستندات من صفحة التوثيق.', 'Your verification is not approved yet. Send the documents on the verification page.')
+              : error instanceof ApiRequestError
+                ? error.message
+                : L('مش قادر أنشر الرحلة دلوقتي.', 'Could not publish that ride.'),
       );
     } finally {
       setSaving(false);
@@ -159,12 +182,15 @@ export function DriverDashboardPage() {
           <>
             <span>{today(locale)}</span>
             {data.driver.vehicle && (
-              <span>
-                <b>{data.driver.vehicle.make} {data.driver.vehicle.model}</b>
+              <span dir="ltr">
+                {/* A car, a plate and a number: all Latin, so the line reads left
+                    to right whatever the page language is, and each part stands
+                    alone so nothing reorders around it (review, 23 Dec 2026). */}
+                <bdi><b>{data.driver.vehicle.make} {data.driver.vehicle.model}</b></bdi>
                 {' · '}
                 <bdi>{data.driver.vehicle.plateNumber}</bdi>
                 {' · '}
-                {L(`${data.driver.vehicle.seats} كرسي`, `${data.driver.vehicle.seats} seats`)}
+                <bdi>{L(`${formatNumber(data.driver.vehicle.seats, locale)} كرسي`, `${formatNumber(data.driver.vehicle.seats, locale)} ${data.driver.vehicle.seats === 1 ? 'seat' : 'seats'}`)}</bdi>
               </span>
             )}
           </>
@@ -172,13 +198,17 @@ export function DriverDashboardPage() {
           <span>{today(locale)}</span>
         )
       }
-      status={{
-        text: word(VERIFICATION, verification, locale),
-        tone: verification === 'VERIFIED' ? 'ok' : verification === 'NOT_SUBMITTED' ? 'warn' : 'quiet',
-        to: verification === 'VERIFIED' ? undefined : '/dashboard/verification',
-      }}
+      status={
+        verification
+          ? {
+              text: word(VERIFICATION, verification, locale),
+              tone: verification === 'VERIFIED' ? 'ok' : verification === 'NOT_SUBMITTED' ? 'warn' : 'quiet',
+              to: verification === 'VERIFIED' ? undefined : '/dashboard/verification',
+            }
+          : undefined
+      }
     >
-      {state.status === 'loading' && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
+      {state.status === 'loading' && !data && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
 
       <OpsSection
@@ -307,6 +337,7 @@ export function DriverDashboardPage() {
             <p className="ops__muted">{departLine}</p>
           </div>
         </div>
+        {tripNote && <p className="ops__note ops__note--bybtn" role="alert">{tripNote}</p>}
         <div className="ops__formfoot">
           <button className="ops__act ops__act--solid" type="button" disabled={saving} onClick={publishTrip}>
             {saving ? L('بنشر…', 'Publishing…') : L('انشر الرحلة', 'Publish the ride')}
@@ -315,7 +346,6 @@ export function DriverDashboardPage() {
             {L('الرحلة متظهرش للطلبة غير لما تنشر.', 'The ride stays hidden until you publish it.')}
           </span>
         </div>
-        {tripNote && <p className="ops__note">{tripNote}</p>}
       </OpsSection>
 
       {data && (
@@ -325,7 +355,7 @@ export function DriverDashboardPage() {
               <section className="ops__anchor" aria-label={L('الرحلة القادمة', 'Your next departure')}>
                 <p className="ops__alabel">{L('الرحلة القادمة', 'Next departure')}</p>
                 <h2 className="ops__atitle">
-                  {next.origin} <span aria-hidden="true">←</span> {next.destination}
+                  {placeLabel(next.origin, locale)} <span aria-hidden="true">{locale === 'ar' ? '←' : '→'}</span> {placeLabel(next.destination, locale)}
                 </h2>
                 <div className="ops__atime">
                   <b>{at.time}</b>
@@ -360,8 +390,8 @@ export function DriverDashboardPage() {
             <div className="ops__figures">
               <div className="ops__fig">
                 <p className="ops__figvalue">
-                  {data.counts.seats}
-                  <small>{L('كرسي', 'seats')}</small>
+                  {formatNumber(data.counts.seats, locale)}
+                  <small>{data.counts.seats === 1 ? L('كرسي', 'seat') : L('كرسي', 'seats')}</small>
                 </p>
                 <p className="ops__figlabel">{L('متباعين على رحلاتك', 'sold on your rides')}</p>
               </div>
@@ -370,12 +400,14 @@ export function DriverDashboardPage() {
                   {data.counts.upcoming}
                   <small>{L('رحلة', 'rides')}</small>
                 </p>
-                <p className="ops__figlabel">{L('منشورة وقدام', 'published ahead')}</p>
+                <p className="ops__figlabel">{L('منشورة وقادمة', 'published ahead')}</p>
               </div>
               <div className="ops__fig ops__fig--accent">
                 <p className="ops__figvalue">
-                  {moneyParts(data.counts.earnings, locale).amount}
-                  <small>{moneyParts(data.counts.earnings, locale).unit}</small>
+                  {/* An empty figure is zero, not a dash: a dash reads like a
+                      value the product failed to compute. */}
+                  {moneyParts(data.counts.earnings ?? 0, locale).amount}
+                  <small>{moneyParts(data.counts.earnings ?? 0, locale).unit}</small>
                 </p>
                 <p className="ops__figlabel">{L('من الحجوزات المقبولة', 'from accepted bookings')}</p>
               </div>
@@ -402,12 +434,12 @@ export function DriverDashboardPage() {
                       <p className="ops__rowwhen">{waited(request.createdAt, locale)}</p>
                       <div>
                         <p className="ops__rowtitle">
-                          {request.student} · {request.origin} ← {request.destination}
+                          {request.student} · {placeLabel(request.origin, locale)} {locale === 'ar' ? '←' : '→'} {placeLabel(request.destination, locale)}
                         </p>
                         <p className="ops__rowmeta">
                           {dayLine(request.departAt, locale)} · {clock(request.departAt, locale).time}{' '}
                           {clock(request.departAt, locale).meridiem} ·{' '}
-                          {L(`${request.seats} كرسي`, `${request.seats} seat(s)`)} ·{' '}
+                          <bdi>{L(`${formatNumber(request.seats, locale)} كرسي`, `${formatNumber(request.seats, locale)} ${request.seats === 1 ? 'seat' : 'seats'}`)}</bdi> ·{' '}
                           {formatMoney(request.totalAmount, locale)}
                         </p>
                       </div>
@@ -493,11 +525,11 @@ export function DriverDashboardPage() {
                       <p className="ops__rowwhen">{dayLine(booking.departAt, locale)}</p>
                       <div>
                         <p className="ops__rowtitle">
-                          {booking.student} · {booking.origin} ← {booking.destination}
+                          {booking.student} · {placeLabel(booking.origin, locale)} {locale === 'ar' ? '←' : '→'} {placeLabel(booking.destination, locale)}
                         </p>
                         <p className="ops__rowmeta">
                           {clock(booking.departAt, locale).time} {clock(booking.departAt, locale).meridiem} ·{' '}
-                          {L(`${booking.seats} كرسي`, `${booking.seats} seat(s)`)} ·{' '}
+                          <bdi>{L(`${formatNumber(booking.seats, locale)} كرسي`, `${formatNumber(booking.seats, locale)} ${booking.seats === 1 ? 'seat' : 'seats'}`)}</bdi> ·{' '}
                           <a href={`tel:${booking.phone}`} dir="ltr" style={{ display: 'inline-block' }}>
                             {booking.phone}
                           </a>
@@ -511,7 +543,11 @@ export function DriverDashboardPage() {
                               <input
                                 value={reasonText}
                                 onChange={(event) => setReasonText(event.target.value)}
-                                placeholder={L('مثال: الطالب ما ردش', 'e.g. no answer at pickup')}
+                                placeholder={
+                                  reasonMode === 'CANCEL'
+                                    ? L('مثال: العربية عطلت', 'e.g. the car broke down')
+                                    : L('مثال: الطالب ما ردش', 'e.g. no answer at pickup')
+                                }
                               />
                             </label>
                             <div className="ops__arow">
@@ -519,9 +555,11 @@ export function DriverDashboardPage() {
                                 type="button"
                                 className="ops__act ops__act--solid"
                                 disabled={deciding === booking.id || reasonText.trim().length < 3}
-                                onClick={() => answerBooking(booking.id, 'NO_SHOW', reasonText.trim())}
+                                onClick={() => answerBooking(booking.id, reasonMode, reasonText.trim())}
                               >
-                                {L('تأكيد الغياب', 'Confirm no-show')}
+                                {reasonMode === 'CANCEL'
+                                  ? L('أكّد إلغاء الحجز', 'Confirm the cancellation')
+                                  : L('تأكيد الغياب', 'Confirm no-show')}
                               </button>
                               <button
                                 type="button"
@@ -551,10 +589,23 @@ export function DriverDashboardPage() {
                               disabled={deciding === booking.id}
                               onClick={() => {
                                 setAskReasonFor(booking.id);
+                                setReasonMode('NO_SHOW');
                                 setReasonText('');
                               }}
                             >
                               {L('غياب', 'No-show')}
+                            </button>
+                            <button
+                              type="button"
+                              className="ops__act"
+                              disabled={deciding === booking.id}
+                              onClick={() => {
+                                setAskReasonFor(booking.id);
+                                setReasonMode('CANCEL');
+                                setReasonText('');
+                              }}
+                            >
+                              {L('مش هقدر أروح', 'I cannot make it')}
                             </button>
                           </div>
                         )}
@@ -567,7 +618,7 @@ export function DriverDashboardPage() {
 
             <OpsSection
               title={L('رحلاتك القادمة', 'Your rides ahead')}
-              note={data.rides.length ? L(`${data.rides.length} رحلة`, `${data.rides.length} rides`) : undefined}
+              note={data.rides.length ? `${data.rides.length} ${countLabel(data.rides.length, { ar: { one: 'رحلة', two: 'رحلتين', few: 'رحلات', many: 'رحلة' }, en: { one: 'ride', many: 'rides' } }, locale)}` : undefined}
             >
               <div className="ops__list" id="rides">
                 {data.rides.length === 0 && (
@@ -582,7 +633,7 @@ export function DriverDashboardPage() {
                       </p>
                       <div>
                         <p className="ops__rowtitle">
-                          {ride.origin} ← {ride.destination}
+                          {placeLabel(ride.origin, locale)} {locale === 'ar' ? '←' : '→'} {placeLabel(ride.destination, locale)}
                         </p>
                         <p className="ops__rowmeta">
                           {L(
@@ -603,7 +654,9 @@ export function DriverDashboardPage() {
               </div>
             </OpsSection>
           </div>
-        </div>
+        <RoleReportsCard />
+        <ProviderComplaintsCard />
+      </div>
       )}
     </OpsShell>
   );

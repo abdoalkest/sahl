@@ -5,18 +5,20 @@ import { ArrowForwardIcon, SERVICE_ICONS } from '../../components/icons';
 import { Badge, Button, Input, Select, Textarea } from '../../components/ui/primitives';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ApiRequestError, catalogRequest } from '../../lib/api';
+import { formatNumber } from '../../lib/format';
 
 type Text = readonly [string,string];
 type Info = 'about'|'services'|'faq'|'contact'|'privacy'|'terms'|'refunds'|'transport-policy'|'payment-policy'|'ai';
 const data:Record<Info,{title:Text;summary:Text;blocks?:Array<readonly [Text,Text]>;sources?:Array<readonly [Text,string]>}>={
-  about:{title:['من نحن','About SAHL'],summary:['سهل بيجمع خدمات الحياة الجامعية في مكان واحد، وبيبدأ في طنطا مع طلاب جامعة طنطا.','SAHL brings student services together, starting in Tanta with Tanta University students.'],blocks:[
-    [['المشكلة','The problem'],['الطالب بيدوّر بين جروبات وصفحات عشان يلاقي سكن أو توصيلة أو مكان يذاكر فيه، ومش دايمًا بيقدر يتأكد من البيانات.','Students search across groups and pages for a room, a ride or a place to study, and the information can be hard to check.']],
-    [['هدفنا','Our aim'],['نخلّي البحث والاختيار أسهل ببيانات حقيقية، ومراجعة مقدمي الخدمات، وقواعد واضحة للطلبات.','We want to make it easier to choose by using real listings, reviewing providers and explaining how requests work.']],
-    [['البداية والتوسع','Where we start'],['نبدأ بأربع خدمات في طنطا: المواصلات، السكن، أماكن المذاكرة، والعروض. التوسع لجامعات ومدن تانية بعد ما نجرب الخدمة ونشوف اللي يحتاج تحسين.','We start with four services in Tanta: rides, housing, study spots and offers. Expansion to more universities and cities follows after we see what works and what needs improvement.']]]},
+  about:{title:['من نحن','About SAHL'],summary:['سهل منصة طلاب طنطا وجامعة طنطا: سكن، رحلات، عروض، وأماكن مذاكرة — بأسعار معلنة من أصحابها، ومقدّم خدمة موثّق قبل ما ينشر.','SAHL is the student platform for Tanta and Tanta University: housing, rides, offers and study spots, with prices published by their owners and every provider verified before publishing.'],blocks:[
+    [['الخدمات الأربعة','The four services'],['السكن: أوض وشقق قريبة من الجامعة بصور وأسعار. الرحلات: مقاعد بين طنطا والجامعة والمدن حوالينها. العروض: أكل المطاعم والكافيهات وخصومات الطلبة. أماكن المذاكرة: دليل أماكن للمذاكرة بمواعيدها وإمكانياتها.','Housing: rooms and flats near campus with photos and prices. Rides: seats between Tanta, the university and the towns around it. Offers: restaurant and café food and student discounts. Study spots: a directory of places to study with their hours and facilities.']],
+    [['إزاي بتشتغل','How it works'],['كل حاجة في سهل بتتعرض بسعرها قبل ما تطلب، وصاحب الخدمة لازم يكون موثّق وموافق عليه من الإدارة قبل ما ينشر. الطالب بيدور، بيقارن، وبيبعت طلبه، والإدارة بتراجع أي شكوى أو بلاغ.','Everything on SAHL shows its price before you ask, and a provider has to be verified and approved by the desk before publishing. A student searches, compares and sends a request, and the desk follows up on any complaint.']],
+    [['الذكاء الاصطناعي في سهل','Artificial intelligence at SAHL'],['فيه مساعد ذكي بيراجع ويقيّم العقارات والرحلات والعروض وأماكن المذاكرة، وبيعدّي على أكتر من تجربة عشان يطلّع أحسن نتيجة.','An assistant reviews and assesses housing, rides, offers and study spots, trying more than one pass before it settles on the best result.']],
+    [['إزاي تنضم','How to join'],['لو عندك أوضة أو عربية أو مطعم أو كافيه أو مكان للمذاكرة، اعمل حساب مقدّم خدمة، ارفع بياناتك ومستنداتك وصور مكانك، واستنى موافقة الإدارة. بعد الموافقة تقدر تنشر وتستقبل طلبات.','If you have a room, a car, a restaurant, a café or a study place, create a provider account, upload your details, documents and photos, and wait for the desk to approve. Once approved you can publish and receive requests.']]]},
   services:{title:['خدماتنا','Our services'],summary:['أربع خدمات للحياة الجامعية. العروض بتجمع أكل المطاعم وخصومات الطلاب.','Four services for student life. Offers include restaurant food and student discounts.']},
   faq:{title:['الأسئلة الشائعة','Frequently asked questions'],summary:['التصفح، التوثيق، والفرق بين الخدمات.','Browsing, verification and how each service works.'],blocks:[
     [['هل لازم أسجّل عشان أتصفح؟','Do I need an account to browse?'],['لأ. التصفح مفتوح. لما الطلبات تفتح، هتحتاج حساب طالب موثّق عشان تحجز مقعد أو تبعت طلب سكن أو تطلب أكل من عرض.','No. Browsing is open. Once transactions open, you will need a verified student account to book a ride, request housing or order food from an offer.']],
-    [['إيه الفرق بين أماكن المذاكرة والمطاعم؟','How are study spots different from restaurant offers?'],['أماكن المذاكرة دليل فقط ومفيش حجز ترابيزات. المطاعم بتعرض الأكل من خلال العروض، من غير صفحة مطعم أو منيو عام.','Study spots are a directory only, with no table reservations. Restaurants list food through Offers, without a public restaurant page or menu.']],
+    [['إيه الفرق بين أماكن المذاكرة والمطاعم؟','How are study spots different from restaurant offers?'],['أماكن المذاكرة دليل للاستكشاف بس: صور وعنوان ومواعيد وتقييمات. المطاعم بتعرض الأكل من خلال العروض، من غير صفحة مطعم أو منيو عام.','Study spots are a directory for finding a place: photos, address, hours and reviews. Restaurants list food through Offers, without a public restaurant page or menu.']],
     [['إمتى بيانات المالك تظهر؟','When can I see the property owner’s contact details?'],['مش بتظهر للعامة. بعد ما تسجّل الدخول وتوثّق الموبايل وتبعت طلب على العقار نفسه، تقدر تشوف بيانات التواصل بعد تشغيل الميزة.','They are never public. Once this is available, a signed-in student can see the contact details only after verifying their phone and sending a request for that property.']],
     [['إزاي هدفع لو بطلب أكل؟','How will I pay for a food offer?'],['الاستلام أو التوصيل حسب اختيار مقدم العرض. الدفع الإلكتروني مش شغّال في النسخة دي، ومفيش دفع أو طلب فعلي لسه.','Pickup and delivery depend on the offer. Online payment and live ordering are not available in this build.']],
     [['إمتى أقدر أسيب تقييم؟','When can I leave a review?'],['بعد اكتمال معاملة حقيقية في نفس الخدمة. الإدارة بتراجع التقييمات اللي ييجي عليها بلاغ.','Only after a completed transaction on that service. Admins review reported reviews.']]]},
@@ -42,7 +44,7 @@ const data:Record<Info,{title:Text;summary:Text;blocks?:Array<readonly [Text,Tex
   ai:{title:['مساعد سهل الذكي','SAHL AI'],summary:['ميزة مخططة ولسه مش شغّالة.','Planned feature. It is not active yet.'],blocks:[[['إيه اللي هيساعدك فيه؟','What will it do?'],['يفهم البحث بالعربي أو الإنجليزي ويعرض نتائج من البيانات الفعلية فقط. مش هيأكد طلب أو حجز بدالك.','It will understand searches in Arabic or English, return only real platform results and never confirm an order or booking on your behalf.']]]},
 };
 
-type StoredPage = { key: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string; updatedAt: string };
+type StoredPage = { key: string; titleAr: string; titleEn: string; bodyAr: string; bodyEn: string; seeded?: boolean; updatedAt: string };
 
 /** The version the admin wrote, if there is one; the written default otherwise. */
 function useStoredPage(page: string) {
@@ -63,7 +65,9 @@ export function Information({page}:{page:Info}) {
  const {locale,pick}=useLocale(); const tx=(s:Text)=>s[locale==='ar'?0:1]; const c=data[page];
  const stored = useStoredPage(page);
  const storedTitle = stored ? (locale==='ar' ? stored.titleAr : stored.titleEn) : null;
- const storedBody = stored ? (locale==='ar' ? stored.bodyAr : stored.bodyEn) : null;
+ /* A row the seed wrote is a placeholder, not an edit: the API marks it, and
+    the written page wins, so nobody reads "draft for review" (owner, 22 Dec 2026). */
+ const storedBody = stored && !stored.seeded ? (locale==='ar' ? stored.bodyAr : stored.bodyEn) : null;
  const isPolicy=['privacy','terms','transport-policy','payment-policy'].includes(page);
  return <><header className="page-head"><div className="container container--narrow">{isPolicy&&<Badge tone="warning" dot>{tx(['مسودة للمراجعة','Draft for review'])}</Badge>}<h1 className="page-head__title">{storedTitle ?? tx(c.title)}</h1><p className="page-head__subtitle">{storedBody ? '' : tx(c.summary)}</p></div></header><div className={`container page-body catalog ${page==='services'?'':'container--narrow'}`}>
   {page==='services'&&<div className="service-grid">{SERVICE_CATALOGUE.map(s=>{const Icon=SERVICE_ICONS[s.icon];return <article key={s.key} className="service-card"><span className="service-card__icon"><Icon/></span><h2>{pick(s.label)}</h2><p>{pick(s.description)}</p><Button variant="secondary" to={s.path} trailing={<ArrowForwardIcon size={16}/>}>{tx(['افتح الخدمة','Open service'])}</Button></article>;})}</div>}
@@ -82,14 +86,45 @@ function ContactForm(){
     only thing that says so - a general visit stays general. */
  const place=new URLSearchParams(useLocation().search).get('place');
  const [state,setState]=useState<'idle'|'submitting'|'done'|'error'|'validation'>('idle');
- async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const body:Record<string,unknown>=Object.fromEntries(new FormData(e.currentTarget));if(place)body.restaurantId=place;setState('submitting');try{await catalogRequest('/public/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});setState('done');}catch(err){setState(err instanceof ApiRequestError&&err.code==='VALIDATION_ERROR'?'validation':'error');}}
- return <form className="sahl-card catalog__form" onSubmit={submit}>
-  <Input name="fullName" label={tx(['الاسم','Name'])} autoComplete="name" required minLength={2} maxLength={100}/><Input name="email" label={tx(['البريد الإلكتروني','Email'])} type="email" autoComplete="email" required maxLength={254} dir="ltr"/>
-  <Select name="topic" label={tx(['نوع الاستفسار','Topic'])}>{Object.entries({GENERAL:['استفسار عام','General enquiry'],SUPPORT:['الدعم','Support'],PARTNERSHIP:['الشراكات','Partnerships'],PRIVACY:['الخصوصية','Privacy']} as const).map(([k,v])=><option key={k} value={k}>{tx(v)}</option>)}</Select>
-  <Textarea name="message" label={tx(['رسالتك','Message'])} required minLength={10} maxLength={2000}/><div hidden><input name="website" tabIndex={-1} autoComplete="off"/></div>
+ const [reference,setReference]=useState<string|null>(null);
+ const [message,setMessage]=useState('');
+ const [problem,setProblem]=useState<string|null>(null);
+ const [formKey,setFormKey]=useState(0);
+ async function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  const form=e.currentTarget;
+  const body:Record<string,unknown>=Object.fromEntries(new FormData(form));
+  if(place)body.restaurantId=place;
+  if(!body.phone)delete body.phone;
+  if(String(body.message??'').trim().length<20){setProblem(tx(['الرسالة قصيرة: اكتب ٢٠ حرف على الأقل.','Too short: write at least 20 characters.']));return;}
+  setProblem(null);setState('submitting');
+  try{
+   const answer=await catalogRequest<{reference?:string}>('/public/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   setReference(answer?.reference ?? null);setState('done');
+  }catch(err){setState(err instanceof ApiRequestError&&err.code==='VALIDATION_ERROR'?'validation':'error');}
+ }
+ if(state==='done') return <div className="sahl-card contact-done" role="status">
+   <h2 className="contact-done__title">{tx(['وصلتنا رسالتك','Your message arrived'])}</h2>
+   {reference&&<p className="contact-done__ref">{tx(['الرقم المرجعي','Reference'])}: <bdi><b>{reference}</b></bdi></p>}
+   <p className="contact-done__note">{tx(['هنرد على الإيميل اللي كتبته. احتفظ بالرقم لو حبيت تتابع.','We will answer the email you gave. Keep the number if you want to follow up.'])}</p>
+   <Button variant="secondary" onClick={()=>{setState('idle');setReference(null);setMessage('');setFormKey(k=>k+1);}}>{tx(['ابعت رسالة تانية','Send another message'])}</Button>
+ </div>;
+ return <form key={formKey} className="sahl-card contact-form" onSubmit={submit} noValidate>
+  <div className="contact-form__row">
+   <Input name="fullName" label={tx(['الاسم','Name'])} autoComplete="name" required minLength={2} maxLength={100}/>
+   <Input name="email" label={tx(['البريد الإلكتروني','Email'])} type="email" autoComplete="email" required maxLength={254} dir="ltr"/>
+  </div>
+  <div className="contact-form__row">
+   <Input name="phone" label={tx(['التليفون (اختياري)','Phone (optional)'])} type="tel" autoComplete="tel" dir="ltr" maxLength={13} placeholder="+2010…"/>
+   <Select name="topic" label={tx(['نوع الرسالة','Topic'])} defaultValue="COMPLAINT">{Object.entries({COMPLAINT:['شكوى','Complaint'],GENERAL:['استفسار','Enquiry'],SUGGESTION:['اقتراح','Suggestion'],PARTNERSHIP:['شراكة','Partnership'],PRIVACY:['خصوصية','Privacy']} as const).map(([k,v])=><option key={k} value={k}>{tx(v)}</option>)}</Select>
+  </div>
+  <div className="contact-form__message">
+   <Textarea name="message" label={tx(['رسالتك','Message'])} required minLength={20} maxLength={2000} value={message} onChange={(event)=>setMessage(event.target.value)} error={problem ?? undefined}/>
+   <p className="contact-form__count">{formatNumber(message.trim().length, locale)} / {formatNumber(2000, locale)}</p>
+  </div>
+  <div hidden><input name="website" tabIndex={-1} autoComplete="off"/></div>
   {place&&<p className="catalog__note">{tx(['الرسالة هتوصل للمكان اللي فتحت منه الصفحة، والإدارة بتشوفها كمان.','This message goes to the place you came from, and admins can see it too.'])}</p>}
-  <Button type="submit" loading={state==='submitting'} disabled={state==='done'}>{tx(['ابعث الرسالة','Send message'])}</Button>
-  {state==='done'&&<p role="status">{tx(['الرسالة اتسجلت.','Your message was recorded.'])}</p>}
-  {(state==='error'||state==='validation')&&<p role="alert">{state==='validation'?tx(['راجع البيانات وطول الرسالة.','Check your details and message length.']):tx(['الرسالة ما اتسجلتش. جرّب تاني بعد شوية.','The message was not recorded. Try again later.'])}</p>}
+  <Button type="submit" loading={state==='submitting'}>{tx(['ابعت','Send'])}</Button>
+  {(state==='error'||state==='validation')&&<p role="alert" className="contact-form__problem">{state==='validation'?tx(['راجع البيانات وطول الرسالة.','Check your details and message length.']):tx(['الرسالة ما اتسجلتش. جرّب تاني بعد شوية.','The message was not recorded. Try again later.'])}</p>}
  </form>;
 }

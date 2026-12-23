@@ -1035,3 +1035,7 @@
 .rqueue__card li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 0.82rem; }
 .rqueue__card button, .rqueue__card a { min-block-size: 40px; display: inline-flex; align-items: center; padding-inline: 12px; border-radius: 10px; border: 1px solid var(--line, #d8d2c6); background: transparent; color: inherit; font: inherit; cursor: pointer; text-decoration: none; }
 .rqueue__empty { margin: 0; font-size: 0.82rem; color: var(--grey, #6b6b63); }
+
+/* A visible way out of a booking, next to the row's own menu. */
+.ledger__quickcancel { min-block-size: 36px; padding-inline: 10px; border-radius: 999px; border: 1px solid var(--line, #d8d2c6); background: transparent; color: var(--danger, #a3201a); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.ledger__quickcancel:hover { background: #fdf3f2; }

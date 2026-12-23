@@ -277,6 +277,18 @@ export function StudentLedgerPage({ kind }: { kind: Kind }) {
                     {statusText(WORDS, row.status, locale)}
                   </p>
                 </div>
+                {/* The cancel was only inside the ⋮ menu, so a student reading
+                    the row saw no way out of a booking he no longer wants
+                    (review, 23 Dec 2026). */}
+                {row.canCancel && (
+                  <button
+                    type="button"
+                    className="ledger__quickcancel"
+                    onClick={() => setCancelFor(row)}
+                  >
+                    {L(locale, 'إلغاء', 'Cancel')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="ledger__more"

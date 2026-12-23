@@ -318,7 +318,7 @@ export function StudentProfilePage() {
                             </li>
                           ))}
                         </ul>
-                        {bookings.length > 5 && <Link className="profile__more" to="/dashboard/student">{L('كل الحجوزات', 'All bookings')}</Link>}
+                        {bookings.length > 5 && <Link className="profile__more" to="/dashboard/student/bookings">{L('كل الحجوزات', 'All bookings')}</Link>}
                       </section>
             )}
             {tab === 'favorites' && (

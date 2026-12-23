@@ -234,12 +234,22 @@ export async function answerFromCatalogue(
   let items: FastAnswer['items'] = [];
   let matched: number | null = null;
   try {
-    const result = await loadCatalog(prisma, picked.service, { page: 1, locale, ...(term ? { q: term } : {}) } as never);
-    let rows = result.items ?? [];
-    if (rows.length === 0 && term) {
-      const wider = await loadCatalog(prisma, picked.service, { page: 1, locale } as never);
-      rows = wider.items ?? [];
+    /* The words of a sentence are not a phrase a listing carries: "جامعة طنطا
+       محطة" matches nothing, while "جامعة" and "محطة" each match a real ride.
+       The whole phrase is tried first, then each word on its own, and the word
+       that finds the most rows wins (review, 23 Dec 2026). */
+    const look = async (q: string) => (await loadCatalog(prisma, picked.service, { page: 1, locale, ...(q ? { q } : {}) } as never)).items ?? [];
+    let rows = term ? await look(term) : await look('');
+    if (term && rows.length === 0) {
+      for (const word of term.split(' ').filter((w) => w.length > 2)) {
+        const found = await look(word);
+        if (found.length > rows.length) rows = found;
+      }
     }
+    /* A word that matched nothing is answered with "nothing", not with three
+       rows from the whole catalogue: the old widening made the assistant
+       answer "we didn't find that ride" with an unrelated flat (review,
+       23 Dec 2026). */
     if (range) {
       /* A price condition is a filter on the rows themselves, applied after the
          wider fallback so a word that matched nothing cannot smuggle in a row
@@ -287,7 +297,7 @@ export async function answerFromCatalogue(
       ? `${fmt(shown, ar)} من ${fmt(total, ar)} في ${label} مطابقين لسؤالك. الأسماء والأسعار اللي تحت من الجداول مباشرة، وتقدر تفتح ${label} كلها من اللينك تحت.`
       : `${fmt(shown, ar)} of ${fmt(total, ar)} in ${label} match what you asked. The names and prices below come straight from the tables, and you can open all of ${label} from the link below.`
     : ar
-      ? `مفيش ${label} منشور بالمطابقة دي دلوقتي. مش هخترع لك حاجة؛ جرّب كلمة أوسع أو شوف الصفحة.`
+      ? `مفيش ${bareLabel} منشور بالمطابقة دي دلوقتي. مش هخترع لك حاجة؛ جرّب كلمة أوسع أو شوف الصفحة.`
       : `There is nothing published in ${label} that matches that right now. I will not invent one; try a wider word or open the page.`;
 
   return { answer, path: picked.path, citations: items.map((row) => row.id), items, service: picked.service };

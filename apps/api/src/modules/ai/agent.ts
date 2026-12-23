@@ -20,7 +20,10 @@ const SYSTEM = `انت «مساعد سهل»، مساعد منصة سهل لطل
 - **لو نتيجة الأداة فيها relaxed: true**، يعني مفيش مطابق لكل الشروط بس فيه حاجات قريبة: قول له بصراحة «مفيش مطابق تمامًا للي طلبته، بس أقرب اللي عندي…» واذكر النتايج وأسعارها. **متقولش «مفيش»** وفيه نتايج في إيدك.
 - «مفيش» تتقال بس لما الأداة ترجّع صفر نتايج فعلًا.
 - لو السؤال مش عن المنصة (مثلاً رياضة أو أخبار)، قول إنك بتساعد في خدمات سهل بس.
-- متهزرش ولا تطوّل. ٣ جمل كفاية.`;
+- متهزرش ولا تطوّل. ٣ جمل كفاية.
+- **رد بلغة سؤال المستخدم**: لو سأل بالإنجليزي رد إنجليزي، ولو سأل بالعربي رد عربي — مهما كانت لغة الصفحة.
+- **اكتب نص عادي من غير ماركداون**: مفيش نجيمتين ولا هاشتاج ولا شرطات قائمة. لو محتاج تعدّد، اكتب سطر لكل حاجة من غير رموز.
+- **الوقت والتاريخ بتوقيت القاهرة** زي ما الأداة رجّعتها في حقل departsAt (مثال: «الخميس ٢٤ ديسمبر ٩:١٠ ص»). متحوّلش لتوقيت تاني ومتكتبش ISO خام.`;
 
 export type AgentAnswer = {
   text: string;
@@ -66,10 +69,11 @@ export async function askAgent(input: AgentInput): Promise<AgentAnswer> {
          gets an English answer even when the page is Arabic, and Arabic is
          written to a person whose gender we do not know (review, 23 Dec 2026). */
       system:
-        (input.locale === 'ar' ? SYSTEM : `${SYSTEM}\nAnswer in English, briefly.`) +
+        SYSTEM +
         (input.locale === 'ar'
           ? '\nاكتب بالفصحى المبسطة أو العامية المصرية، وخاطب القارئ بصيغة محايدة أو مذكرة (تقدر، تحب، طلبت). متستخدمش صيغة المؤنث إلا لو المستخدم كتب بيها.'
-          : '\nNever claim something does not exist unless a lookup in the tables returned nothing. If a lookup returned rows, name them.'),
+          : '\nIf the person writes in English, answer in English; if in Arabic, answer in Arabic, whatever the page language is.') +
+        '\nNever claim something does not exist unless a lookup returned nothing. If a lookup returned rows, name them.',
 
       turns,
       tools: TOOLS.map(({ name, description, parameters }) => ({ name, description, parameters })),

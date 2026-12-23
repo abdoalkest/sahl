@@ -425,6 +425,7 @@ export function PublicFooter() {
             <li><Link to="/terms">{t('footer.terms')}</Link></li>
             <li><Link to="/transport-policy">{pick({ar:'سياسة المواصلات',en:'Transport policy'})}</Link></li>
             <li><Link to="/payment-policy">{pick({ar:'سياسة الدفع',en:'Payment policy'})}</Link></li>
+            <li><Link to="/refunds">{pick({ar:'سياسة الاسترداد والإلغاء',en:'Refund and cancellation'})}</Link></li>
           </ul>
         </div>
       </div>

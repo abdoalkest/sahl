@@ -805,6 +805,10 @@
 .ledger__rowtitle { margin: 0; font-size: 0.98rem; font-weight: 600; }
 .ledger__rowmeta { margin: 4px 0 0; font-size: 0.8rem; color: var(--grey, #6b6b63); }
 .ledger__rowstatus { margin: 6px 0 0; font-size: 0.78rem; color: var(--green-700, #15583f); }
+.ledger__rowkind {
+  display: inline-block; margin-inline-end: 6px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(15, 92, 66, 0.09); color: #15583f; font-size: 0.72rem; font-weight: 600;
+}
 .ledger__rowstatus[data-status='CANCELLED'], .ledger__rowstatus[data-status='CANCELLED_BY_STUDENT'],
 .ledger__rowstatus[data-status='CANCELLED_BY_DRIVER'], .ledger__rowstatus[data-status='REJECTED'],
 .ledger__rowstatus[data-status='DECLINED'], .ledger__rowstatus[data-status='NO_SHOW'] { color: #8a5a2b; }
@@ -1039,3 +1043,30 @@
 /* A visible way out of a booking, next to the row's own menu. */
 .ledger__quickcancel { min-block-size: 36px; padding-inline: 10px; border-radius: 999px; border: 1px solid var(--line, #d8d2c6); background: transparent; color: var(--danger, #a3201a); font: inherit; font-size: 0.8rem; cursor: pointer; }
 .ledger__quickcancel:hover { background: #fdf3f2; }
+
+/* Price and the way in, at the top of a listing (review, 23 Dec 2026). */
+.detail-bookbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  margin-block-start: 12px; padding: 12px 14px; border: 1px solid var(--day-line, #e2ddd2);
+  border-radius: 14px; background: #fbf9f4;
+}
+.detail-bookbar__price { margin: 0; font-weight: 700; font-size: 1.1rem; display: flex; align-items: baseline; gap: 6px; }
+.detail-bookbar__unit { font-weight: 500; font-size: 0.8rem; color: var(--ink-500, #6b6558); }
+.detail-bookbar__note { margin: 0; flex: 1 1 200px; font-size: 0.86rem; color: var(--ink-600, #4f4a3f); }
+.detail-bookbar__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 520px) {
+  .detail-bookbar { position: sticky; inset-block-start: 0; z-index: 6; }
+  .detail-bookbar__actions { inline-size: 100%; }
+  .detail-bookbar__actions > * { flex: 1 1 auto; }
+}
+
+/* The filter a list of twenty-nine notices needed (review, 23 Dec 2026). */
+.notif__filters { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 14px; }
+.notif__chip {
+  min-block-size: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--day-line, #d8d2c6);
+  background: #fff; color: inherit; font-size: 0.82rem; cursor: pointer;
+}
+.notif__chip.is-on { background: #0f5c42; border-color: #0f5c42; color: #fff; }
+.notif__item { list-style: none; }
+.notif__day { margin: 16px 0 6px; font-size: 0.78rem; font-weight: 700; color: var(--ink-500, #6b6558); }
+.notif__item .notif__row { display: flex; }

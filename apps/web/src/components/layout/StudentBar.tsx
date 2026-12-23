@@ -93,6 +93,9 @@ export function StudentBar({ extra = [], label }: { extra?: Array<{ to: string; 
               <NavLink to="/dashboard/student/profile" className="day__drawerlink" onClick={() => setOpen(false)}>
                 {L('حسابي', 'My account')}
               </NavLink>
+              <NavLink to="/dashboard/student/requests" className="day__drawerlink" onClick={() => setOpen(false)}>
+                {L('طلباتي', 'My requests')}
+              </NavLink>
               <NavLink to="/complaints" className="day__drawerlink" onClick={() => setOpen(false)}>
                 {L('الشكاوى', 'Complaints')}
               </NavLink>

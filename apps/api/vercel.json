@@ -1,23 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "builds": [
-    {
-      "src": "api/index.js",
-      "use": "@vercel/node",
-      "config": {
-        "includeFiles": [
-          "dist/**",
-          "prisma/**",
-          "node_modules/.prisma/client/**",
-          "node_modules/@prisma/client/**"
-        ]
-      }
+  "buildCommand": "npm run build:cjs --workspace @sahl/api || npm run build:cjs",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": [
+        "dist/**",
+        "prisma/**",
+        "node_modules/.prisma/client/**",
+        "node_modules/@prisma/client/**"
+      ]
     }
-  ],
-  "routes": [
+  },
+  "rewrites": [
     {
-      "src": "/(.*)",
-      "dest": "/api/index.js"
+      "source": "/(.*)",
+      "destination": "/api/index.js"
     }
   ]
 }

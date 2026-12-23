@@ -187,7 +187,7 @@ export function BookingPanel({
         const delivery = how === 'DELIVERY';
         const answer = await api.orderFood({
           offerId: targetId,
-          quantity: Number(quantity),
+          quantity: quantitySent,
           fulfillmentType: how,
           note: String(form.get('note') ?? '') || undefined,
           couponCode: coupon.trim() ? coupon.trim() : undefined,
@@ -241,7 +241,11 @@ export function BookingPanel({
   /* Money is counted in piastres, not in floating point: 19.99 × 3 used to read
      59.970000000000006 on the checkout line (review, 22 Dec 2026). */
   const piastres = (value: string | number | null | undefined) => Math.round(Number(value ?? 0) * 100);
-  const line = mode === 'order' && price ? piastres(price) * (Number(quantity) || 0) : null;
+  /* One number, shown and sent: the screen used to round for the total and post
+     the raw field, so a typed 1.5 or 999999 left as it was typed (review,
+     23 Dec 2026). */
+  const quantitySent = Math.min(20, Math.max(1, Math.trunc(Number(quantity) || 1)));
+  const line = mode === 'order' && price ? piastres(price) * quantitySent : null;
   const fee = mode === 'order' && how === 'DELIVERY' && deliveryFee ? piastres(deliveryFee) : 0;
   const money = (cents: number) => (cents / 100).toFixed(2);
 

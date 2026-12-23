@@ -460,7 +460,7 @@ providerDashboardRouter.get(
        beside it said one (deploy review, 23 Dec 2026). Active work comes first,
        oldest waiting at the top; finished orders follow, newest first. */
     const ACTIVE: OrderStatus[] = ['NEW', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'ARRIVED'];
-    const [activeOrders, finishedOrders, offers, waiting, inProgress, approvedOffers, sales] = await Promise.all([
+    const [activeOrders, finishedOrders, offers, waiting, inProgress, approvedOffers, sales, shops] = await Promise.all([
       prisma.order.findMany({
         where: { restaurantId: where.restaurantId, status: { in: ACTIVE } },
         orderBy: { createdAt: 'asc' },
@@ -490,6 +490,13 @@ providerDashboardRouter.get(
         },
         _sum: { total: true },
       }),
+      /* The owner's shops come back with the page they open: a second request
+         only to fill the picker made the desk wait twice (review, 23 Dec 2026). */
+      prisma.restaurant.findMany({
+        where: { ownerId: userId },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, name: true, nameEn: true, logoUrl: true, verificationStatus: true, isActive: true },
+      }),
     ]);
 
     /* An order line keeps the name it was placed with, and that name has no
@@ -503,6 +510,7 @@ providerDashboardRouter.get(
     const titleEnById = new Map(offerNames.map((row) => [row.id, row.titleEn]));
 
     sendData(res, {
+      shops,
       business: {
         name: restaurant?.name ?? null,
         /* The English label the shop was registered with, so the English page is

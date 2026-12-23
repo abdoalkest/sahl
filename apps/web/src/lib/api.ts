@@ -473,6 +473,8 @@ export type PropertyDashboard = {
 };
 
 export type RestaurantDashboard = {
+  /* The owner's shops, sent with the page so the desk needs one request. */
+  shops?: Array<{ id: string; name: string; nameEn?: string | null; logoUrl: string | null; verificationStatus: string; isActive: boolean }>;
   business: { name: string | null; nameEn?: string | null; area: string | null; verificationStatus: string; active: boolean };
   counts: { waiting: number; inProgress: number; approvedOffers: number; sales: string | null; salesScope: 'shop' | 'all' };
   orders: Array<{

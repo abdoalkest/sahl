@@ -127,7 +127,7 @@ export function App() {
           <Route path="/dashboard/student/profile" element={<RequireRole role="STUDENT"><StudentProfilePage /></RequireRole>} />
           {/* The dashboard's figures are doors: each one opens the rows it
               counted (owner, 23 Dec 2026). */}
-          {(['bookings','orders','discounts','places'] as const).map((kind) => (
+          {(['requests','bookings','orders','discounts','places'] as const).map((kind) => (
             <Route
               key={kind}
               path={`/dashboard/student/${kind}`}

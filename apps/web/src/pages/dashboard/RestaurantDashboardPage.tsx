@@ -10,6 +10,7 @@ import { AdminOffersPanel } from './AdminOffersPanel';
 import { CafeCodesPanel } from '../../components/cafe/CafeCodesPanel';
 import { ShopLogoField } from '../../components/cafe/ShopLogoField';
 import { StatementPanel } from '../../components/dashboard/StatementPanel';
+import { CardSkeletons } from '../../components/ui/patterns';
 import { ProviderReviewsCard } from '../../components/dashboard/ProviderReviewsCard';
 import { ProviderAnalyticsCard } from '../../components/dashboard/ProviderAnalyticsCard';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
@@ -34,25 +35,17 @@ export function RestaurantDashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .providerRestaurants()
-      .then((answer) => {
-        if (cancelled) return;
-        setShops(answer.restaurants);
-        setShopId((current) => current ?? answer.restaurants[0]?.id ?? null);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
     setState({ status: 'loading' });
     api
       .restaurantDashboard(shopId)
-      .then((data) => !cancelled && setState({ status: 'ready', data }))
+      .then((data) => {
+        if (cancelled) return;
+        /* The page carries its own shop list now: one request, not two. The
+           picker is filled without touching the chosen shop, because writing it
+           here fired the same request a second time (review, 23 Dec 2026). */
+        if (data.shops) setShops(data.shops);
+        setState({ status: 'ready', data });
+      })
       .catch((error: unknown) => {
         if (cancelled) return;
         setState({
@@ -170,7 +163,7 @@ export function RestaurantDashboardPage() {
         <div className="ops__shopswitch">
           <label>
             <span>{L('المحل', 'Shop')}</span>
-            <select value={shopId ?? ''} onChange={(event) => setShopId(event.target.value)}>
+            <select value={shopId ?? shops[0]?.id ?? ''} onChange={(event) => setShopId(event.target.value)}>
               {shops.map((shop) => (
                 <option key={shop.id} value={shop.id}>
                   {locale === 'en' ? shop.nameEn || shop.name : shop.name}
@@ -180,7 +173,7 @@ export function RestaurantDashboardPage() {
           </label>
         </div>
       )}
-      {state.status === 'loading' && !data && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
+      {state.status === 'loading' && !data && <CardSkeletons count={3} label={L('بنجهز صفحتك', 'Reading your page')} />}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
       {notice && <p className="ops__state-line">{notice}</p>}
 

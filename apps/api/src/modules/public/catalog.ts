@@ -1,6 +1,8 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { SERVICES, type CatalogRecord, type CatalogResults } from '@sahl/shared';
 import { z } from 'zod';
+import { searchVariants } from '../../lib/arabic.js';
+import { publicName, publicPlate } from '../../lib/privacy.js';
 
 export const serviceSchema = z.enum(SERVICES);
 const optionalDecimal = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/).optional();
@@ -86,36 +88,6 @@ async function verifiedProviders(prisma: PrismaClient, userIds: Array<string | n
    word, and so are «مدرسه» and «مدرسة». A search that matched the raw string
    found neither when the reader typed the other, so the term is expanded into
    its spellings and every field is tried against each (owner, 23 Dec 2026). */
-const ARABIC_FOLD: Array<[RegExp, string]> = [
-  [/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, ''], // تشكيل
-  [/[أإآٱ]/g, 'ا'],
-  [/ى/g, 'ي'],
-  [/ة/g, 'ه'],
-  [/ـ/g, ''],
-  [/[ؤئ]/g, 'ء'],
-];
-export function foldArabic(value: string): string {
-  return ARABIC_FOLD.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), value);
-}
-/** The term plus the spellings it could have been written in. */
-export function searchVariants(term: string): string[] {
-  const folded = foldArabic(term);
-  const out = new Set<string>([term, folded]);
-  /* The un-folded spelling of each letter, so a folded query still finds text
-     stored with hamza or ta-marbuta. */
-  const back: Array<[string, string[]]> = [
-    ['ا', ['ا', 'أ', 'إ', 'آ']],
-    ['ي', ['ي', 'ى']],
-    ['ه', ['ه', 'ة']],
-    ['ء', ['ء', 'ؤ', 'ئ']],
-  ];
-  let expanded = folded;
-  for (const [plain, forms] of back) {
-    if (!expanded.includes(plain)) continue;
-    for (const form of forms) out.add(expanded.replaceAll(plain, form));
-  }
-  return [...out].filter((value) => value.length > 0).slice(0, 12);
-}
 const optionalMoney = (p: Prisma.Decimal | null) => p?.toFixed(2);
 const keys = {
   property: z.enum(['FULL_APARTMENT','ROOM','SHARED_HOUSING']),
@@ -232,7 +204,7 @@ export async function loadCatalog(prisma: PrismaClient, service: Service, filter
       originLabel:filters.start?contains(filters.start):undefined,destinationLabel:filters.end?contains(filters.end):undefined,vehicle:{status:'VERIFIED'},driverProfile:{user:ownerApproved('DRIVER')},OR:q?searchVariants(q).flatMap((v)=>[{originLabel:contains(v)},{destinationLabel:contains(v)}]):undefined},
       include:{vehicle:{select:{make:true,model:true,plateNumber:true,color:true,photoUrl:true}},driverProfile:{select:{userId:true,user:{select:{fullName:true,fullNameEn:true,avatarUrl:true}}}}}});
     const rideVerified=await verifiedProviders(prisma,rows.map(r=>r.driverProfile.userId));
-    items=rows.filter(r=>!filters.seats||r.seatsTotal-r.seatsBooked>=filters.seats).map(r=>({id:r.id,title:r.originLabel,description:r.description,kind:'RIDE',price:r.seatPrice.toFixed(2),provider:(filters.locale==='en'?(r.driverProfile.user.fullNameEn??r.driverProfile.user.fullName):r.driverProfile.user.fullName),images:[],extras:{destination:r.destinationLabel,departure:r.departAt.toISOString(),available:r.seatsTotal-r.seatsBooked,vehicle:`${r.vehicle.make} ${r.vehicle.model}`,plate:r.vehicle.plateNumber,color:r.vehicle.color,vehiclePhoto:r.vehicle.photoUrl??null,driverPhoto:r.driverProfile.user.avatarUrl??null,driverId:r.driverProfileId,demo:r.id.startsWith('demo-'),verified:rideVerified.has(r.driverProfile.userId)}}));
+    items=rows.filter(r=>!filters.seats||r.seatsTotal-r.seatsBooked>=filters.seats).map(r=>({id:r.id,title:r.originLabel,description:r.description,kind:'RIDE',price:r.seatPrice.toFixed(2),provider:publicName(filters.locale==='en'?(r.driverProfile.user.fullNameEn??r.driverProfile.user.fullName):r.driverProfile.user.fullName),images:[],extras:{destination:r.destinationLabel,departure:r.departAt.toISOString(),available:r.seatsTotal-r.seatsBooked,vehicle:`${r.vehicle.make} ${r.vehicle.model}`,plate:publicPlate(r.vehicle.plateNumber),color:r.vehicle.color,vehiclePhoto:r.vehicle.photoUrl??null,driverPhoto:r.driverProfile.user.avatarUrl??null,driverId:r.driverProfileId,demo:r.id.startsWith('demo-'),verified:rideVerified.has(r.driverProfile.userId)}}));
   }
   /* One picture, one card. Two listings that point at the same file read as one
      listing copied twice, which is exactly what makes a catalogue look like a

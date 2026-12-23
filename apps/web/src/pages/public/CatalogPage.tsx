@@ -22,6 +22,7 @@ import { STUDENT_DISCOUNT_FALLBACK, loadStudentDiscount } from '../../lib/studen
 import { HousingPanel } from '../../components/booking/HousingPanel';
 import { ResultMap } from '../../components/map/ResultMap';
 import { SaveButton } from '../../components/student/SaveButton';
+import { useAuth } from '../../auth/AuthContext';
 
 type Copy = readonly [string,string];
 const KINDS:Record<string,Copy>={FOOD:['وجبات من المطاعم','Restaurant food'],STUDENT_DISCOUNT:['خصومات الطلاب','Student discounts']};
@@ -275,6 +276,9 @@ export function CatalogPage({service}:{service:ServiceKey}) {
           :t('state.errorBody')
         }
         retryLabel={t('state.retry')} onRetry={()=>retry(v=>v+1)}/>)}
+      {!id&&SHOW_SAMPLE_NOTE&&<p className="catalog__sample">{tx([SAMPLE_NOTE.ar, SAMPLE_NOTE.en])}</p>}
+      {!loading&&data&&data.items.length>0&&<p className="catalog__count"><b>{formatNumber(data.total ?? data.items.length, locale)}</b> {countLabel(data.total ?? data.items.length, COUNT[service], locale)}</p>}
+      {!loading&&data&&(data.items.length?<div className="catalog__cards">{data.items.map((r,index)=><Link key={r.id} to={`${def.path}/${r.id}`} className={`catalog__tile result-card${r.images[0]?'':' result-card--notext'}`} data-reveal style={{['--d' as string]:`${index*45}ms`}}>{service==='transport'?<span className="result-card__transporthead">{typeof r.extras.vehiclePhoto==='string'&&r.extras.vehiclePhoto?<img {...imageProps(r.extras.vehiclePhoto)} alt="" loading={index<2?'eager':'lazy'} fetchPriority={index===0?'high':'auto'} decoding="async" className="result-card__media" onError={onImageError}/>:null}<span className="result-card__route"><span className="result-card__routefrom">{placeLabel(r.title,locale)}</span><span className="result-card__routearrow" aria-hidden="true">{locale==='ar'?'←':'→'}</span><span className="result-card__routeto">{placeLabel(String(r.extras.destination ?? ''),locale)}</span>{r.extras.departure?<span className="result-card__routetime">{new Intl.DateTimeFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo'}).format(new Date(String(r.extras.departure)))}</span>:null}</span></span>:r.images[0]?<span className="result-card__mediawrap"><img {...imageProps(r.images[0])} alt="" loading="lazy" decoding="async" className="result-card__media" onError={onImageError}/>{deal(r)&&<span className="result-card__dealbadge">{deal(r)!.label}</span>}</span>:null}<div className="result-card__body">{itemKind(r)&&<span className="result-card__type">{tx(itemKind(r)!)}</span>}<h2 className="result-card__title">{title(r)}</h2>{r.area&&<p className="result-card__meta"><MapPinIcon size={15}/>{placeLabel(r.area,locale)}</p>}{r.provider&&<p className="result-card__meta">{localized(r.provider,r.providerEn,locale)}</p>}{r.rating&&<p className="result-card__rating"><span aria-hidden="true">★</span> {new Intl.NumberFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{maximumFractionDigits:1}).format(r.rating.average)} <span className="result-card__ratingcount">({formatNumber(r.rating.count, locale)})</span></p>}{service==='transport'&&r.extras.available!==undefined&&<p className="result-card__meta">{tx(['مقاعد فاضية','seats left'])}: {formatNumber(Number(r.extras.available), locale)}</p>}{money(r)&&<span className="result-card__pricerow"><span className="result-card__price">{money(r)}</span><span className="result-card__unit">{tx(UNITS[service])}</span></span>}{deal(r)&&!r.images[0]&&<span className="result-card__deal"><span className="result-card__dealchip">{deal(r)!.chip} {deal(r)!.label}</span>{deal(r)!.was!==null&&<s className="result-card__was">{deal(r)!.was}</s>}{deal(r)!.now!==null&&<span className="result-card__studentprice">{deal(r)!.now}</span>}</span>}<span className="service-card__link">{tx(['التفاصيل','Details'])}<ArrowForwardIcon size={15}/></span></div></Link>)}</div>:<EmptyState icon={<Icon size={27}/>} title={tx(EMPTY[service][0])} body={tx(EMPTY[service][1])}/>)}
       {!id&&service==='housing'&&data&&data.items.length>0&&(
         <ResultMap
           height={240}
@@ -283,9 +287,8 @@ export function CatalogPage({service}:{service:ServiceKey}) {
             .map((r)=>({ id:r.id, title:title(r), lat:Number(r.extras.lat), lng:Number(r.extras.lng), price:money(r), to:`/housing/${r.id}` }))}
         />
       )}
-      {!id&&SHOW_SAMPLE_NOTE&&<p className="catalog__sample">{tx([SAMPLE_NOTE.ar, SAMPLE_NOTE.en])}</p>}
-      {!loading&&data&&data.items.length>0&&<p className="catalog__count"><b>{formatNumber(data.total ?? data.items.length, locale)}</b> {countLabel(data.total ?? data.items.length, COUNT[service], locale)}</p>}
-      {!loading&&data&&(data.items.length?<div className="catalog__cards">{data.items.map((r,index)=><Link key={r.id} to={`${def.path}/${r.id}`} className={`catalog__tile result-card${r.images[0]?'':' result-card--notext'}`} data-reveal style={{['--d' as string]:`${index*45}ms`}}>{service==='transport'?<span className="result-card__transporthead">{typeof r.extras.vehiclePhoto==='string'&&r.extras.vehiclePhoto?<img {...imageProps(r.extras.vehiclePhoto)} alt="" loading={index<2?'eager':'lazy'} fetchPriority={index===0?'high':'auto'} decoding="async" className="result-card__media" onError={onImageError}/>:null}<span className="result-card__route"><span className="result-card__routefrom">{placeLabel(r.title,locale)}</span><span className="result-card__routearrow" aria-hidden="true">{locale==='ar'?'←':'→'}</span><span className="result-card__routeto">{placeLabel(String(r.extras.destination ?? ''),locale)}</span>{r.extras.departure?<span className="result-card__routetime">{new Intl.DateTimeFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo'}).format(new Date(String(r.extras.departure)))}</span>:null}</span></span>:r.images[0]?<span className="result-card__mediawrap"><img {...imageProps(r.images[0])} alt="" loading="lazy" decoding="async" className="result-card__media" onError={onImageError}/>{deal(r)&&<span className="result-card__dealbadge">{deal(r)!.label}</span>}</span>:null}<div className="result-card__body">{itemKind(r)&&<span className="result-card__type">{tx(itemKind(r)!)}</span>}<h2 className="result-card__title">{title(r)}</h2>{r.area&&<p className="result-card__meta"><MapPinIcon size={15}/>{placeLabel(r.area,locale)}</p>}{r.provider&&<p className="result-card__meta">{localized(r.provider,r.providerEn,locale)}</p>}{r.rating&&<p className="result-card__rating"><span aria-hidden="true">★</span> {new Intl.NumberFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{maximumFractionDigits:1}).format(r.rating.average)} <span className="result-card__ratingcount">({formatNumber(r.rating.count, locale)})</span></p>}{service==='transport'&&r.extras.available!==undefined&&<p className="result-card__meta">{tx(['مقاعد فاضية','seats left'])}: {formatNumber(Number(r.extras.available), locale)}</p>}{money(r)&&<span className="result-card__pricerow"><span className="result-card__price">{money(r)}</span><span className="result-card__unit">{tx(UNITS[service])}</span></span>}{deal(r)&&!r.images[0]&&<span className="result-card__deal"><span className="result-card__dealchip">{deal(r)!.chip} {deal(r)!.label}</span>{deal(r)!.was!==null&&<s className="result-card__was">{deal(r)!.was}</s>}{deal(r)!.now!==null&&<span className="result-card__studentprice">{deal(r)!.now}</span>}</span>}<span className="service-card__link">{tx(['التفاصيل','Details'])}<ArrowForwardIcon size={15}/></span></div></Link>)}</div>:<EmptyState icon={<Icon size={27}/>} title={tx(EMPTY[service][0])} body={tx(EMPTY[service][1])}/>)}
+      {/* The map follows the results on a phone: it used to take the whole
+          screen before the first home (review, 23 Dec 2026). */}
       {data&&(data.page>1||data.hasMore)&&<nav className="cluster" aria-label={tx(['صفحات النتائج','Result pages'])}>{data.page>1&&<Button variant="secondary" onClick={()=>flipPage(data.page-1)}>{tx(['السابق','Previous'])}</Button>}{data.hasMore&&<Button onClick={()=>flipPage(data.page+1)}>{tx(['التالي','Next'])}</Button>}</nav>}
       {item&&<article className="catalog__detail sahl-card">
         <Gallery images={galleryImages(item, service)} title={title(item)} label={tx(['صور المكان','Photos'])} emptyLabel={tx(['مفيش صور لسه','No photos yet'])} />
@@ -294,6 +297,10 @@ export function CatalogPage({service}:{service:ServiceKey}) {
           <div className="detail-head__meta">{item.area&&<span><MapPinIcon size={15}/>{placeLabel(item.area,locale)}</span>}{itemKind(item)&&<Badge>{tx(itemKind(item)!)}</Badge>}{item.extras.verified===true&&<Badge tone="success">{tx(['موثّق','Verified'])}</Badge>}{item.provider&&<span className="detail-head__driver">{typeof item.extras.driverPhoto==='string'&&item.extras.driverPhoto?<SafeImage src={item.extras.driverPhoto} alt="" />:null}<Badge>{localized(item.provider,item.providerEn,locale)}</Badge>{typeof item.extras.driverId==='string'&&item.extras.driverId?<DriverRating driverId={item.extras.driverId}/>:null}</span>}</div>
           {money(item)&&<p className="detail-head__price">{money(item)}<span className="detail-head__unit">{service==='housing'?t('units.perMonth'):service==='transport'?t('units.perSeat'):''}</span></p>}
           {deal(item)&&<p className="result-card__deal">{deal(item)!.chip} {deal(item)!.label}{deal(item)!.was!==null&&<s className="result-card__was">{deal(item)!.was}</s>}{deal(item)!.now!==null&&<span className="result-card__studentprice">{deal(item)!.now}</span>}</p>}
+          {/* The way in sat at the bottom of the page, under the photos, the
+              facts and the reviews: a signed-out visitor read the whole page
+              before learning he had to sign in (review, 23 Dec 2026). */}
+          {(service==='transport'||item.kind==='FOOD')&&<DetailBookBar price={money(item)} unit={service==='transport'?tx(UNITS.transport):tx(UNITS.offers)} ride={service==='transport'} />}
         </div>
         <dl className="catalog__facts">{Object.entries(item.extras as Record<string, string|number|boolean|null>).filter(([k,v])=>v!==null&&!!LABELS[k]&&k!=='discount'&&k!=='verified'&&(item.kind==='FOOD'||!['pickup','delivery','deliveryFee','minutes','quantity'].includes(k))).map(([k,v])=><div key={k}><dt>{tx(LABELS[k]!)}</dt><dd>{typeof v==='boolean'?tx(LABELS[v?'yes':'no']!):/^(departure|endsAt)$/.test(k)&&typeof v==='string'?dt.format(new Date(v)):k==='furnishing'&&typeof v==='string'?pick(FURNISHING_LABELS[v]??{ar:v,en:v}):k==='color'&&typeof v==='string'?(VEHICLE_COLOR[v]?.[locale==='ar'?0:1]??v):(k==='city'||k==='area')&&typeof v==='string'?placeLabel(v,locale):k==='gender'&&typeof v==='string'?tx(GENDER[v]??([v,v] as Copy)):k==='deliveryFee'&&typeof v==='string'?formatMoney(v,locale):v}</dd></div>)}
         {Boolean(item.extras.discount)&&<div><dt>{tx(LABELS.discount!)}</dt><dd>{item.extras.discountType==='PERCENTAGE'?`${String(item.extras.discount)}%`:formatMoney(String(item.extras.discount),locale)}</dd></div>}</dl>
@@ -365,3 +372,31 @@ function Gallery({images,title,label,emptyLabel}:{images:string[];title:string;l
 }
 
 function minute(n:number) {return `${Math.floor(n/60).toString().padStart(2,'0')}:${(n%60).toString().padStart(2,'0')}`;}
+
+/** Price and the way in, at the top of the page. Signed out, it says so here
+ *  and offers the door; signed in, it takes the person to the form. */
+function DetailBookBar({ price, unit, ride }: { price: string | null; unit: string; ride: boolean }) {
+  const { locale } = useLocale();
+  const { state } = useAuth();
+  const ar = locale === 'ar';
+  const next = encodeURIComponent(window.location.pathname);
+  const go = () => document.getElementById('booking-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return (
+    <div className="detail-bookbar">
+      {price && <p className="detail-bookbar__price">{price}<span className="detail-bookbar__unit">{unit}</span></p>}
+      {state.status === 'signedIn' ? (
+        <Button onClick={go}>{ar ? (ride ? 'احجز مقعد' : 'اطلب الأكلة') : ride ? 'Book a seat' : 'Order the meal'}</Button>
+      ) : (
+        <>
+          <p className="detail-bookbar__note">
+            {ar ? 'سجّل دخولك الأول عشان تحجز — الطلب بيتبعت باسم حسابك.' : 'Sign in first to book. The request is sent from your account.'}
+          </p>
+          <div className="detail-bookbar__actions">
+            <Button to={`/login?next=${next}`}>{ar ? 'دخول' : 'Sign in'}</Button>
+            <Button variant="secondary" to="/register">{ar ? 'افتح حساب' : 'Create account'}</Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

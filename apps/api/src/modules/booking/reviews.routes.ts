@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
+import { publicName } from '../../lib/privacy.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { notifyUser } from '../../lib/notify.js';
@@ -197,7 +198,7 @@ publicReviewsRouter.get(
           id: row.id,
           rating: row.rating,
           comment: row.comment,
-          author: row.author.fullName,
+          author: publicName(row.author.fullName),
           createdAt: row.createdAt.toISOString(),
         })),
         average: aggregate._avg.rating === null ? null : Number(aggregate._avg.rating.toFixed(2)),
@@ -226,7 +227,7 @@ publicReviewsRouter.get(
         id: row.id,
         rating: row.rating,
         comment: row.comment,
-        author: row.author.fullName,
+        author: publicName(row.author.fullName),
         createdAt: row.createdAt.toISOString(),
       })),
       average: aggregate._avg.rating === null ? null : Number(aggregate._avg.rating.toFixed(2)),
@@ -259,7 +260,7 @@ adminReviewsRouter.get(
         rating: row.rating,
         comment: row.comment,
         status: row.status,
-        author: row.author.fullName,
+        author: publicName(row.author.fullName),
         createdAt: row.createdAt.toISOString(),
       })),
     });
@@ -360,7 +361,7 @@ providerReviewsRouter.get(
         comment: row.comment,
         reply: row.reply,
         repliedAt: row.repliedAt?.toISOString() ?? null,
-        author: row.author.fullName,
+        author: publicName(row.author.fullName),
         createdAt: row.createdAt.toISOString(),
       })),
       unanswered: rows.filter((row) => !row.reply).length,

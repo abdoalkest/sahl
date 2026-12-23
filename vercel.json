@@ -5,11 +5,243 @@
   "outputDirectory": "apps/web/dist",
   "rewrites": [
     {
-      "source": "/api/v1/(.*)",
-      "destination": "https://sahl-api-v2.vercel.app/api/v1/$1"
+      "source": "/api/v1/:path*",
+      "destination": "https://sahl-api-v2.vercel.app/api/v1/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/queue",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/assistant",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/cafes",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/complaints",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/account",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/admin/:section",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/driver",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/property",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/restaurant",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student/profile",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student/saved",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student/requests",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student/bookings",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student/orders",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student/discounts",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student/places",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/student/orders/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/verification",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/design",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/forgot-password",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/join",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/login",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/notifications",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/receipt/order/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/receipt/ride/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/register",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/reset-password",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/rides",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/search",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/settings",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sign-in",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sign-up",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/signin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/signup",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/verification",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/verify",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/offers",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/offers/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/transport",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/transport/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/housing",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/housing/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/study-spots",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/study-spots/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/services",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/faq",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/refunds",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/transport-policy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/payment-policy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ai",
       "destination": "/index.html"
     }
   ],

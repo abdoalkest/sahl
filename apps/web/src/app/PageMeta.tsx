@@ -35,6 +35,7 @@ const PAGES: Array<{ match: string; entry: Entry }> = [
   { match: '/dashboard/restaurant', entry: { ar: ['لوحة المطعم', 'أوردراتك وعروضك ومبيعاتك.'], en: ['Restaurant dashboard', 'Your orders, offers and sales.'] } },
   { match: '/dashboard/property', entry: { ar: ['لوحة السكن', 'وحداتك وطلبات الحجز.'], en: ['Housing dashboard', 'Your units and booking requests.'] } },
   { match: '/dashboard/driver', entry: { ar: ['لوحة السائق', 'رحلاتك وحجوزات المقاعد.'], en: ['Driver dashboard', 'Your trips and seat bookings.'] } },
+  { match: '/dashboard/student/requests', entry: { ar: ['طلباتي', 'كل طلباتك على سهل: رحلات، سكن، وأوردرات، بحالتها وتاريخها.'], en: ['My requests', 'Everything you asked for on SAHL: rides, housing and orders, with status and date.'] } },
   { match: '/dashboard/student', entry: { ar: ['حسابي', 'يومك على سهل: رحلتك الجاية وطلباتك.'], en: ['My account', 'Your day on SAHL: your next ride and your orders.'] } },
   { match: '/dashboard', entry: { ar: ['لوحتي', 'كل حاجة على حسابك في مكان واحد.'], en: ['My dashboard', 'Everything on your account in one place.'] } },
   { match: '/admin/queue', entry: { ar: ['طابور المراجعة', 'طلبات التوثيق اللي مستنية قرار.'], en: ['Review queue', 'Verification requests waiting for a decision.'] } },

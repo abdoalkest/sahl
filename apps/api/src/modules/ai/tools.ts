@@ -8,6 +8,7 @@
  */
 import type { PrismaClient } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
+import { cairoLabel, searchVariants } from '../../lib/arabic.js';
 
 export type ToolContext = {
   prisma: PrismaClient;
@@ -42,6 +43,10 @@ const num = (value: unknown): number | undefined => {
 };
 const money = (value: { toFixed(digits: number): string } | null): string | null =>
   value ? value.toFixed(2) : null;
+/** Every spelling of a place, as an OR of `contains` tests. */
+const spellings = (value: string) =>
+  searchVariants(value).map((variant) => ({ contains: variant, mode: 'insensitive' as const }));
+
 const dayBounds = (date?: string): { gte: Date; lt: Date } | null => {
   if (!date) return null;
   const parsed = new Date(`${date}T00:00:00+02:00`);
@@ -161,8 +166,12 @@ export const TOOLS: ToolDefinition[] = [
           departAt: day ?? { gt: new Date() },
           seatsBooked: { lt: ctx.prisma.rideTrip.fields.seatsTotal },
           seatPrice: num(args.maxPrice) ? { lte: num(args.maxPrice) } : undefined,
-          originLabel: str(args.from) ? { contains: str(args.from), mode: 'insensitive' } : undefined,
-          destinationLabel: str(args.to) ? { contains: str(args.to), mode: 'insensitive' } : undefined,
+          /* "الأسكندرية" typed with a hamza, or "اسكندرية" without: both are
+             the same ride, so the match is made on every spelling. */
+          AND: [
+            ...(str(args.from) ? [{ OR: spellings(str(args.from)!).map((c) => ({ originLabel: c })) }] : []),
+            ...(str(args.to) ? [{ OR: spellings(str(args.to)!).map((c) => ({ destinationLabel: c })) }] : []),
+          ],
         },
         orderBy: [{ departAt: 'asc' }],
         take: 5,
@@ -172,7 +181,8 @@ export const TOOLS: ToolDefinition[] = [
         id: row.id,
         from: row.originLabel,
         to: row.destinationLabel,
-        departsAt: row.departAt.toISOString(),
+        departsAt: cairoLabel(row.departAt),
+        departsAtIso: row.departAt.toISOString(),
         seatPrice: money(row.seatPrice),
         seatsFree: row.seatsTotal - row.seatsBooked,
         page: `/transport/${row.id}`,

@@ -3,12 +3,7 @@
   "buildCommand": "npm run build:cjs --workspace @sahl/api || npm run build:cjs",
   "functions": {
     "api/index.js": {
-      "includeFiles": [
-        "dist/**",
-        "prisma/**",
-        "node_modules/.prisma/client/**",
-        "node_modules/@prisma/client/**"
-      ]
+      "includeFiles": "{dist/**,prisma/**,node_modules/.prisma/client/**,node_modules/@prisma/client/**}"
     }
   },
   "rewrites": [

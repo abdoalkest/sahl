@@ -21,7 +21,7 @@
     "db:migrate": "npm run db:migrate --workspace @sahl/api",
     "db:status": "npm run db:status --workspace @sahl/api",
     "test": "node scripts/test-all.mjs",
-  "test:e2e": "playwright test",
+    "test:e2e": "playwright test",
     "db:push": "node scripts/db-drift.mjs && npm run db:push --workspace @sahl/api",
     "db:drift": "node scripts/db-drift.mjs",
     "db:migration-drift": "node scripts/db-migration-drift.mjs",
@@ -33,5 +33,11 @@
     "@playwright/test": "^1.66.1",
     "concurrently": "10.1.0",
     "playwright-core": "^1.56.1"
+  },
+  "allowScripts": {
+    "@prisma/client": true,
+    "@prisma/engines": true,
+    "prisma": true,
+    "esbuild": true
   }
 }

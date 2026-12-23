@@ -98,6 +98,7 @@ export type OfferRow = {
   titleEn: string | null;
   description: string;
   price: unknown;
+  originalPrice?: unknown;
   discountType: string;
   discountValue: unknown;
   startsAt: Date;
@@ -114,6 +115,7 @@ export function shape(row: OfferRow) {
     titleEn: row.titleEn,
     description: row.description,
     price: row.price === null ? null : String(row.price),
+    originalPrice: row.originalPrice === null || row.originalPrice === undefined ? null : String(row.originalPrice),
     discountType: row.discountType,
     discountValue: row.discountValue === null ? null : String(row.discountValue),
     startsAt: row.startsAt.toISOString(),
@@ -135,7 +137,7 @@ adminOffersRouter.get(
         orderBy: { createdAt: 'desc' },
         take: 50,
         select: {
-          id: true, title: true, titleEn: true, description: true, price: true,
+          id: true, title: true, titleEn: true, description: true, price: true, originalPrice: true,
           discountType: true, discountValue: true, startsAt: true, endsAt: true,
           status: true, imageUrl: true, restaurant: { select: { id: true, name: true } },
         },

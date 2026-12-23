@@ -370,3 +370,6 @@ ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "discountAmount" DECIMAL(12,2);
 ALTER TABLE "orders" DROP CONSTRAINT IF EXISTS "orders_total_matches_parts";
 ALTER TABLE "orders" ADD CONSTRAINT "orders_total_matches_parts"
   CHECK ("total" = "subtotal" + "deliveryFee" - COALESCE("discountAmount", 0));
+-- The price a shop says it normally charges. It is what a struck-through number
+-- on a card is allowed to read; nothing computes it from the current price.
+ALTER TABLE "offers" ADD COLUMN IF NOT EXISTS "originalPrice" DECIMAL(10,2);

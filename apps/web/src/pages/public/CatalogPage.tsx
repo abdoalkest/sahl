@@ -166,21 +166,17 @@ export function CatalogPage({service}:{service:ServiceKey}) {
    * discount; a study spot carries the platform's student discount, so the
    * student sees what they pay at the door rather than the shelf price.
    */
+  /* Money is the server's to say. The card prints what the API sent, and when
+     the API says there is no earlier price there is no struck-through number:
+     the page used to divide the price by (1 - discount) and print the result as
+     if the shop had ever asked for it (review, 23 Dec 2026). */
   const deal=(r:CatalogRecord):{chip:string;label:string;was:string|null;now:string|null}|null=>{
-    const price=r.price===undefined||r.price===null?null:Number(r.price);
+    const before=r.extras.priceBefore===undefined||r.extras.priceBefore===null?null:String(r.extras.priceBefore);
     const type=String(r.extras.discountType??'NONE');
     const value=Number(r.extras.discount??0);
-    if(type!=='NONE'&&Number.isFinite(value)&&value>0){
-      const label=type==='PERCENTAGE'?`${new Intl.NumberFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{maximumFractionDigits:2}).format(value)}%`:formatMoney(value.toFixed(2),locale);
-      const was=price===null?null:type==='PERCENTAGE'?price/(1-value/100):price+value;
-      const rounded=was!==null&&Number.isFinite(was)&&was>price!?Math.round(was*100)/100:null;
-      return {chip:tx(['خصم تجريبي','Demo discount']),label,was:rounded===null?null:formatMoney(rounded.toFixed(2),locale),now:null};
-    }
-    if(service==='study-spots'&&price!==null&&price>0){
-      const student=Math.round(price*(1-discountPercent/100)*100)/100;
-      return {chip:tx(['خصم طلبة','Student discount']),label:`${discountPercent}%`,was:formatMoney(price.toFixed(2),locale),now:formatMoney(student.toFixed(2),locale)};
-    }
-    return null;
+    if(!before||type==='NONE'||!Number.isFinite(value)||value<=0)return null;
+    const label=type==='PERCENTAGE'?`${new Intl.NumberFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{maximumFractionDigits:2}).format(value)}%`:formatMoney(value.toFixed(2),locale);
+    return {chip:tx(['خصم','Discount']),label,was:formatMoney(before,locale),now:r.price?formatMoney(r.price,locale):null};
   };
   const title=(r:CatalogRecord)=>service==='transport'?`${placeLabel(r.title,locale)} ${locale==='ar'?'إلى':'to'} ${placeLabel(String(r.extras.destination ?? ''),locale)}`:localized(r.title,r.titleEn,locale);
   const itemKind=(r:CatalogRecord)=>kindOptions(service).find(([k])=>k===r.kind)?.[1];
@@ -189,7 +185,7 @@ export function CatalogPage({service}:{service:ServiceKey}) {
   return <>
     <header className="page-head"><div className="container"><span className="eyebrow">{tx(scopes[service])}</span><h1 className="page-head__title" data-reveal>{item?title(item):pick(def.label)}</h1><p className="page-head__subtitle">{item?(locale==='en'?item.descriptionEn||item.description:item.description)||'':pick(def.description)}</p></div></header>
     <div className="container page-body catalog">
-      {!id&&service==='housing'&&<div className="catalog__sort">
+      {!id&&(service==='housing'||service==='offers'||service==='study-spots')&&<div className="catalog__sort">
         <label htmlFor="catalog-sort">{tx(['الترتيب','Sort'])}</label>
         <select
           id="catalog-sort"
@@ -198,7 +194,19 @@ export function CatalogPage({service}:{service:ServiceKey}) {
         >
           <option value="new">{tx(['الأحدث','Newest'])}</option>
           <option value="cheap">{tx(['الأرخص','Cheapest'])}</option>
-          <option value="near">{tx(['الأقرب للكلية','Closest to campus'])}</option>
+          {service==='housing'&&<option value="near">{tx(['الأقرب للكلية','Closest to campus'])}</option>}
+        </select>
+        {/* A rating bar: only the places people rated at least this well. */}
+        <label htmlFor="catalog-rating">{tx(['التقييم','Rating'])}</label>
+        <select
+          id="catalog-rating"
+          value={params.get('minRating')??''}
+          onChange={(event)=>{const next=new URLSearchParams(params);if(event.target.value)next.set('minRating',event.target.value);else next.delete('minRating');next.delete('page');setParams(next);}}
+        >
+          <option value="">{tx(['أي تقييم','Any rating'])}</option>
+          <option value="4.5">{tx(['★ ٤.٥ وأعلى','★ 4.5 and up'])}</option>
+          <option value="4">{tx(['★ ٤ وأعلى','★ 4 and up'])}</option>
+          <option value="3">{tx(['★ ٣ وأعلى','★ 3 and up'])}</option>
         </select>
       </div>}
       {!id&&(service==='housing'||service==='offers'||service==='study-spots'||service==='transport')&&(
@@ -247,7 +255,26 @@ export function CatalogPage({service}:{service:ServiceKey}) {
       </form>}
       {id&&<p className="catalog__back"><Link to={def.path}>{locale==='ar'?'→':'←'} {tx(['ارجع للقائمة','Back to results'])}</Link></p>}
       {loading&&<CardSkeletons count={6} label={t('state.loading')}/>}
-      {!loading&&failure&&(failure.code==='NOT_FOUND'?<EmptyState title={tx(['النتيجة مش متاحة','This listing is not available'])} body={tx(['ممكن تكون اتشالت أو انتهت.','It may have been removed or expired.'])}/>:<ErrorState title={failure.code==='VALIDATION_ERROR'?tx(['راجع الفلاتر','Check your filters']):t('state.errorTitle')} body={failure.code==='DATABASE_NOT_CONFIGURED'?t('state.notConfiguredBody'):failure.code==='VALIDATION_ERROR'?tx(['راجع النطاق والقيم اللي كتبتها.','Check the range and values you entered.']):t('state.errorBody')} retryLabel={t('state.retry')} onRetry={()=>retry(v=>v+1)}/>)}
+      {!loading&&failure&&(failure.code==='NOT_FOUND'?<EmptyState title={tx(['النتيجة مش متاحة','This listing is not available'])} body={tx(['ممكن تكون اتشالت أو انتهت.','It may have been removed or expired.'])}/>:<ErrorState
+        /* A dead network, a server that fell over and a filter that excludes
+           everything are three different answers; telling them all "connection
+           problem" sends the person to check their wifi for our fault
+           (review, 23 Dec 2026). */
+        title={
+          failure.code==='VALIDATION_ERROR'?tx(['راجع الفلاتر','Check your filters'])
+          :failure.code==='DATABASE_NOT_CONFIGURED'?t('state.notConfiguredTitle')
+          :failure.code==='NETWORK'?tx(['مفيش اتصال بالإنترنت','No connection'])
+          :failure.status>=500?tx(['الخدمة مش متاحة دلوقتي','The service is down right now'])
+          :t('state.errorTitle')
+        }
+        body={
+          failure.code==='DATABASE_NOT_CONFIGURED'?t('state.notConfiguredBody')
+          :failure.code==='VALIDATION_ERROR'?tx(['راجع النطاق والقيم اللي كتبتها.','Check the range and values you entered.'])
+          :failure.code==='NETWORK'?tx(['اتأكد من الشبكة عندك وجرّب تاني.','Check your connection and try again.'])
+          :failure.status>=500?tx(['المشكلة عندنا مش عندك. جرّب تاني بعد لحظات، ولو فضلت كلّمنا.','The fault is on our side. Try again in a moment, and tell us if it keeps happening.'])
+          :t('state.errorBody')
+        }
+        retryLabel={t('state.retry')} onRetry={()=>retry(v=>v+1)}/>)}
       {!id&&service==='housing'&&data&&data.items.length>0&&(
         <ResultMap
           height={240}
@@ -258,7 +285,7 @@ export function CatalogPage({service}:{service:ServiceKey}) {
       )}
       {!id&&SHOW_SAMPLE_NOTE&&<p className="catalog__sample">{tx([SAMPLE_NOTE.ar, SAMPLE_NOTE.en])}</p>}
       {!loading&&data&&data.items.length>0&&<p className="catalog__count"><b>{formatNumber(data.total ?? data.items.length, locale)}</b> {countLabel(data.total ?? data.items.length, COUNT[service], locale)}</p>}
-      {!loading&&data&&(data.items.length?<div className="catalog__cards">{data.items.map((r,index)=><Link key={r.id} to={`${def.path}/${r.id}`} className={`catalog__tile result-card${r.images[0]?'':' result-card--notext'}`} data-reveal style={{['--d' as string]:`${index*45}ms`}}>{service==='transport'?<span className="result-card__transporthead">{typeof r.extras.vehiclePhoto==='string'&&r.extras.vehiclePhoto?<img {...imageProps(r.extras.vehiclePhoto)} alt="" loading={index<2?'eager':'lazy'} fetchPriority={index===0?'high':'auto'} decoding="async" className="result-card__media" onError={onImageError}/>:null}<span className="result-card__route"><span className="result-card__routefrom">{placeLabel(r.title,locale)}</span><span className="result-card__routearrow" aria-hidden="true">{locale==='ar'?'←':'→'}</span><span className="result-card__routeto">{placeLabel(String(r.extras.destination ?? ''),locale)}</span>{r.extras.departure?<span className="result-card__routetime">{new Intl.DateTimeFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo'}).format(new Date(String(r.extras.departure)))}</span>:null}</span></span>:r.images[0]?<span className="result-card__mediawrap"><img {...imageProps(r.images[0])} alt="" loading="lazy" decoding="async" className="result-card__media" onError={onImageError}/>{deal(r)&&<span className="result-card__dealbadge">{deal(r)!.label}</span>}</span>:null}<div className="result-card__body">{itemKind(r)&&<span className="result-card__type">{tx(itemKind(r)!)}</span>}<h2 className="result-card__title">{String(r.id).startsWith('demo-')&&<span className="result-card__demo">{tx(['تجريبي','Sample'])}</span>}{title(r)}</h2>{r.area&&<p className="result-card__meta"><MapPinIcon size={15}/>{placeLabel(r.area,locale)}</p>}{r.provider&&<p className="result-card__meta">{localized(r.provider,r.providerEn,locale)}</p>}{r.rating&&<p className="result-card__rating"><span aria-hidden="true">★</span> {new Intl.NumberFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{maximumFractionDigits:1}).format(r.rating.average)} <span className="result-card__ratingcount">({formatNumber(r.rating.count, locale)})</span></p>}{service==='transport'&&r.extras.available!==undefined&&<p className="result-card__meta">{tx(['مقاعد فاضية','seats left'])}: {formatNumber(Number(r.extras.available), locale)}</p>}{money(r)&&<span className="result-card__pricerow"><span className="result-card__price">{money(r)}</span><span className="result-card__unit">{tx(UNITS[service])}</span></span>}{deal(r)&&!r.images[0]&&<span className="result-card__deal"><span className="result-card__dealchip">{deal(r)!.chip} {deal(r)!.label}</span>{deal(r)!.was!==null&&<s className="result-card__was">{deal(r)!.was}</s>}{deal(r)!.now!==null&&<span className="result-card__studentprice">{deal(r)!.now}</span>}</span>}<span className="service-card__link">{tx(['التفاصيل','Details'])}<ArrowForwardIcon size={15}/></span></div></Link>)}</div>:<EmptyState icon={<Icon size={27}/>} title={tx(EMPTY[service][0])} body={tx(EMPTY[service][1])}/>)}
+      {!loading&&data&&(data.items.length?<div className="catalog__cards">{data.items.map((r,index)=><Link key={r.id} to={`${def.path}/${r.id}`} className={`catalog__tile result-card${r.images[0]?'':' result-card--notext'}`} data-reveal style={{['--d' as string]:`${index*45}ms`}}>{service==='transport'?<span className="result-card__transporthead">{typeof r.extras.vehiclePhoto==='string'&&r.extras.vehiclePhoto?<img {...imageProps(r.extras.vehiclePhoto)} alt="" loading={index<2?'eager':'lazy'} fetchPriority={index===0?'high':'auto'} decoding="async" className="result-card__media" onError={onImageError}/>:null}<span className="result-card__route"><span className="result-card__routefrom">{placeLabel(r.title,locale)}</span><span className="result-card__routearrow" aria-hidden="true">{locale==='ar'?'←':'→'}</span><span className="result-card__routeto">{placeLabel(String(r.extras.destination ?? ''),locale)}</span>{r.extras.departure?<span className="result-card__routetime">{new Intl.DateTimeFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo'}).format(new Date(String(r.extras.departure)))}</span>:null}</span></span>:r.images[0]?<span className="result-card__mediawrap"><img {...imageProps(r.images[0])} alt="" loading="lazy" decoding="async" className="result-card__media" onError={onImageError}/>{deal(r)&&<span className="result-card__dealbadge">{deal(r)!.label}</span>}</span>:null}<div className="result-card__body">{itemKind(r)&&<span className="result-card__type">{tx(itemKind(r)!)}</span>}<h2 className="result-card__title">{title(r)}</h2>{r.area&&<p className="result-card__meta"><MapPinIcon size={15}/>{placeLabel(r.area,locale)}</p>}{r.provider&&<p className="result-card__meta">{localized(r.provider,r.providerEn,locale)}</p>}{r.rating&&<p className="result-card__rating"><span aria-hidden="true">★</span> {new Intl.NumberFormat(locale==='ar'?'ar-EG-u-nu-latn':'en-GB',{maximumFractionDigits:1}).format(r.rating.average)} <span className="result-card__ratingcount">({formatNumber(r.rating.count, locale)})</span></p>}{service==='transport'&&r.extras.available!==undefined&&<p className="result-card__meta">{tx(['مقاعد فاضية','seats left'])}: {formatNumber(Number(r.extras.available), locale)}</p>}{money(r)&&<span className="result-card__pricerow"><span className="result-card__price">{money(r)}</span><span className="result-card__unit">{tx(UNITS[service])}</span></span>}{deal(r)&&!r.images[0]&&<span className="result-card__deal"><span className="result-card__dealchip">{deal(r)!.chip} {deal(r)!.label}</span>{deal(r)!.was!==null&&<s className="result-card__was">{deal(r)!.was}</s>}{deal(r)!.now!==null&&<span className="result-card__studentprice">{deal(r)!.now}</span>}</span>}<span className="service-card__link">{tx(['التفاصيل','Details'])}<ArrowForwardIcon size={15}/></span></div></Link>)}</div>:<EmptyState icon={<Icon size={27}/>} title={tx(EMPTY[service][0])} body={tx(EMPTY[service][1])}/>)}
       {data&&(data.page>1||data.hasMore)&&<nav className="cluster" aria-label={tx(['صفحات النتائج','Result pages'])}>{data.page>1&&<Button variant="secondary" onClick={()=>flipPage(data.page-1)}>{tx(['السابق','Previous'])}</Button>}{data.hasMore&&<Button onClick={()=>flipPage(data.page+1)}>{tx(['التالي','Next'])}</Button>}</nav>}
       {item&&<article className="catalog__detail sahl-card">
         <Gallery images={galleryImages(item, service)} title={title(item)} label={tx(['صور المكان','Photos'])} emptyLabel={tx(['مفيش صور لسه','No photos yet'])} />

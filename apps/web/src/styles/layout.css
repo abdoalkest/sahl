@@ -972,7 +972,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  /* A thumb, not a mouse pointer: the switch was 22×30 on a phone. */
+  min-height: 44px;
+  min-width: 44px;
   padding: 0 12px;
   border: 1px solid var(--color-border, #dfe5e1);
   border-radius: 999px;

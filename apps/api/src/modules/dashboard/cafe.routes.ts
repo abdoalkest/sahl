@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
-import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { requireAuth, requireRole, requireVerified } from '../../middleware/auth.js';
 
 /**
  * Cafe codes. A student takes a code for a cafe's offer, the cafe types the code
@@ -62,7 +62,10 @@ const SELECT = {
 /* ---------------------------------------------------------------- student */
 
 export const cafeStudentRouter = Router();
-cafeStudentRouter.use('/cafe-codes', requireAuth, requireRole('STUDENT', 'ADMIN'));
+/* Taking a code is taking money off a shop's till, so it asks for the same
+   confirmed account an order does. Without it a fresh unverified account could
+   pull one code per cafe per day (review, 23 Dec 2026). */
+cafeStudentRouter.use('/cafe-codes', requireAuth, requireRole('STUDENT', 'ADMIN'), requireVerified);
 
 cafeStudentRouter.get(
   '/cafe-codes',
@@ -113,6 +116,14 @@ cafeStudentRouter.post(
     if (offer.endsAt.getTime() <= now) throw new HttpError(409, 'CONFLICT', 'That offer has ended.');
     if (offer.quantityAvailable !== null && offer.quantityAvailable <= 0) {
       throw new HttpError(409, 'CONFLICT', 'That offer has nothing left.');
+    }
+    /* The offer's quantity is the ceiling on codes too: fifty left meant fifty
+       codes a day, whatever the shop thought it was offering. */
+    if (offer.quantityAvailable !== null) {
+      const issued = await prisma.cafeCode.count({ where: { offerId: offer.id, status: { in: ['ISSUED', 'REDEEMED'] } } });
+      if (issued >= offer.quantityAvailable) {
+        throw new HttpError(409, 'CONFLICT', 'That offer has nothing left.');
+      }
     }
 
     /* One code per student, per offer, per day. Without the day the same

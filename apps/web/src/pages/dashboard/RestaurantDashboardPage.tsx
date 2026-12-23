@@ -11,6 +11,7 @@ import { CafeCodesPanel } from '../../components/cafe/CafeCodesPanel';
 import { ShopLogoField } from '../../components/cafe/ShopLogoField';
 import { StatementPanel } from '../../components/dashboard/StatementPanel';
 import { ProviderReviewsCard } from '../../components/dashboard/ProviderReviewsCard';
+import { ProviderAnalyticsCard } from '../../components/dashboard/ProviderAnalyticsCard';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
 import { RestaurantCharts } from './RestaurantCharts';
 import { OFFER, ORDER, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
@@ -424,6 +425,7 @@ export function RestaurantDashboardPage() {
       <CafeCodesPanel scope="cafe" />
 
             <StatementPanel restaurantId={shopId} />
+            <ProviderAnalyticsCard restaurantId={shopId} />
             <ProviderReviewsCard />
     </OpsShell>
   );

@@ -17,6 +17,7 @@ type Offer = {
   title: string;
   description: string;
   price: string | null;
+  originalPrice?: string | null;
   discountType: 'NONE' | 'PERCENTAGE' | 'FIXED_AMOUNT';
   discountValue: string | null;
   startsAt: string;
@@ -38,13 +39,15 @@ const DISCOUNT_LABEL: Record<string, { ar: string; en: string }> = {
 };
 
 /** What the offer cost before the discount, derived from the discount itself. */
+/* The struck-through price is the shop's own originalPrice, read from the API.
+   The panel used to divide the current price by (1 - discount) and show the
+   result to the desk, so an admin approved a discount against a number nobody
+   had ever written down (review, 23 Dec 2026). */
 function oldPrice(offer: Offer): number | null {
+  const original = offer.originalPrice === null || offer.originalPrice === undefined ? null : Number(offer.originalPrice);
   const now = offer.price === null ? null : Number(offer.price);
-  const value = offer.discountValue === null ? null : Number(offer.discountValue);
-  if (now === null || !Number.isFinite(now) || value === null || !Number.isFinite(value)) return null;
-  if (offer.discountType === 'PERCENTAGE' && value > 0 && value < 100) return Math.round((now / (1 - value / 100)) * 100) / 100;
-  if (offer.discountType === 'FIXED_AMOUNT' && value > 0) return Math.round((now + value) * 100) / 100;
-  return null;
+  if (original === null || !Number.isFinite(original) || now === null || original <= now) return null;
+  return original;
 }
 
 function toInput(value: string): string {

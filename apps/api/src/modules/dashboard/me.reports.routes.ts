@@ -15,7 +15,9 @@ import { requireAuth } from '../../middleware/auth.js';
 export const meReportsRouter: Router = Router();
 meReportsRouter.use(requireAuth);
 
-const money = (value: unknown) => (value === null || value === undefined ? null : String(value));
+/* One money format on every screen: two decimals, even for zero. A bare "0"
+   next to "60.00" reads like a different kind of number (review, 23 Dec 2026). */
+const money = (value: unknown) => (value === null || value === undefined ? null : Number(value).toFixed(2));
 
 meReportsRouter.get(
   '/me/reports',

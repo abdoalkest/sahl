@@ -931,6 +931,10 @@ model Offer {
   discountType       DiscountType   @default(NONE)
   discountValue      Decimal?       @db.Decimal(5, 2)
   price              Decimal?       @db.Decimal(10, 2)
+  /* What the shop says it normally charges, written by the shop and reviewed by
+     the desk. It is the only source of a struck-through price: nothing divides
+     the current price to invent one (review, 23 Dec 2026). */
+  originalPrice      Decimal?       @db.Decimal(10, 2)
   currency           String         @default("EGP")
   code               String?
   terms              String?

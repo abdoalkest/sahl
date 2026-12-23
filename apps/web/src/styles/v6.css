@@ -187,7 +187,7 @@
   overflow: hidden;
 }
 .s6__heroimg { position: absolute; inset: 0; }
-.s6__heroimg img { transform: scale(1.02); }
+.s6__heroimg img { transform: scale(1.02); inline-size: 100%; block-size: 100%; object-fit: cover; }
 .s6__heroimg::after {
   content: '';
   position: absolute;

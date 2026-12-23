@@ -82,6 +82,12 @@ export function createApp(): Express {
 
   app.use('/api/v1', sameOriginOnly);
   app.use('/api/v1', attachAuth);
+  /* Everything under /me is one person's data: a shared cache must not keep it.
+     The rule is set once here instead of in every route that remembers. */
+  app.use('/api/v1/me', (_req, res, next) => {
+    res.setHeader('cache-control', 'private, no-store');
+    next();
+  });
   app.use('/api/v1', refusePreviewWrites);
   app.use('/api/v1', csrfProtection);
   app.use('/api/v1', healthRouter);
@@ -101,6 +107,11 @@ export function createApp(): Express {
      put a sign-in in front of every path they see. Below them it was asked for
      a session it does not need and refused with 401 (deploy review, 23 Dec
      2026). */
+  /* A published review is public reading: the card on the catalogue and the
+     page of the place must show the same number, and a guest has no session to
+     sign in with. It sits above the routers that guard every path they see
+     (review, 23 Dec 2026). */
+  app.use('/api/v1', publicReviewsRouter);
   app.use('/api/v1', aiRouter);
   app.use('/api/v1', meReportsRouter);
   app.use('/api/v1', meLedgerRouter);

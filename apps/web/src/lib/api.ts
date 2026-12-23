@@ -858,6 +858,7 @@ export const api = {
     quantity: number;
     fulfillmentType: 'PICKUP' | 'DELIVERY';
     note?: string;
+    couponCode?: string;
     address?: { line1: string; area: string; city: string; notes?: string; phone: string };
   }, attemptKey?: string) =>
     postJson<{ order: { id: string; reference: string; status: string; subtotal: string; deliveryFee: string; total: string } }>('/me/orders', body, attemptKey),

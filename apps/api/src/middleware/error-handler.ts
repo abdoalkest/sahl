@@ -45,6 +45,18 @@ export function errorHandler(
     return;
   }
 
+  /* A body that is not JSON is the sender's mistake: 400 with a sentence, not a
+     500 that blames the server and hides what to fix (review, 23 Dec 2026). */
+  const badJson = error instanceof Error && ((error as { type?: string }).type === 'entity.parse.failed' || error instanceof SyntaxError);
+  if (badJson) {
+    sendError(res, {
+      code: 'VALIDATION_ERROR',
+      message: 'The body is not valid JSON.',
+      requestId,
+    });
+    return;
+  }
+
   const isValidation = error instanceof Error && error.name === 'ZodError';
   if (isValidation) {
     sendError(res, {

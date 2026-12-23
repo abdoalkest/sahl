@@ -974,6 +974,12 @@
 .statement__period { display: flex; gap: 6px; align-items: center; font-size: 0.82rem; }
 /* The waiting line was clipped to its first word on a phone: the note is a
    sentence, so it wraps instead of being cut (owner, 23 Dec 2026). */
+/* The coupon line in a checkout: a field and its button on one row, and the
+   answer under them in the page's own language. */
+.booking__coupon { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.booking__coupon > *:first-child { flex: 1 1 160px; }
+.booking__couponok { margin: 0; font-size: 0.85rem; color: var(--green-700, #15583f); }
+
 .statement__note { margin: 0; font-size: 0.85rem; color: var(--grey, #6b6b6b); white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.7; }
 .statement .sahl-datefield { gap: 4px; }
 .statement .sahl-datefield__row select { min-block-size: 40px; border-radius: 10px; border: 1px solid var(--line, #d8d2c6); background: transparent; color: inherit; font: inherit; padding-inline: 8px; }

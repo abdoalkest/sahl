@@ -1,7 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { SERVICES, type CatalogRecord, type CatalogResults } from '@sahl/shared';
 import { z } from 'zod';
-import { priceBefore } from './public.service.js';
 
 export const serviceSchema = z.enum(SERVICES);
 const optionalDecimal = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/).optional();
@@ -21,6 +20,10 @@ export const catalogSchema = z.object({
      the university gate. Without it a catalogue is whatever the database
      happened to return (owner, 23 Dec 2026). */
   sort: z.enum(['new','cheap','near']).optional(),
+  /* Only the places people rated at least this well. The average is taken over
+     every published review, the same number the card shows (owner, 23 Dec
+     2026). */
+  minRating: z.coerce.number().min(1).max(5).optional(),
 }).refine(v => !v.min || !v.max || new Prisma.Decimal(v.min).lte(v.max), {message:'Minimum exceeds maximum'});
 
 type Service = z.infer<typeof serviceSchema>;
@@ -28,10 +31,29 @@ type Filters = z.infer<typeof catalogSchema>;
 /* A page holds the whole catalogue of a small city: a visitor should not have to
    press "next" to see the thirtieth meal (owner, 22 Dec 2026). */
 const limit = 32;
-const contains = (s: string) => ({contains: s, mode: 'insensitive' as const});
+/* % and _ are pattern characters in SQL: a search for "%" used to return the
+   whole catalogue. They are escaped so the box searches for what was typed
+   (review, 23 Dec 2026). */
+const literal = (s: string) => s.replace(/([\\%_])/g, '\\$1');
+const contains = (s: string) => ({contains: literal(s), mode: 'insensitive' as const});
 /* Tanta University's main gate. A distance is measured from here, so "قريب من
    الجامعة" is a number of metres rather than a tick box. */
 const CAMPUS = { lat: 30.7893, lng: 31.0012 };
+/**
+ * The targets whose published reviews average at least `min`.
+ *
+ * Filtering after the page is read would give a half-empty page and a wrong
+ * "more" flag, so the bar is applied in the query as a list of ids.
+ */
+async function ratedAtLeast(prisma: PrismaClient, targetType: 'PROPERTY' | 'OFFER' | 'STUDY_SPOT', min: number): Promise<string[]> {
+  const rows = await prisma.review.groupBy({
+    by: ['targetId'],
+    where: { targetType, status: 'PUBLISHED' },
+    _avg: { rating: true },
+  });
+  return rows.filter((row) => (row._avg.rating ?? 0) >= min).map((row) => row.targetId);
+}
+
 function distanceKm(lat: Prisma.Decimal | null, lng: Prisma.Decimal | null): number | null {
   if (lat === null || lng === null) return null;
   const toRad = (value: number) => (value * Math.PI) / 180;
@@ -183,22 +205,25 @@ export async function loadCatalog(prisma: PrismaClient, service: Service, filter
   if (service === 'offers') {
     const parsedKind = keys.offer.safeParse(kind);
     if (kind && !parsedKind.success) return {items:[],hasMore:false,page};
-    const rows = await prisma.offer.findMany({skip,take,orderBy:[{endsAt:'asc'},{id:'asc'}],where:{id,status:'APPROVED',approvedAt:{not:null},approvedBy:{role:'ADMIN'},startsAt:{lte:now},endsAt:{gt:now},kind:parsedKind.data,area:areaMatch,price,category:category?{slug:category}:undefined,
+    const offerRated = filters.minRating ? await ratedAtLeast(prisma, 'OFFER', filters.minRating) : null;
+    const rows = await prisma.offer.findMany({skip,take,orderBy:[{endsAt:'asc'},{id:'asc'}],where:{id:id ?? (offerRated ? { in: offerRated } : undefined),status:'APPROVED',approvedAt:{not:null},approvedBy:{role:'ADMIN'},startsAt:{lte:now},endsAt:{gt:now},kind:parsedKind.data,area:areaMatch,price,category:category?{slug:category}:undefined,
       restaurant:{isActive:true,verificationStatus:'VERIFIED',owner:{status:'ACTIVE',deletedAt:null}},
       /* A dish with no photo of its own and no kitchen logo is not shown: a
          card with an empty frame reads as a broken listing, not a cheap meal. */
       OR:[{imageUrl:{not:null}},{restaurant:{logoUrl:{not:null}}}],
       AND:[{OR:[{kind:'STUDENT_DISCOUNT'},{quantityAvailable:{gt:0}}]}, ...(q ? [{ OR: searchVariants(q).flatMap((v) => [{title:contains(v)},{titleEn:contains(v)},{restaurant:{name:contains(v)}},{description:contains(v)}]) }] : [])]},include:{restaurant:{select:{name:true,nameEn:true,logoUrl:true}},category:{select:{nameAr:true,nameEn:true}}}});
-    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,providerEn:r.restaurant?.nameEn??null,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:null,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,priceBefore:priceBefore(r.price,r.discountType,r.discountValue),pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null}}));
+    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,providerEn:r.restaurant?.nameEn??null,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:null,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,priceBefore:r.originalPrice===null||r.originalPrice===undefined?null:optionalMoney(r.originalPrice),pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null}}));
   } else if(service === 'study-spots') {
     const category = keys.study.safeParse(kind);
     if (kind && !category.success) return {items:[],hasMore:false,page};
-    const rows=await prisma.studySpot.findMany({skip,take,orderBy:[{createdAt:'desc'},{id:'asc'}],where:{id,status:'PUBLISHED',category:category.data,area:areaMatch,priceFrom:price,nearUniversity:filters.campus?true:undefined,wifi:filters.wifi?true:undefined,powerOutlets:filters.power?true:undefined,quiet:filters.quiet?true:undefined,OR:q?searchVariants(q).flatMap((v)=>[{name:contains(v)},{area:contains(v)},{description:contains(v)},{addressLine:contains(v)}]):undefined},include:{images:img,openingHours:true}});
+    const spotRated = filters.minRating ? await ratedAtLeast(prisma, 'STUDY_SPOT', filters.minRating) : null;
+    const rows=await prisma.studySpot.findMany({skip,take,orderBy:[{createdAt:'desc'},{id:'asc'}],where:{id:id ?? (spotRated ? { in: spotRated } : undefined),status:'PUBLISHED',category:category.data,area:areaMatch,priceFrom:price,nearUniversity:filters.campus?true:undefined,wifi:filters.wifi?true:undefined,powerOutlets:filters.power?true:undefined,quiet:filters.quiet?true:undefined,OR:q?searchVariants(q).flatMap((v)=>[{name:contains(v)},{area:contains(v)},{description:contains(v)},{addressLine:contains(v)}]):undefined},include:{images:img,openingHours:true}});
     items=rows.map(r=>({id:r.id,title:r.name,titleEn:r.nameEn??null,description:r.description,area:r.area,kind:r.category,price:optionalMoney(r.priceFrom),images:r.images.map(x=>x.url),coordinates:coordinates(r.latitude,r.longitude),features:r.amenities,hours:r.openingHours.map(({day,opensMinute,closesMinute,isClosed})=>({day,opensMinute,closesMinute,isClosed})),extras:{address:r.addressLine,wifi:r.wifi,power:r.powerOutlets,quiet:r.quiet,near:r.nearUniversity,priceNote:r.priceNote}}));
   } else if(service === 'housing') {
     const category = keys.property.safeParse(kind);
     if (kind && !category.success) return {items:[],hasMore:false,page};
-    const rows=await prisma.property.findMany({skip,take,orderBy:filters.sort==='cheap'?[{monthlyRent:'asc'},{id:'asc'}]:[{publishedAt:'desc'},{id:'asc'}],where:{id,status:'AVAILABLE',publishedAt:{lte:now},propertyType:category.data,area:areaMatch,monthlyRent:price,nearUniversity:filters.campus?true:undefined,rooms:filters.rooms?{gte:filters.rooms}:undefined,furnishing:filters.furnishing,ownerProfile:{user:ownerApproved('PROPERTY_OWNER')},images:{some:{}},OR:q?searchVariants(q).flatMap((v)=>[{title:contains(v)},{area:contains(v)},{description:contains(v)}]):undefined},include:{images:img,ownerProfile:{select:{userId:true,contactWhatsapp:true,whatsappVisible:true}}}});
+    const homeRated = filters.minRating ? await ratedAtLeast(prisma, 'PROPERTY', filters.minRating) : null;
+    const rows=await prisma.property.findMany({skip,take,orderBy:filters.sort==='cheap'?[{monthlyRent:'asc'},{id:'asc'}]:[{publishedAt:'desc'},{id:'asc'}],where:{id:id ?? (homeRated ? { in: homeRated } : undefined),status:'AVAILABLE',publishedAt:{lte:now},propertyType:category.data,area:areaMatch,monthlyRent:price,nearUniversity:filters.campus?true:undefined,rooms:filters.rooms?{gte:filters.rooms}:undefined,furnishing:filters.furnishing,ownerProfile:{user:ownerApproved('PROPERTY_OWNER')},images:{some:{}},OR:q?searchVariants(q).flatMap((v)=>[{title:contains(v)},{area:contains(v)},{description:contains(v)}]):undefined},include:{images:img,ownerProfile:{select:{userId:true,contactWhatsapp:true,whatsappVisible:true}}}});
     const homeVerified=await verifiedProviders(prisma,rows.map(r=>r.ownerProfile.userId));
     items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn??null,description:r.description,descriptionEn:r.descriptionEn??null,area:r.area,kind:r.propertyType,price:r.monthlyRent.toFixed(2),images:r.images.map(x=>x.url),features:r.amenities,extras:{city:r.city,near:r.nearUniversity,rooms:r.rooms,bathrooms:r.bathrooms,areaSqm:r.areaSqm?.toString()??null,furnishing:r.furnishing,distanceKm:distanceKm(r.latitude,r.longitude),lat:r.latitude?Number(r.latitude):null,lng:r.longitude?Number(r.longitude):null,availableFrom:r.availableFrom?r.availableFrom.toISOString().slice(0,10):null,availableUntil:r.availableUntil?r.availableUntil.toISOString().slice(0,10):null,capacity:r.capacity,deposit:r.deposit?r.deposit.toFixed(2):null,billsIncluded:r.billsIncluded,gender:r.gender,houseRules:r.houseRules,cancellationPolicy:r.cancellationPolicy,blockedDates:r.blockedDates.map(d=>d.toISOString().slice(0,10)),demo:r.id.startsWith('demo-'),verified:homeVerified.has(r.ownerProfile.userId),whatsapp:r.ownerProfile.whatsappVisible?r.ownerProfile.contactWhatsapp??null:null}}));
     if(filters.sort==='near') items.sort((a,b)=>Number((a.extras as Record<string,unknown>).distanceKm ?? 9999)-Number((b.extras as Record<string,unknown>).distanceKm ?? 9999));

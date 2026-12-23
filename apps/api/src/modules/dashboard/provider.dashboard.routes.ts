@@ -575,6 +575,66 @@ const ORDER_WORDS: Record<string, { ar: [string, string]; en: [string, string] }
   CANCELLED: { ar: ['المطعم لغى الطلب', 'الطلب اتلغى والمبلغ ما اتحصلش.'], en: ['Order cancelled', 'The order was cancelled and nothing was charged.'] },
 };
 
+/**
+ * What the shop's last thirty days say: how much came in, what people ordered
+ * most, which hours are busy, and how many came back. Numbers the owner can act
+ * on, over the same rows the orders screen reads (owner, 23 Dec 2026).
+ */
+providerDashboardRouter.get(
+  '/analytics',
+  requireAuth,
+  requireRole('RESTAURANT_OWNER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+    const shop = await shopFor(userId, req.query.restaurantId);
+    const since = new Date(Date.now() - 30 * 86_400_000);
+    const orders = await prisma.order.findMany({
+      where: {
+        ...(shop?.id ? { restaurantId: shop.id } : { restaurant: { ownerId: userId } }),
+        preview: false,
+        status: 'COMPLETED',
+        completedAt: { gte: since },
+      },
+      select: {
+        id: true,
+        total: true,
+        completedAt: true,
+        studentId: true,
+        items: { select: { titleSnapshot: true, quantity: true } },
+      },
+      take: 2000,
+    });
+    const revenue = orders.reduce((sum, order) => sum + Number(order.total), 0);
+    const items = new Map<string, number>();
+    const hours = new Array<number>(24).fill(0);
+    const students = new Map<string, number>();
+    for (const order of orders) {
+      for (const line of order.items) items.set(line.titleSnapshot, (items.get(line.titleSnapshot) ?? 0) + line.quantity);
+      if (order.completedAt) hours[order.completedAt.getHours()] = (hours[order.completedAt.getHours()] ?? 0) + 1;
+      students.set(order.studentId, (students.get(order.studentId) ?? 0) + 1);
+    }
+    const top = [...items.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([label, count]) => ({ label, count }));
+    const busiest = hours
+      .map((count, hour) => ({ hour, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 4)
+      .filter((row) => row.count > 0);
+    const returning = [...students.values()].filter((count) => count > 1).length;
+    sendData(res, {
+      window: '30d',
+      orders: orders.length,
+      revenue: revenue.toFixed(2),
+      averageOrder: orders.length === 0 ? null : (revenue / orders.length).toFixed(2),
+      customers: students.size,
+      returning,
+      topItems: top,
+      busiestHours: busiest,
+    });
+  }),
+);
+
 const orderStatusInput = z.object({
   status: z.enum(['ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'ARRIVED', 'COMPLETED', 'CANCELLED']),
   reason: z.string().trim().max(300).optional(),

@@ -82,10 +82,28 @@ export function VerificationPage() {
 
   const request = state.request ?? null;
   const status = request ? STATUS[request.status] ?? [request.status, request.status, '', ''] : null;
-  const sentTypes = new Set(
-    (request?.documents ?? []).filter((d) => ['UPLOADED', 'ACCEPTED'].includes(d.status)).map((d) => d.type),
+  const attached = (request?.documents ?? []).filter((d) => ['UPLOADED', 'ACCEPTED'].includes(d.status));
+  const sentTypes = new Set(attached.map((d) => d.type));
+  /* A request marked verified with nothing on file is not verified: the state
+     is read from the documents, not from a flag that can outlive them. The page
+     used to say «موثّق» and «٠/٢ مرفوع» in the same breath (owner, 25 Dec 2026). */
+  /* Verified means every paper the role needs is on file, not that one of them
+     is: a driver read «موثّق» at the top and «رخصة القيادة: مطلوب» under it
+     (owner, 25 Dec 2026). */
+  const needed = request?.required ?? [];
+  const allAttached = needed.length > 0 && needed.every((type) => sentTypes.has(type));
+  const verifiedForReal = request?.status === 'VERIFIED' && allAttached;
+  const missingEverything = request?.status === 'VERIFIED' && !allAttached;
+  /* The reader can ask for a better copy after the request was sent, so a
+     document it flagged stays replaceable without waiting for the admin. */
+  const flagged = (request?.documents ?? []).some(
+    (d) => ['UPLOADED', 'ACCEPTED'].includes(d.status) && ['UNCLEAR', 'MISMATCH', 'SUSPECTED'].includes(d.aiVerdict ?? ''),
   );
-  const editable = !request || ['NOT_SUBMITTED', 'ADDITIONAL_DOCUMENTS_REQUIRED'].includes(request.status);
+  const editable =
+    !request ||
+    ['NOT_SUBMITTED', 'ADDITIONAL_DOCUMENTS_REQUIRED'].includes(request.status) ||
+    missingEverything ||
+    flagged;
   const missing = (request?.required ?? []).filter((type) => !sentTypes.has(type));
 
   const role = (user?.role ?? 'STUDENT') as 'DRIVER' | 'PROPERTY_OWNER' | 'RESTAURANT_OWNER' | 'STUDENT';
@@ -101,10 +119,18 @@ export function VerificationPage() {
         <span className="vfy__kicker">{L('التوثيق', 'Verification')}</span>
         <h1>{L('توثيق حسابك', 'Verify your account')}</h1>
         <p>
-          {L(
-            'قبل ما يظهر أي إعلان باسمك، الإدارة بتراجع المستندات اللي بتثبت إنك صاحب النشاط. المستندات دي بيشوفها فريق المراجعة بس.',
-            'Before anything you publish appears under your name, the administration reviews the documents that prove the business is yours. Only the review team sees them.',
-          )}
+          {/* A student was told to prove "the business is yours", which is a
+              sentence about a shop, on a page about a student card (review,
+              25 Dec 2026). The line follows the account. */}
+          {user?.role === 'STUDENT'
+            ? L(
+                'الإدارة بتراجع المستندات اللي بتثبت إنك طالب في جامعة طنطا، عشان حسابك يبقى موثّق وتقدر تحجز وتطلب من غير قيود. المستندات دي بيشوفها فريق المراجعة بس.',
+                'The administration reviews the documents that prove you are a Tanta University student, so your account is verified and you can book and order without limits. Only the review team sees them.',
+              )
+            : L(
+                'قبل ما يظهر أي إعلان باسمك، الإدارة بتراجع المستندات اللي بتثبت إنك صاحب النشاط. المستندات دي بيشوفها فريق المراجعة بس.',
+                'Before anything you publish appears under your name, the administration reviews the documents that prove the business is yours. Only the review team sees them.',
+              )}
         </p>
       </header>
 
@@ -131,8 +157,23 @@ export function VerificationPage() {
           <section className="vfy__state" aria-live="polite">
             <div>
               <span className="vfy__state-label">{L('حالة الطلب', 'Request state')}</span>
-              <strong className="vfy__state-value">{L(status[0], status[1])}</strong>
-              <span className="vfy__state-hint">{L(status[2], status[3])}</span>
+              <strong className="vfy__state-value">
+                {missingEverything
+                  ? L('محتاج مستندات', 'Documents needed')
+                  : verifiedForReal
+                    ? L('موثّق', 'Verified')
+                    : L(status[0], status[1])}
+              </strong>
+              <span className="vfy__state-hint">
+                {missingEverything
+                  ? L('الحساب مش موثّق لحد ما ترفع المستندات المطلوبة وتتقبل.', 'The account is not verified until the required documents are uploaded and accepted.')
+                  : L(status[2], status[3])}
+              </span>
+              {request.status === 'PENDING_REVIEW' && (
+                <span className="vfy__state-hint">
+                  {L('المراجعة بتاخد لحد ٧٢ ساعة، وهتلاقي الرد في إشعاراتك.', 'Review takes up to 72 hours; the answer arrives in your notifications.')}
+                </span>
+              )}
             </div>
             {request.decisionReason && (
               <p className="vfy__reason">
@@ -168,6 +209,20 @@ export function VerificationPage() {
                           )}`
                         : L('لم يُرفع', 'Not attached')}
                     </span>
+                    {/* What the automated reader said, in the owner's words: a
+                        clear copy needed is not a refusal, and a refusal says
+                        why (research P0-2/P0-3, 25 Dec 2026). */}
+                    {document && document.aiVerdict && document.aiVerdict !== 'CLEAR' && (
+                      <span className={`vfy__doc-note vfy__doc-note--${document.aiVerdict.toLowerCase()}`}>
+                        {document.aiVerdict === 'UNCLEAR'
+                          ? L('الصورة مش واضحة', 'The copy is not clear')
+                          : document.aiVerdict === 'MISMATCH'
+                            ? L('محتاج مراجعة بشرية', 'Needs a human review')
+                            : L('مرفوض', 'Refused')}
+                        {document.aiReason ? `: ${document.aiReason}` : ''}
+                        {(document.aiProblems ?? []).length > 0 ? ` · ${(document.aiProblems ?? []).join(' · ')}` : ''}
+                      </span>
+                    )}
                     {editable ? (
                       <>
                         <input
@@ -239,7 +294,7 @@ export function VerificationPage() {
             </section>
           )}
 
-          {request.status === 'VERIFIED' && (
+          {verifiedForReal && (
             <section className="vfy__done">
               <CheckIcon size={18} />
               <div>

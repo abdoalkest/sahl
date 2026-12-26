@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
+import { notifyUser } from '../../lib/notify.js';
 import { requireAuth, requireRole, requireApprovedProvider } from '../../middleware/auth.js';
 import { assertMayPublish } from '../verification/verification.service.js';
 import { assertOwnImageUrls } from './images.routes.js';
@@ -104,6 +105,11 @@ providerRouter.post(
       update: {},
       create: { userId },
     });
+    /* The pictures come with the unit. A flat added without photos could only
+       be given them by editing it afterwards, and a listing with no photo is a
+       listing nobody opens (owner, 25 Dec 2026). */
+    const images = Array.isArray(req.body?.images) ? (req.body.images as unknown[]).filter((url): url is string => typeof url === 'string' && url.trim().length > 0).slice(0, 8) : [];
+    await assertOwnImageUrls(prisma, userId, images);
     const property = await prisma.property.create({
       data: {
         ownerProfileId: profile.id,
@@ -116,6 +122,9 @@ providerRouter.post(
         rooms: parsed.data.rooms,
         furnishing: parsed.data.furnishing,
         status: 'DRAFT',
+        images: images.length
+          ? { create: images.map((url, index) => ({ url: url.trim(), position: index })) }
+          : undefined,
       },
     });
     sendData(res, { property: { id: property.id, status: property.status } }, 201);
@@ -341,6 +350,57 @@ providerRouter.patch(
   }),
 );
 
+/**
+ * Every ride this driver ever published.
+ *
+ * The dashboard shows the rides ahead. A ride that has left, or one the driver
+ * cancelled, was only visible as a counter: there was no screen that listed
+ * them (owner, 25 Dec 2026).
+ */
+providerRouter.get(
+  '/trips',
+  requireAuth,
+  requireRole('DRIVER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const profile = await prisma.driverProfile.findUnique({
+      where: { userId: req.auth!.userId },
+      select: { id: true },
+    });
+    if (!profile) {
+      sendData(res, { trips: [] });
+      return;
+    }
+    const trips = await prisma.rideTrip.findMany({
+      where: { driverProfileId: profile.id },
+      orderBy: { departAt: 'desc' },
+      take: 200,
+      include: {
+        vehicle: { select: { make: true, model: true, plateNumber: true } },
+        _count: { select: { bookings: true } },
+      },
+    });
+    sendData(res, {
+      trips: trips.map((trip) => ({
+        id: trip.id,
+        origin: trip.originLabel,
+        destination: trip.destinationLabel,
+        departAt: trip.departAt.toISOString(),
+        seatsTotal: trip.seatsTotal,
+        seatsBooked: trip.seatsBooked,
+        seatPrice: String(trip.seatPrice),
+        status: trip.status,
+        cancelledReason: trip.cancelledReason ?? null,
+        vehicle: trip.vehicle
+          ? { make: trip.vehicle.make, model: trip.vehicle.model, plateNumber: trip.vehicle.plateNumber }
+          : null,
+        bookings: trip._count.bookings,
+      })),
+    });
+  }),
+);
+
 providerRouter.post(
   '/trips',
   requireAuth,
@@ -442,6 +502,77 @@ providerRouter.post(
   }),
 );
 
+/**
+ * Cancelling a published ride, with a reason.
+ *
+ * A car breaks down and the seats were already sold. The driver had no way to
+ * say so, and the students had no way to learn it: the ride simply stayed on
+ * the site (owner, 25 Dec 2026). Every booking on the ride hears about it, with
+ * the reason the driver wrote.
+ */
+providerRouter.post(
+  '/trips/:tripId/cancel',
+  requireAuth,
+  requireRole('DRIVER'),
+  asyncHandler(async (req, res) => {
+    const input = z.object({ reason: z.string().trim().min(5).max(300) }).safeParse(req.body);
+    if (!input.success) throw HttpError.validation(input.error.issues);
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const profile = await prisma.driverProfile.findUnique({ where: { userId: req.auth!.userId }, select: { id: true } });
+    const trip = profile
+      ? await prisma.rideTrip.findFirst({
+          where: { id: String(req.params.tripId), driverProfileId: profile.id },
+          select: { id: true, originLabel: true, destinationLabel: true, departAt: true, status: true },
+        })
+      : null;
+    if (!trip) throw HttpError.notFound('That ride does not exist.');
+    if (!['PUBLISHED', 'FULL', 'DRAFT'].includes(trip.status)) {
+      throw new HttpError(409, 'CONFLICT', 'That ride cannot be cancelled now.', { status: trip.status });
+    }
+    const bookings = await prisma.rideBooking.findMany({
+      where: { tripId: trip.id, status: { in: ['REQUESTED', 'ACCEPTED'] } },
+      select: { id: true, studentId: true },
+    });
+    await prisma.$transaction(async (tx) => {
+      await tx.rideTrip.update({
+        where: { id: trip.id },
+        data: { status: 'CANCELLED', cancelledReason: input.data.reason },
+      });
+      for (const booking of bookings) {
+        await tx.rideBooking.update({
+          where: { id: booking.id },
+          data: { status: 'CANCELLED_BY_DRIVER' },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: req.auth!.userId,
+          action: 'RIDE_CANCELLED_BY_DRIVER',
+          entityType: 'RideTrip',
+          entityId: trip.id,
+          before: { status: trip.status },
+          after: { status: 'CANCELLED', reason: input.data.reason, bookings: bookings.length },
+          ipAddress: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null,
+        },
+      });
+    });
+    const when = trip.departAt.toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' });
+    for (const booking of bookings) {
+      await notifyUser(
+        prisma as never,
+        booking.studentId,
+        'RIDE',
+        ['رحلتك اتلغت', `السواق لغى رحلة ${trip.originLabel} — ${trip.destinationLabel} (${when}). السبب: ${input.data.reason}. مش هيتخصم منك حاجة، ولو دفعت كاش للسواق كلّمه يرجّعها.`],
+        ['Your ride was cancelled', `The driver cancelled ${trip.originLabel} — ${trip.destinationLabel} (${when}). Reason: ${input.data.reason}. Nothing is charged to you; if you paid the driver in cash, ask him for it back.`],
+        { tripId: trip.id },
+      );
+    }
+    sendData(res, { trip: { id: trip.id, status: 'CANCELLED' }, notified: bookings.length });
+  }),
+);
+
 providerRouter.post(
   '/trips/:tripId/publish',
   requireAuth,
@@ -488,6 +619,36 @@ providerRouter.post(
     }
     if (trip.seatsTotal > car.seats) {
       throw new HttpError(409, 'CONFLICT', 'That car does not have that many seats any more.');
+    }
+    /* A price nobody else on the route charges is a price a student pays without
+       knowing. Three times the median is not a judgement call: the driver is
+       told the number, and has to say yes on purpose (owner, 25 Dec 2026). */
+    const confirmHighPrice = Boolean((req.body as { confirmHighPrice?: boolean } | undefined)?.confirmHighPrice);
+    if (!confirmHighPrice) {
+      const others = await prisma.rideTrip.findMany({
+        where: {
+          status: 'PUBLISHED',
+          departAt: { gt: new Date() },
+          originLabel: trip.originLabel,
+          destinationLabel: trip.destinationLabel,
+          id: { not: trip.id },
+        },
+        select: { seatPrice: true },
+        take: 20,
+      });
+      if (others.length >= 3) {
+        const prices = others.map((row) => Number(row.seatPrice)).sort((a, b) => a - b);
+        const middle = prices[Math.floor(prices.length / 2)] ?? 0;
+        if (middle > 0 && Number(trip.seatPrice) > middle * 3) {
+          throw new HttpError(409, 'CONFLICT', 'That price is far above the same route on SAHL.', {
+            code: 'HIGH_PRICE',
+            field: 'seatPrice',
+            price: Number(trip.seatPrice),
+            median: middle,
+            confirmField: 'confirmHighPrice',
+          });
+        }
+      }
     }
     const published = await prisma.rideTrip.update({
       where: { id: trip.id },

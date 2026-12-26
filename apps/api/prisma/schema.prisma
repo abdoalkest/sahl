@@ -63,6 +63,8 @@ model User {
   suspendedReason String?
   avatarUrl      String?
   preferredLocale Locale     @default(AR)
+  /// Optional, and only used to check the national ID's own gender digit.
+  gender              String?
   emailVerifiedAt DateTime?  @db.Timestamptz(6)
   phoneVerifiedAt DateTime?  @db.Timestamptz(6)
   lastLoginAt     DateTime?  @db.Timestamptz(6)
@@ -90,6 +92,12 @@ model User {
   rideBookings            RideBooking[]
   housingRequests         HousingRequest[]
   housingThreadsAsStudent HousingThread[]       @relation("HousingThreadStudent")
+  offerThreadsAsStudent   OfferThread[]         @relation("OfferThreadStudent")
+  offerThreadsAsOwner     OfferThread[]         @relation("OfferThreadOwner")
+  tripThreadsAsStudent    TripThread[]          @relation("TripThreadStudent")
+  tripThreadsAsDriver     TripThread[]          @relation("TripThreadDriver")
+  tripMessagesSent        TripMessage[]         @relation("TripMessageSender")
+  offerMessagesSent       OfferMessage[]        @relation("OfferMessageSender")
   housingThreadsAsOwner   HousingThread[]       @relation("HousingThreadOwner")
   housingMessages         HousingMessage[]      @relation("HousingMessageSender")
   auditLogs               AuditLog[]
@@ -114,6 +122,7 @@ model User {
   mfaChallenges    MfaChallenge[]
 
   @@map("users")
+  walletEntries       WalletEntry[]
 }
 
 /// Permission catalogue, so staff permissions are data rather than code (11.15).
@@ -151,6 +160,12 @@ model UserSession {
   /// the admin's, so the platform knows who was looking, but every route sees
   /// the previewed role and the admin desks stay shut.
   previewRole Role?
+  /// The account a support session is acting as, and who opened it and why. A
+  /// session with this set may not spend, refund, delete or change credentials,
+  /// and the person whose account it is gets told (owner, 25 Dec 2026).
+  impersonatedUserId   String?
+  impersonatedById     String?
+  impersonatedReason   String?
   ipAddress   String?
   userAgent   String?
   expiresAt   DateTime  @db.Timestamptz(6)
@@ -224,11 +239,12 @@ model DriverProfile {
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// National ID is encrypted by the application layer and never returned by any API.
   nationalIdCiphertext String?
-  /// The number the owner chose to show on his own listings, and whether he
-  /// turned it on. The number collected for verification is a different field
-  /// and is never returned by any API.
+  /// The number the driver chose to show on his rides, and whether he turned it
+  /// on. A student who cannot reach the driver cannot ask where the car is, so
+  /// a driver's number is published by default; the number collected for
+  /// verification is a different field and is never returned by any API.
   contactWhatsapp      String?
-  whatsappVisible      Boolean  @default(false)
+  whatsappVisible      Boolean  @default(true)
   city                 String?
   createdAt            DateTime @default(now()) @db.Timestamptz(6)
   updatedAt            DateTime @updatedAt @db.Timestamptz(6)
@@ -333,6 +349,20 @@ model VerificationDocument {
   vehicleId             String?
   vehicle               Vehicle?                 @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   type                  VerificationDocumentType
+  /// What the assistant made of the file, in its own words. It is advice for
+  /// the admin who decides, never a decision: a document is approved or refused
+  /// by a person, and the assistant's note travels with it (owner, 25 Dec 2026).
+  aiVerdict             String?
+  aiReason              String?
+  aiProblems            String[]
+  aiCheckedAt           DateTime?                @db.Timestamptz(6)
+  /// SHA-256 of the stored bytes. The same file under two accounts is the
+  /// cheapest forgery there is, and one hash finds it (research P0-6,
+  /// 25 Dec 2026).
+  contentHash           String?
+  /// What the reader pulled off the document, so the rules can be checked in
+  /// code instead of trusted to a model's opinion (research P0-4).
+  aiExtracted           Json?
   /// Object-storage key, never a public URL: documents are served through an
   /// authenticated, permission-checked route only (16).
   fileKey               String
@@ -425,6 +455,8 @@ model RideTrip {
   @@index([status, departAt])
   @@index([originLabel, destinationLabel])
   @@map("ride_trips")
+  threads          TripThread[]
+
 }
 
 enum RideBookingStatus {
@@ -580,9 +612,12 @@ model ImageAsset {
   mimeType  String
   sizeBytes Int
   data      Bytes
+  /// SHA-256 of the stored bytes: one picture, one listing (owner, 25 Dec 2026).
+  contentHash String?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([ownerId, createdAt])
+  @@index([contentHash])
   @@map("image_assets")
 }
 
@@ -696,6 +731,78 @@ model HousingMessage {
   @@map("housing_messages")
 }
 
+/// A student asking a shop about a dish, the same way a student asks an owner
+/// about a flat. The restaurant side had no conversation at all, so a question
+/// about an order had nowhere to go (owner, 25 Dec 2026).
+/// A student asking the driver about a seat, the same conversation the shops
+/// have. A ride page had a WhatsApp button and nothing else: when the driver
+/// publishes no number there was no way to ask anything (owner, 25 Dec 2026).
+model TripThread {
+  id            String   @id @default(cuid())
+  tripId        String
+  trip          RideTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User     @relation("TripThreadStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  driverUserId  String
+  driver        User     @relation("TripThreadDriver", fields: [driverUserId], references: [id], onDelete: Cascade)
+  lastMessageAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  messages TripMessage[]
+
+  @@unique([tripId, studentId])
+  @@index([driverUserId, lastMessageAt])
+  @@index([studentId, lastMessageAt])
+  @@map("trip_threads")
+}
+
+model TripMessage {
+  id        String     @id @default(cuid())
+  threadId  String
+  thread    TripThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User       @relation("TripMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  readAt    DateTime?  @db.Timestamptz(6)
+  createdAt DateTime   @default(now()) @db.Timestamptz(6)
+
+  @@index([threadId, createdAt])
+  @@map("trip_messages")
+}
+
+model OfferThread {
+  id            String   @id @default(cuid())
+  offerId       String
+  offer         Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User     @relation("OfferThreadStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  ownerUserId   String
+  owner         User     @relation("OfferThreadOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  lastMessageAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  messages OfferMessage[]
+
+  @@unique([offerId, studentId])
+  @@index([ownerUserId, lastMessageAt])
+  @@index([studentId, lastMessageAt])
+  @@map("offer_threads")
+}
+
+model OfferMessage {
+  id        String      @id @default(cuid())
+  threadId  String
+  thread    OfferThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User        @relation("OfferMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  readAt    DateTime?   @db.Timestamptz(6)
+  createdAt DateTime    @default(now()) @db.Timestamptz(6)
+
+  @@index([threadId, createdAt])
+  @@map("offer_messages")
+}
+
 model HousingRequestStatusEvent {
   id         String                @id @default(cuid())
   requestId  String
@@ -767,6 +874,24 @@ model StudySpot {
   @@index([status, area])
   @@index([ownerId])
   @@map("study_spots")
+}
+
+/// A student's discount card for a study place. There is no booking and no
+/// seat: the card carries a code the place reads at the counter, and the same
+/// card comes back every time instead of a new one per visit (owner, 25 Dec
+/// 2026).
+model StudySpotPass {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  spotId    String
+  studentId String
+  percent   Int
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  seenAt    DateTime? @db.Timestamptz(6)
+
+  @@unique([spotId, studentId])
+  @@index([studentId, createdAt])
+  @@map("study_spot_passes")
 }
 
 model StudySpotImage {
@@ -849,6 +974,10 @@ model Restaurant {
   latitude           Decimal?           @db.Decimal(9, 6)
   longitude          Decimal?           @db.Decimal(9, 6)
   phone              String
+  /// The number the WhatsApp button dials, kept apart from the phone that is
+  /// called: a shop often answers WhatsApp on one line and calls on another
+  /// (owner, 25 Dec 2026).
+  whatsappNumber     String?
   logoUrl            String?
   coverImageUrl      String?
   verificationStatus VerificationStatus @default(PENDING_REVIEW)
@@ -931,6 +1060,10 @@ model Offer {
   discountType       DiscountType   @default(NONE)
   discountValue      Decimal?       @db.Decimal(5, 2)
   price              Decimal?       @db.Decimal(10, 2)
+  /* What the shop says it normally charges, written by the shop and reviewed by
+     the desk. It is the only source of a struck-through price: nothing divides
+     the current price to invent one (review, 23 Dec 2026). */
+  originalPrice      Decimal?       @db.Decimal(10, 2)
   currency           String         @default("EGP")
   code               String?
   terms              String?
@@ -954,6 +1087,8 @@ model Offer {
   @@index([status, endsAt])
   @@index([restaurantId, status])
   @@map("offers")
+  threads          OfferThread[]
+
 }
 
 /**
@@ -1435,8 +1570,25 @@ model Coupon {
   note        String?
   createdAt   DateTime  @default(now()) @db.Timestamptz(6)
 
+  uses        CouponUse[]
+
   @@index([active, expiresAt])
   @@map("coupons")
+}
+
+/// One coupon, one student. A code without this row could be taken by the same
+/// account on every order it placed (review, 23 Dec 2026).
+model CouponUse {
+  id        String   @id @default(cuid())
+  couponId  String
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  studentId String
+  orderId   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([couponId, studentId])
+  @@index([studentId, createdAt])
+  @@map("coupon_uses")
 }
 
 model AuditLog {
@@ -1789,6 +1941,31 @@ model Payout {
 
 /// A student asking for money back, and the desk's answer to it. The row is the
 /// whole story: who asked, how much, on what, who decided and when.
+/// A student's balance, as movements rather than one number.
+///
+/// A refund is not a gift and not a discount: it is money the student already
+/// had, and the only honest way to show it is a line that says where it came
+/// from. The balance is the sum of the lines (owner, 25 Dec 2026).
+model WalletEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Positive puts money in, negative takes it out. In piastres, never a float.
+  amount    Int
+  currency  String   @default("EGP")
+  /// RIDE_CANCEL, ORDER_CANCEL, HOUSING_CANCEL, REFUND, SPEND, TOPUP.
+  reason    String
+  /// The booking or order this line belongs to.
+  refId     String?
+  reference String?
+  noteAr    String?
+  noteEn    String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@map("wallet_entries")
+}
+
 model RefundRequest {
   id           String    @id @default(cuid())
   reference    String    @unique
@@ -1807,6 +1984,7 @@ model RefundRequest {
   paidAt       DateTime? @db.Timestamptz(6)
   createdAt    DateTime  @default(now()) @db.Timestamptz(6)
 
+  @@unique([kind, refId])
   @@index([studentId, createdAt])
   @@index([status, createdAt])
   @@map("refund_requests")

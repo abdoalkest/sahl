@@ -158,6 +158,7 @@ meLedgerRouter.get(
     const rows = orders.map((order) => ({
       id: order.id,
       reference: order.reference,
+      kind: 'ORDER' as const,
       title: order.restaurant.name,
       place: order.restaurant.area,
       date: order.createdAt.toISOString(),
@@ -170,6 +171,119 @@ meLedgerRouter.get(
       hidden: order.hiddenByStudentAt !== null,
       to: `/cafes/${order.restaurant.slug}`,
     }));
+
+    const matches = (row: (typeof rows)[number]) => {
+      if ((input.hidden ?? '0') === '1' ? !row.hidden : row.hidden) return false;
+      if (input.q && !`${row.title} ${row.place} ${row.reference}`.toLowerCase().includes(input.q.toLowerCase())) return false;
+      return true;
+    };
+    const visible = rows.filter(matches);
+    const counts: Record<string, number> = {};
+    for (const row of visible) counts[row.status] = (counts[row.status] ?? 0) + 1;
+    const out = visible
+      .filter((row) => (input.status ? row.status === input.status : true))
+      .sort((a, b) => (input.sort === 'old' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)));
+
+    sendData(res, { counts, total: visible.length, rows: out });
+  }),
+);
+
+/* ------------------------------------------------------------- requests */
+
+/**
+ * One page for everything a student asked a place or a driver for: rides,
+ * housing requests and food orders, newest first. The three lists stay
+ * separate screens with their own filters; this one answers "what did I ask
+ * for" without knowing which service it was (owner, 23 Dec 2026).
+ */
+meLedgerRouter.get(
+  '/me/requests',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    studentOnly(req.auth!.role);
+    const userId = req.auth!.userId;
+    const input = parse(query, req.query);
+
+    const [rides, homes, orders] = await Promise.all([
+      prisma.rideBooking.findMany({
+        where: { studentId: userId, preview: false },
+        select: {
+          id: true, reference: true, status: true, seats: true, totalAmount: true, createdAt: true,
+          hiddenByStudentAt: true,
+          trip: { select: { originLabel: true, destinationLabel: true, departAt: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.housingRequest.findMany({
+        where: { studentId: userId, preview: false },
+        select: {
+          id: true, reference: true, status: true, createdAt: true, kind: true,
+          property: { select: { id: true, title: true, area: true, monthlyRent: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.order.findMany({
+        where: { studentId: userId, preview: false },
+        select: {
+          id: true, reference: true, status: true, total: true, createdAt: true, hiddenByStudentAt: true,
+          items: { select: { quantity: true } },
+          restaurant: { select: { name: true, slug: true, area: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const rows = [
+      ...rides.map((ride) => ({
+        id: ride.id,
+        reference: ride.reference,
+        kind: 'RIDE',
+        title: `${ride.trip.originLabel} ← ${ride.trip.destinationLabel}`,
+        place: ride.trip.destinationLabel,
+        date: ride.trip.departAt.toISOString(),
+        amount: money(ride.totalAmount),
+        currency: 'EGP',
+        status: ride.status,
+        meta: `${ride.seats}`,
+        canCancel: RIDE_CANCELLABLE.has(ride.status),
+        canHide: RIDE_ENDED.has(ride.status),
+        hidden: ride.hiddenByStudentAt !== null,
+        to: '/transport',
+      })),
+      ...homes.map((home) => ({
+        id: home.id,
+        reference: home.reference,
+        kind: 'HOUSING',
+        title: home.property.title,
+        place: home.property.area,
+        date: home.createdAt.toISOString(),
+        amount: money(home.property.monthlyRent),
+        currency: 'EGP',
+        status: home.status,
+        meta: home.kind,
+        canCancel: HOUSING_CANCELLABLE.has(home.status),
+        canHide: HOUSING_ENDED.has(home.status),
+        hidden: false,
+        to: `/housing/${home.property.id}`,
+      })),
+      ...orders.map((order) => ({
+        id: order.id,
+        reference: order.reference,
+        kind: 'ORDER',
+        title: order.restaurant.name,
+        place: order.restaurant.area,
+        date: order.createdAt.toISOString(),
+        amount: money(order.total),
+        currency: 'EGP',
+        status: order.status,
+        items: order.items.reduce((sum, item) => sum + item.quantity, 0),
+        canCancel: ORDER_CANCELLABLE.has(order.status),
+        canHide: ORDER_ENDED.has(order.status),
+        hidden: order.hiddenByStudentAt !== null,
+        to: `/cafes/${order.restaurant.slug}`,
+      })),
+    ];
 
     const matches = (row: (typeof rows)[number]) => {
       if ((input.hidden ?? '0') === '1' ? !row.hidden : row.hidden) return false;

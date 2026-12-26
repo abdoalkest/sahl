@@ -1,15 +1,21 @@
 import type { Role, VerificationDocumentType } from '@prisma/client';
 import { getPrisma } from '../../db/prisma.js';
 import { HttpError } from '../../lib/http.js';
+import { notifyUser } from '../../lib/notify.js';
+import { logger } from '../../lib/logger.js';
 
 /** The documents a role must provide before its work can be published. */
 export const REQUIRED_DOCUMENTS: Record<string, VerificationDocumentType[]> = {
+  /* A student card is the one document a student can give, and the card is what
+     turns «حساب» into «طالب في جامعة طنطا» on the platform. It is asked for the
+     same way a licence is asked of a driver (owner, 25 Dec 2026). */
+  STUDENT: ['STUDENT_CARD'],
   DRIVER: ['NATIONAL_ID_FRONT', 'DRIVING_LICENSE', 'VEHICLE_REGISTRATION'],
   PROPERTY_OWNER: ['NATIONAL_ID_FRONT', 'PROPERTY_DEED'],
   RESTAURANT_OWNER: ['COMMERCIAL_REGISTER', 'TAX_CARD'],
 };
 
-export const VERIFIABLE_ROLES: Role[] = ['DRIVER', 'PROPERTY_OWNER', 'RESTAURANT_OWNER'];
+export const VERIFIABLE_ROLES: Role[] = ['STUDENT', 'DRIVER', 'PROPERTY_OWNER', 'RESTAURANT_OWNER'];
 
 export function requiredDocumentsFor(role: Role): VerificationDocumentType[] {
   return REQUIRED_DOCUMENTS[role] ?? [];
@@ -36,6 +42,9 @@ export type VerificationSummary = {
     sizeBytes: number;
     status: string;
     reviewNote: string | null;
+    aiVerdict: string | null;
+    aiReason: string | null;
+    aiProblems: string[];
     uploadedAt: string;
   }>;
 };
@@ -67,6 +76,9 @@ export function toSummary(
       sizeBytes: document.sizeBytes,
       status: document.status,
       reviewNote: document.reviewNote,
+      aiVerdict: document.aiVerdict ?? null,
+      aiReason: document.aiReason ?? null,
+      aiProblems: document.aiProblems ?? [],
       uploadedAt: document.uploadedAt.toISOString(),
     })),
   };
@@ -241,6 +253,36 @@ export async function decide(
       where: { id: request.id },
       include: { documents: true },
     });
+  }).then(async (updated) => {
+    /* The decision reaches the person, with its reason. A refusal that only
+       changed a status left the provider reading «مرفوض» with no idea what to
+       fix, which is exactly what the owner asked to stop (25 Dec 2026). */
+    const reasonAr = reason ? ` السبب: ${reason}` : '';
+    const reasonEn = reason ? ` Reason: ${reason}` : '';
+    const messages: Record<string, { ar: [string, string]; en: [string, string] }> = {
+      APPROVE: {
+        ar: ['حسابك اتوثّق', 'المستندات اتقبلت، وتقدر تنشر من صفحة الخدمة دلوقتي.'],
+        en: ['Your account is verified', 'Your documents were accepted and you can publish from your service page now.'],
+      },
+      REJECT: {
+        ar: ['طلب التوثيق مرفوض', `المستندات مش مقبولة.${reasonAr} ارفع المستند الصح من صفحة التوثيق، والمراجعة بتاخد لحد ٧٢ ساعة.`],
+        en: ['Your verification was refused', `The documents were not accepted.${reasonEn} Upload the right ones from the verification page; review takes up to 72 hours.`],
+      },
+      REQUEST_DOCUMENTS: {
+        ar: ['محتاجين مستند تاني', `فيه مستند ناقص أو مش واضح.${reasonAr} ارفعه من صفحة التوثيق، والمراجعة بتاخد لحد ٧٢ ساعة.`],
+        en: ['We need another document', `Something is missing or not clear.${reasonEn} Upload it from the verification page; review takes up to 72 hours.`],
+      },
+    };
+    const message = messages[decision] ?? messages.REQUEST_DOCUMENTS!;
+    try {
+      await notifyUser(getPrisma() as never, request.userId, 'VERIFICATION', message.ar, message.en, {
+        requestId: request.id,
+        status: updated.status,
+      });
+    } catch (error) {
+      logger.warn('verification_notice_failed', { requestId: request.id, error: error instanceof Error ? error.message : String(error) });
+    }
+    return updated;
   });
 }
 
@@ -269,7 +311,22 @@ export async function assertMayPublish(userId: string, role: Role): Promise<void
      to publish and never saw why (review, 21 Dec 2026). */
   const lost = request !== null && (request.status === 'REJECTED' || request.status === 'SUSPENDED');
   const newer = request?.decidedAt && verified?.decidedAt ? verified.decidedAt > request.decidedAt : false;
-  const standing = verified !== null && (!lost || newer);
+  /* A request marked verified with nothing accepted on file is not a verified
+     account: the documents decide, not the flag. Every role's required
+     documents have to be accepted before anything is published
+     (owner, 25 Dec 2026). */
+  const accepted = verified
+    ? await prisma().verificationDocument.findMany({
+        where: {
+          verificationRequest: { userId, role, status: 'VERIFIED' },
+          status: 'ACCEPTED',
+        },
+        select: { type: true },
+      })
+    : [];
+  const acceptedTypes = new Set(accepted.map((document) => document.type));
+  const papersComplete = requiredDocumentsFor(role).every((type) => acceptedTypes.has(type));
+  const standing = verified !== null && papersComplete && (!lost || newer);
   if (!standing) {
     throw new HttpError(403, 'VERIFICATION_REQUIRED', 'This account is not verified yet.', {
       status: request?.status ?? 'NOT_SUBMITTED',

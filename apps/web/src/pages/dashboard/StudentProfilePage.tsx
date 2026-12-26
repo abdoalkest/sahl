@@ -36,7 +36,7 @@ export function StudentProfilePage() {
   const [requests, setRequests] = useState<StudentOptionRow[] | null>(null);
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState({ fullName: '', university: '', faculty: '', academicYear: '', city: '' });
+  const [draft, setDraft] = useState({ fullName: '', university: '', faculty: '', academicYear: '', city: '', gender: '' });
   const [saving, setSaving] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -88,10 +88,28 @@ export function StudentProfilePage() {
           faculty: result.profile.faculty ?? '',
           academicYear: result.profile.academicYear ?? '',
           city: result.profile.city ?? '',
+          gender: result.profile.gender ?? '',
         });
       })
       .catch(() => setProfile(null));
   }, []);
+
+  /* Opening the form seeds it from what the page is already showing: an empty
+     name field beside the name in the header is the same fact twice, and one of
+     them is wrong (owner, 25 Dec 2026). */
+  function startEdit() {
+    if (profile) {
+      setDraft({
+        fullName: profile.fullName ?? '',
+        university: profile.university ?? '',
+        faculty: profile.faculty ?? '',
+        academicYear: profile.academicYear ?? '',
+        city: profile.city ?? '',
+        gender: profile.gender ?? '',
+      });
+    }
+    setEditing(true);
+  }
 
   async function save() {
     setSaving(true);
@@ -102,6 +120,7 @@ export function StudentProfilePage() {
         faculty: draft.faculty.trim(),
         academicYear: draft.academicYear.trim(),
         city: draft.city.trim(),
+        ...(draft.gender === 'MALE' || draft.gender === 'FEMALE' ? { gender: draft.gender } : {}),
       });
       const refreshed = await api.profile();
       setProfile(refreshed.profile);
@@ -208,12 +227,63 @@ export function StudentProfilePage() {
                             {profile?.city && <p className="profile__meta">{profile.city}</p>}
                           </div>
                         </div>
+                        {profile && (() => {
+                          /* What is left before the profile is complete, counted
+                             rather than guessed: five things a provider or a
+                             driver needs to trust, and the last one is the
+                             student card (owner, 25 Dec 2026). */
+                          const items = [
+                            { done: Boolean(profile.fullName?.trim()), label: L('الاسم', 'Name'), to: null as string | null },
+                            { done: profile.emailVerified, label: L('البريد متأكد', 'Email confirmed'), to: '/verify' },
+                            { done: Boolean(profile.phone), label: L('الموبايل مسجّل', 'Mobile on file'), to: '/settings' },
+                            { done: Boolean(profile.university && profile.faculty && profile.academicYear), label: L('الجامعة والكلية والسنة', 'University, faculty and year'), to: '/settings' },
+                            { done: Boolean(profile.city), label: L('المدينة', 'City'), to: '/settings' },
+                            { done: Boolean(profile.gender), label: L('الجنس', 'Sex'), to: null as string | null },
+                          ];
+                          const done = items.filter((item) => item.done).length;
+                          const percent = Math.round((done / items.length) * 100);
+                          const missing = items.filter((item) => !item.done);
+                          return (
+                            <div className="profile__complete">
+                              <div className="profile__completehead">
+                                <b>{percent}%</b>
+                                <span>{L('البروفايل مكتمل', 'profile complete')}</span>
+                              </div>
+                              <div className="profile__progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={L('نسبة اكتمال البروفايل', 'Profile completeness')}>
+                                <span style={{ inlineSize: `${percent}%` }} />
+                              </div>
+                              {missing.length > 0 ? (
+                                <ul className="profile__todo">
+                                  {missing.map((item) => (
+                                    <li key={item.label}>
+                                      {item.to ? <Link to={item.to}>{item.label}</Link> : item.label}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="profile__done">{L('كل حاجة كاملة. وثّق بالكرنية عشان تبقى ١٠٠٪ وجنب اسمك علامة صح.', 'Everything is filled in. Verify with your student card to reach 100% and get the check beside your name.')}</p>
+                              )}
+                              <Link className="profile__verify" to="/dashboard/verification">
+                                {L('وثّق بالكرنية', 'Verify with your student card')}
+                              </Link>
+                            </div>
+                          );
+                        })()}
                         <div className="profile__chips">
-                          <span className={`profile__chip ${user?.emailVerified ? 'is-on' : ''}`}>
-                            {user?.emailVerified ? L('الإيميل متأكد', 'Email confirmed') : L('الإيميل مش متأكد', 'Email not confirmed')}
+                          {/* One source for the state: the profile the API just
+                              returned. The page read the session for the chips
+                              and the profile for the checklist, so it could say
+                              «البريد متأكد» and «الإيميل مش متأكد» together
+                              (owner, 25 Dec 2026). */}
+                          <span className={`profile__chip ${profile?.emailVerified ? 'is-on' : ''}`}>
+                            {profile?.emailVerified ? L('الإيميل متأكد', 'Email confirmed') : L('الإيميل مش متأكد', 'Email not confirmed')}
                           </span>
-                          <span className={`profile__chip ${user?.phoneVerified ? 'is-on' : ''}`}>
-                            {user?.phoneVerified ? L('الموبايل متأكد', 'Phone confirmed') : L('الموبايل مش متأكد', 'Phone not confirmed')}
+                          {/* The number is on file; nobody has proved it yet, and
+                              no code is sent to it. Saying «متأكد» without a code
+                              is a claim the platform cannot back (owner, 25 Dec
+                              2026). */}
+                          <span className={`profile__chip ${profile?.phone ? 'is-on' : ''}`}>
+                            {profile?.phone ? L('الموبايل مسجّل', 'Mobile on file') : L('مفيش موبايل', 'No mobile')}
                           </span>
                         </div>
                         {editing ? (
@@ -234,6 +304,19 @@ export function StudentProfilePage() {
                                 />
                               </label>
                             ))}
+                            {/* Optional: only the national ID's own digit is
+                                checked against it (owner, 25 Dec 2026). */}
+                            <label className="profile__field">
+                              <span>{L('الجنس (اختياري)', 'Sex (optional)')}</span>
+                              <select
+                                value={draft.gender}
+                                onChange={(event) => setDraft({ ...draft, gender: event.target.value })}
+                              >
+                                <option value="">{L('مش محدد', 'Not set')}</option>
+                                <option value="MALE">{L('ذكر', 'Male')}</option>
+                                <option value="FEMALE">{L('أنثى', 'Female')}</option>
+                              </select>
+                            </label>
                             <div className="profile__editfoot">
                               <button type="button" className="sahl-btn sahl-btn--primary" disabled={saving} onClick={() => void save()}>
                                 {saving ? L('بنحفظ…', 'Saving…') : L('احفظ', 'Save')}
@@ -245,7 +328,7 @@ export function StudentProfilePage() {
                           </div>
                         ) : (
                           <div className="profile__links">
-                            <button type="button" className="profile__editbtn" onClick={() => setEditing(true)}>
+                            <button type="button" className="profile__editbtn" onClick={startEdit}>
                               {L('عدّل بياناتي', 'Edit my details')}
                             </button>
                             <Link to="/dashboard/verification">{L('التوثيق والمستندات', 'Verification and documents')}</Link>
@@ -270,7 +353,7 @@ export function StudentProfilePage() {
                   </div>
                 </dl>
                 <div className="profile__links">
-                  <button type="button" className="profile__editbtn" onClick={() => { setTab('profile'); setEditing(true); }}>
+                  <button type="button" className="profile__editbtn" onClick={() => { setTab('profile'); startEdit(); }}>
                     {L('تغيير العنوان', 'Change the address')}
                   </button>
                 </div>
@@ -318,7 +401,7 @@ export function StudentProfilePage() {
                             </li>
                           ))}
                         </ul>
-                        {bookings.length > 5 && <Link className="profile__more" to="/dashboard/student">{L('كل الحجوزات', 'All bookings')}</Link>}
+                        {bookings.length > 5 && <Link className="profile__more" to="/dashboard/student/bookings">{L('كل الحجوزات', 'All bookings')}</Link>}
                       </section>
             )}
             {tab === 'favorites' && (

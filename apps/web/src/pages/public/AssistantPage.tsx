@@ -155,7 +155,7 @@ function Assistant() {
           {turns.map((turn, index) => (
             <li key={index} className={`assistant__turn assistant__turn--${turn.role}`}>
               <p className="assistant__who">{turn.role === 'you' ? (ar ? 'أنت' : 'You') : 'SAHL'}</p>
-              <p className="assistant__text">{turn.text}</p>
+              <p className="assistant__text">{plainAnswer(turn.text)}</p>
               {turn.answer?.items.length ? (
                 <ul className="assistant__results">
                   {turn.answer.items.map((item) => (
@@ -224,11 +224,34 @@ export function AssistantPage() {
             {ar ? 'مساعد سهل' : 'The SAHL assistant'}
           </h1>
           <p className="page-head__subtitle">
-            {ar ? 'بيدور لك في المنصة ويرجع بلي يعرفه بس.' : 'It searches the platform and answers with what it actually found.'}
+            {ar ? 'بيدور لك في المنصة، وبيرد باللي لقاه فعلًا مش بتخمين.' : 'It searches the platform and answers with what it actually found.'}
           </p>
         </div>
       </header>
       <Assistant />
     </PublicShell>
   );
+}
+
+/**
+ * The answer as a person reads it.
+ *
+ * The model sometimes answers in markdown: "1. **أوضة لطالب**" arrived on the
+ * screen with the asterisks still in it (review, 23 Dec 2026). Bold is kept,
+ * as bold; the other markers are dropped rather than printed.
+ */
+function plainAnswer(text: string) {
+  const lines = text.replace(/\*\*/g, '\u0000').split('\n');
+  return lines.map((line, index) => {
+    const cleaned = line.replace(/^\s{0,3}#{1,6}\s*/, '').replace(/^\s*[-*•]\s+/, '');
+    const parts = cleaned.split('\u0000');
+    return (
+      <span key={index} className="assistant__line">
+        {parts.map((part, partIndex) =>
+          partIndex % 2 === 1 ? <strong key={partIndex}>{part}</strong> : <span key={partIndex}>{part}</span>,
+        )}
+        {index < lines.length - 1 ? ' ' : ''}
+      </span>
+    );
+  });
 }

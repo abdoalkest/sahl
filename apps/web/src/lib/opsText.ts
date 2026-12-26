@@ -13,6 +13,8 @@ export type Locale = 'ar' | 'en';
  * "White" in English and "أبيض" in Arabic, and a report has to be able to count
  * it. The list is the one the form offers.
  */
+import { DOCUMENT_NAMES } from './verificationCopy';
+
 export const VEHICLE_COLOR: Record<string, Pair> = {
   WHITE: ['أبيض', 'White'],
   SILVER: ['فضي', 'Silver'],
@@ -62,6 +64,7 @@ export const HOUSING: Record<string, Pair> = {
   SUBMITTED: ['طلب جديد', 'New request'],
   VIEWED: ['اتشاف', 'Seen'],
   ACCEPTED: ['مقبول', 'Accepted'],
+  CONFIRMED: ['اتأكد', 'Confirmed'],
   DECLINED: ['مرفوض', 'Declined'],
   WITHDRAWN: ['الطالب سحبه', 'Withdrawn'],
   COMPLETED: ['خلص', 'Completed'],
@@ -125,15 +128,11 @@ export const ROLE: Record<string, Pair> = {
   ADMIN: ['إدارة', 'Admin'],
 };
 
-export const DOCUMENT: Record<string, Pair> = {
-  NATIONAL_ID_FRONT: ['البطاقة الشخصية', 'National ID'],
-  NATIONAL_ID_BACK: ['ظهر البطاقة', 'National ID (back)'],
-  DRIVING_LICENSE: ['رخصة القيادة', 'Driving licence'],
-  VEHICLE_REGISTRATION: ['رخصة السيارة', 'Vehicle registration'],
-  PROPERTY_DEED: ['ملكية العقار', 'Ownership paper'],
-  COMMERCIAL_REGISTER: ['السجل التجاري', 'Commercial register'],
-  TAX_CARD: ['البطاقة الضريبية', 'Tax card'],
-};
+/* The document names live in one place: verificationCopy is the list the
+   verification screens already use, and three copies of it is how STUDENT_CARD
+   came out raw on one screen and translated on another (deploy review, 25 Dec
+   2026). */
+export const DOCUMENT: Record<string, Pair> = DOCUMENT_NAMES;
 
 /** The words for a housing unit's own fields, kept here with the statuses. */
 export const PROPERTY_TYPE: Record<string, Pair> = {

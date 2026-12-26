@@ -5,6 +5,7 @@ import { getPrisma } from '../../db/prisma.js';
 import type { PrismaClient } from '@prisma/client';
 import { idempotent } from '../../lib/idempotency.js';
 import { notifyUser } from '../../lib/notify.js';
+import { creditWallet } from '../../lib/wallet.js';
 import { assertTransition, requiresReason } from '../../lib/lifecycle.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole, requireVerified } from '../../middleware/auth.js';
@@ -346,7 +347,7 @@ const orderInput = z
  * a student is shown before paying is the number the order is written with
  * (owner, 23 Dec 2026).
  */
-async function usableCoupon(prisma: PrismaClient, rawCode: string, subtotalCents: number) {
+async function usableCoupon(prisma: PrismaClient, rawCode: string, subtotalCents: number, studentId?: string) {
   const code = rawCode.trim().toUpperCase();
   const row = await prisma.coupon.findUnique({ where: { code } });
   if (!row || !row.active) throw new HttpError(422, 'VALIDATION_ERROR', 'That coupon is not valid.', { couponCode: code });
@@ -356,6 +357,15 @@ async function usableCoupon(prisma: PrismaClient, rawCode: string, subtotalCents
   if (row.maxUses !== null && row.usedCount >= row.maxUses) throw new HttpError(422, 'VALIDATION_ERROR', 'That coupon has been used up.', { couponCode: code });
   if (row.minSubtotal !== null && subtotalCents < Math.round(Number(row.minSubtotal) * 100)) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'That coupon needs a bigger order.', { couponCode: code, minSubtotal: row.minSubtotal.toFixed(2) });
+  }
+  /* A code is one per student, always: the ceiling on the code as a whole is a
+     second limit, not the only one (review, 23 Dec 2026). */
+  if (studentId) {
+    const used = await prisma.couponUse.findUnique({
+      where: { couponId_studentId: { couponId: row.id, studentId } },
+      select: { id: true },
+    });
+    if (used) throw new HttpError(422, 'VALIDATION_ERROR', 'You have already used this code.', { couponCode: code });
   }
   return row;
 }
@@ -385,6 +395,11 @@ bookingRouter.post(
     /* The catalog hides a kitchen that is closed, unverified or run by a
        suspended account. An order from an old link gets the same answer. */
     if (!offer.restaurant.isActive || offer.restaurant.verificationStatus !== 'VERIFIED') {
+      throw new HttpError(409, 'CONFLICT', 'That kitchen is not taking orders right now.');
+    }
+    /* A shop row with no owner is a shop nobody cooks for: the order would sit
+       in a board that does not exist (owner, 25 Dec 2026). */
+    if (!offer.restaurant.owner) {
       throw new HttpError(409, 'CONFLICT', 'That kitchen is not taking orders right now.');
     }
     if (offer.restaurant.owner.status !== 'ACTIVE' || offer.restaurant.owner.deletedAt !== null) {
@@ -417,7 +432,7 @@ bookingRouter.post(
     const deliveryFee = input.fulfillmentType === 'DELIVERY' ? cents(offer.deliveryFee) : 0;
     /* A coupon takes its percentage off the food, never off the delivery, and
        never below zero. */
-    const coupon = input.couponCode ? await usableCoupon(prisma, input.couponCode, subtotal) : null;
+    const coupon = input.couponCode ? await usableCoupon(prisma, input.couponCode, subtotal, studentId) : null;
     const discount = coupon ? Math.min(subtotal, Math.round((subtotal * coupon.percent) / 100)) : 0;
     const total = subtotal + deliveryFee - discount;
 
@@ -502,6 +517,16 @@ bookingRouter.post(
           throw new HttpError(409, 'CONFLICT', 'That many are not available right now.');
         }
       }
+      /* The student's use of the code is written with the order: a unique row
+         per (coupon, student) is what makes "once per person" true under two
+         taps at once. */
+      if (coupon) {
+        try {
+          await tx.couponUse.create({ data: { couponId: coupon.id, studentId, orderId: created.id } });
+        } catch {
+          throw new HttpError(422, 'VALIDATION_ERROR', 'You have already used this code.', { couponCode: coupon.code });
+        }
+      }
       await notify(
         tx as unknown as PrismaClient,
         offer.restaurant!.ownerId,
@@ -531,6 +556,39 @@ bookingRouter.post(
 );
 
 /* ------------------------------------------------- my own activity */
+
+/**
+ * The student's balance and what moved it.
+ *
+ * A refund that only changes a booking status leaves the student asking where
+ * the money went. This is the answer, line by line (owner, 25 Dec 2026).
+ */
+bookingRouter.get(
+  '/me/wallet',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+    const [entries, sum] = await Promise.all([
+      prisma.walletEntry.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 50 }),
+      prisma.walletEntry.aggregate({ where: { userId }, _sum: { amount: true } }),
+    ]);
+    sendData(res, {
+      balance: sum._sum.amount ?? 0,
+      currency: 'EGP',
+      entries: entries.map((entry) => ({
+        id: entry.id,
+        amount: entry.amount,
+        reason: entry.reason,
+        reference: entry.reference,
+        note: entry.noteAr,
+        noteEn: entry.noteEn,
+        createdAt: entry.createdAt.toISOString(),
+      })),
+    });
+  }),
+);
 
 bookingRouter.get(
   '/me/activity',
@@ -623,31 +681,21 @@ bookingRouter.post(
     const studentId = req.auth!.userId;
     const booking = await prisma.rideBooking.findFirst({ where: { id: String(req.params.id), studentId } });
     if (!booking) throw HttpError.notFound('That booking does not exist.');
-    /* Before the driver answers, the seat is the student's to drop. After that
-       the driver has planned around it, so the student asks and the driver
-       decides; a seat cancelled from under an accepted ride is a driver left at
-       the kerb (owner, 22 Dec 2026). */
-    if (booking.status === 'ACCEPTED') {
-      const tripForAsk = await prisma.rideTrip.findUnique({ where: { id: booking.tripId }, select: { driverProfile: { select: { userId: true } } } });
-      if (tripForAsk) {
-        await notifyUser(
-          prisma as unknown as PrismaClient,
-          tripForAsk.driverProfile.userId,
-          'RIDE',
-          ['الطالب عايز يلغي', `حجز ${booking.reference}: الطالب طلب إلغاء الحجز.`],
-          ['The student asked to cancel', `Booking ${booking.reference}: the student asked to cancel.`],
-          { bookingId: booking.id, reference: booking.reference, ask: 'cancel' },
-        );
-      }
-      throw new HttpError(409, 'CONFLICT', 'The driver accepted this seat. Ask the driver to cancel it.', {
-        asked: true,
-        driverContact: true,
-      });
+    /* The student's own seat, until the ride leaves. A plan changes the night
+       before, and the desk cannot make that a phone call to the driver: the
+       seat goes back on sale, the driver is told, and any money paid comes back
+       as balance (owner, 25 Dec 2026). After departure it is no longer a
+       cancellation, it is a no-show. */
+    const tripRow = await prisma.rideTrip.findUnique({
+      where: { id: booking.tripId },
+      select: { departAt: true, driverProfile: { select: { userId: true } } },
+    });
+    if (!tripRow || tripRow.departAt.getTime() <= Date.now()) {
+      throw new HttpError(409, 'CONFLICT', 'This ride has already left; it can no longer be cancelled.');
     }
     assertTransition('RIDE_BOOKING', booking.status, 'CANCELLED_BY_STUDENT', 'This booking can no longer be cancelled.');
-    /* ACCEPTED returned above as a request, so a cancel that reaches here is
-       before the driver answered and no seat has been claimed yet. */
-    const wasAccepted = false;
+    /* An accepted seat is claimed, so cancelling it has to put it back. */
+    const wasAccepted = booking.status === 'ACCEPTED';
     const trip = await prisma.rideTrip.findUnique({ where: { id: booking.tripId }, include: { driverProfile: true } });
     await prisma.$transaction(async (tx) => {
       const moved = await tx.rideBooking.updateMany({
@@ -672,6 +720,26 @@ bookingRouter.post(
         where: { rideBookingId: booking.id, status: { in: ['PENDING', 'AUTHORIZED'] } },
         data: { status: 'CANCELLED' },
       });
+      /* Money already taken for this seat comes back as balance, on a line that
+         names the booking it came from. */
+      const paid = await tx.payment.findMany({
+        where: { rideBookingId: booking.id, status: 'PAID' },
+        select: { id: true, amount: true, refundedAmount: true },
+      });
+      for (const payment of paid) {
+        const back = Number(payment.amount) - Number(payment.refundedAmount);
+        if (back <= 0) continue;
+        await creditWallet(tx as unknown as PrismaClient, {
+          userId: studentId,
+          amount: Math.round(back * 100),
+          reason: 'RIDE_CANCEL',
+          refId: booking.id,
+          reference: booking.reference,
+          noteAr: `إلغاء حجز ${booking.reference}`,
+          noteEn: `Cancelled booking ${booking.reference}`,
+        });
+        await tx.payment.update({ where: { id: payment.id }, data: { status: 'REFUNDED', refundedAmount: payment.amount } });
+      }
       if (trip) {
         await notifyUser(
           tx as unknown as PrismaClient,
@@ -879,11 +947,33 @@ bookingRouter.post(
   requireAuth,
   requireRole('STUDENT', 'ADMIN'),
   asyncHandler(async (req, res) => {
-    const parsed = parse(z.object({ code: z.string().trim().min(1).max(24), subtotal: z.coerce.number().min(0) }), req.body);
+    /* The subtotal comes from the offer and the quantity, never from the body:
+       a number the screen types is a number the screen can get wrong, and the
+       student would see one discount and be charged another (review, 23 Dec
+       2026). */
+    const parsed = parse(
+      z.object({
+        code: z.string().trim().min(1).max(24),
+        offerId: z.string().trim().min(1).max(64).optional(),
+        quantity: z.coerce.number().int().min(1).max(20).optional(),
+        subtotal: z.coerce.number().min(0).optional(),
+      }),
+      req.body,
+    );
     const prisma = getPrisma();
     if (!prisma) throw HttpError.databaseNotConfigured();
-    const subtotalCents = Math.round(parsed.subtotal * 100);
-    const row = await usableCoupon(prisma, parsed.code, subtotalCents);
+    let subtotalCents: number;
+    if (parsed.offerId) {
+      const offer = await prisma.offer.findUnique({ where: { id: parsed.offerId }, select: { price: true, status: true } });
+      if (!offer || offer.price === null || Number(offer.price) <= 0 || offer.status !== 'APPROVED') {
+        throw new HttpError(422, 'VALIDATION_ERROR', 'That offer cannot be ordered, so there is nothing to discount.');
+      }
+      subtotalCents = Math.round(Number(offer.price) * 100) * (parsed.quantity ?? 1);
+    } else {
+      /* Kept for the desk's own screens, which check a code without an order. */
+      subtotalCents = Math.round((parsed.subtotal ?? 0) * 100);
+    }
+    const row = await usableCoupon(prisma, parsed.code, subtotalCents, req.auth!.userId);
     const discount = Math.min(subtotalCents, Math.round((subtotalCents * row.percent) / 100));
     sendData(res, {
       coupon: { code: row.code, percent: row.percent, discount: money(discount), total: money(subtotalCents - discount) },
@@ -949,6 +1039,20 @@ bookingRouter.post(
           where: { id: item.offerId },
           data: { quantityAvailable: { increment: item.quantity } },
         });
+      }
+      /* A coupon the cancelled order used is given back: the ceiling is a
+         number of live orders, not a lifetime punishment (review, 23 Dec 2026). */
+      if (order.couponCode) {
+        const coupon = await tx.coupon.findUnique({ where: { code: order.couponCode }, select: { id: true } });
+        if (coupon) {
+          const released = await tx.couponUse.deleteMany({ where: { couponId: coupon.id, orderId: order.id } });
+          if (released.count > 0) {
+            await tx.coupon.updateMany({
+              where: { id: coupon.id, usedCount: { gt: 0 } },
+              data: { usedCount: { decrement: 1 } },
+            });
+          }
+        }
       }
     });
     sendData(res, { order: { id: order.id, status: 'CANCELLED' } });
@@ -1036,6 +1140,7 @@ bookingRouter.get(
         faculty: student?.faculty ?? null,
         academicYear: student?.academicYear ?? null,
         city: student?.city ?? null,
+        gender: user.gender ?? null,
       },
     });
   }),
@@ -1053,6 +1158,9 @@ bookingRouter.patch(
         faculty: z.string().trim().max(120).optional(),
         academicYear: z.string().trim().max(40).optional(),
         city: z.string().trim().max(80).optional(),
+        /* Optional, and never asked twice: an account without it keeps working
+           exactly as it did (owner, 25 Dec 2026). */
+        gender: z.enum(['MALE', 'FEMALE']).nullable().optional(),
       }),
       req.body,
     );
@@ -1064,10 +1172,14 @@ bookingRouter.patch(
     const touchesStudent =
       req.auth!.role === 'STUDENT' &&
       (input.university !== undefined || input.faculty !== undefined || input.academicYear !== undefined || input.city !== undefined);
-    if (!input.fullName && !input.preferredLocale && !touchesStudent) throw HttpError.validation([]);
+    if (!input.fullName && !input.preferredLocale && !touchesStudent && input.gender === undefined) throw HttpError.validation([]);
     const user = await prisma.user.update({
       where: { id: req.auth!.userId },
-      data: { ...(input.fullName ? { fullName: input.fullName } : {}), ...(input.preferredLocale ? { preferredLocale: input.preferredLocale } : {}) },
+      data: {
+        ...(input.fullName ? { fullName: input.fullName } : {}),
+        ...(input.preferredLocale ? { preferredLocale: input.preferredLocale } : {}),
+        ...(input.gender === undefined ? {} : { gender: input.gender }),
+      },
     });
     if (touchesStudent) {
       /* The student row is created at registration; upsert covers an account

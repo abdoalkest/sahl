@@ -187,7 +187,7 @@
   overflow: hidden;
 }
 .s6__heroimg { position: absolute; inset: 0; }
-.s6__heroimg img { transform: scale(1.02); }
+.s6__heroimg img { transform: scale(1.02); inline-size: 100%; block-size: 100%; object-fit: cover; }
 .s6__heroimg::after {
   content: '';
   position: absolute;
@@ -778,3 +778,7 @@
   .s6__footcols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .s6__footcol a { font-size: var(--s6-t-xs); }
 }
+
+/* The hero picture was scaled 1.02 to hide the seam at its edges, which made it
+   eight pixels wider than a 390px phone (deploy review, 25 Dec 2026). */
+.s6__heroimg img { transform: none; }

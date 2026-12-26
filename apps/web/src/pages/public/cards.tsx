@@ -32,7 +32,9 @@ export function PropertyResultCard({ item }: { item: PropertyCard }) {
       <div className="result-card__body">
                 <h3 className="result-card__title">
           {String(item.id).startsWith('demo-') && (
-            <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>
+            <>
+              <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>{' '}
+            </>
           )}
           {blank(item.title)
             ? item.area
@@ -80,7 +82,9 @@ export function TripResultCard({ item }: { item: TripCard }) {
         </Badge>
                 <h3 className="result-card__title">
           {String(item.id).startsWith('demo-') && (
-            <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>
+            <>
+              <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>{' '}
+            </>
           )}
           {placeLabel(item.originLabel, locale)} {locale === 'ar' ? 'إلى' : 'to'} {placeLabel(item.destinationLabel, locale)}
         </h3>
@@ -118,7 +122,9 @@ export function StudySpotResultCard({ item }: { item: StudySpotCard }) {
       <div className="result-card__body">
                 <h3 className="result-card__title">
           {String(item.id).startsWith('demo-') && (
-            <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>
+            <>
+              <span className="result-card__demo">{locale === 'ar' ? 'تجريبي' : 'Sample'}</span>{' '}
+            </>
           )}
           {blank(item.name) ? (locale === 'ar' ? 'مكان مذاكرة' : 'A study spot') : item.name}
         </h3>
@@ -167,13 +173,13 @@ export function OfferResultCard({ item }: { item: OfferCard }) {
           <p className="offer-card__price">
             {/* A "was" price that equals the price is not a saving: it is the same
                 number twice (review, 22 Dec 2026). */}
-            {item.priceBefore && Number(item.priceBefore) > Number(item.price) && (
+            {item.originalPrice && Number(item.originalPrice) > Number(item.price) && (
               <s className="offer-card__was">
-                {locale === 'ar' ? 'كان' : 'was'} {formatMoney(item.priceBefore, locale)}
+                {locale === 'ar' ? 'كان' : 'was'} {formatMoney(item.originalPrice, locale)}
               </s>
             )}
             <span className="offer-card__now">
-              {item.priceBefore && Number(item.priceBefore) > Number(item.price) ? (locale === 'ar' ? 'دلوقتي ' : 'now ') : ''}
+              {item.originalPrice && Number(item.originalPrice) > Number(item.price) ? (locale === 'ar' ? 'دلوقتي ' : 'now ') : ''}
               {formatMoney(item.price, locale)}
             </span>
           </p>

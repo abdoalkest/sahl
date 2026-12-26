@@ -7,11 +7,16 @@ import { api, ApiRequestError, uploadImage, type RestaurantDashboard } from '../
 import { placeLabel } from '../../lib/places';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { AdminOffersPanel } from './AdminOffersPanel';
+import { ShopChatPanel } from '../../components/dashboard/ShopChatPanel';
 import { CafeCodesPanel } from '../../components/cafe/CafeCodesPanel';
 import { ShopLogoField } from '../../components/cafe/ShopLogoField';
 import { StatementPanel } from '../../components/dashboard/StatementPanel';
+import { VerificationPanel } from '../../components/provider/VerificationPanel';
+import { CardSkeletons } from '../../components/ui/patterns';
 import { ProviderReviewsCard } from '../../components/dashboard/ProviderReviewsCard';
+import { ProviderAnalyticsCard } from '../../components/dashboard/ProviderAnalyticsCard';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { LazyMount } from '../../components/layout/LazyMount';
 import { RestaurantCharts } from './RestaurantCharts';
 import { OFFER, ORDER, VERIFICATION, clock, dayLine, today, word } from '../../lib/opsText';
 import { countLabel, figureUnit, figureValue } from '../../lib/plural';
@@ -33,25 +38,17 @@ export function RestaurantDashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .providerRestaurants()
-      .then((answer) => {
-        if (cancelled) return;
-        setShops(answer.restaurants);
-        setShopId((current) => current ?? answer.restaurants[0]?.id ?? null);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
     setState({ status: 'loading' });
     api
       .restaurantDashboard(shopId)
-      .then((data) => !cancelled && setState({ status: 'ready', data }))
+      .then((data) => {
+        if (cancelled) return;
+        /* The page carries its own shop list now: one request, not two. The
+           picker is filled without touching the chosen shop, because writing it
+           here fired the same request a second time (review, 23 Dec 2026). */
+        if (data.shops) setShops(data.shops);
+        setState({ status: 'ready', data });
+      })
       .catch((error: unknown) => {
         if (cancelled) return;
         setState({
@@ -169,7 +166,7 @@ export function RestaurantDashboardPage() {
         <div className="ops__shopswitch">
           <label>
             <span>{L('المحل', 'Shop')}</span>
-            <select value={shopId ?? ''} onChange={(event) => setShopId(event.target.value)}>
+            <select value={shopId ?? shops[0]?.id ?? ''} onChange={(event) => setShopId(event.target.value)}>
               {shops.map((shop) => (
                 <option key={shop.id} value={shop.id}>
                   {locale === 'en' ? shop.nameEn || shop.name : shop.name}
@@ -179,7 +176,7 @@ export function RestaurantDashboardPage() {
           </label>
         </div>
       )}
-      {state.status === 'loading' && !data && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
+      {state.status === 'loading' && !data && <CardSkeletons count={3} label={L('بنحدّث أرقامك…', 'Updating your numbers…')} />}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
       {notice && <p className="ops__state-line">{notice}</p>}
 
@@ -227,6 +224,21 @@ export function RestaurantDashboardPage() {
               />
             )}
 
+            {Boolean(data.waitingElsewhere?.length) && (
+              <div className="ops__notice ops__notice--warn">
+                {data.waitingElsewhere!.map((shop) => (
+                  <p key={shop.restaurantId}>
+                    {L(
+                      `عندك ${formatNumber(shop.count, locale)} طلب جديد مستني في «${shop.name}» — مش المحل المفتوح دلوقتي.`,
+                      `${formatNumber(shop.count, locale)} new ${shop.count === 1 ? 'order is' : 'orders are'} waiting on «${shop.name}», not the shop open now.`,
+                    )}{' '}
+                    <button type="button" className="ops__act" onClick={() => setShopId(shop.restaurantId)}>
+                      {L('افتح المحل ده', 'Open that shop')}
+                    </button>
+                  </p>
+                ))}
+              </div>
+            )}
             <div className="ops__figures">
               <div className="ops__fig">
                 <p className="ops__figvalue">
@@ -415,16 +427,22 @@ export function RestaurantDashboardPage() {
               )}
             </OpsSection>
           </div>
-        <RoleReportsCard />
-        <ProviderComplaintsCard />
+        <LazyMount><RoleReportsCard /></LazyMount>
+        <LazyMount><ProviderComplaintsCard /></LazyMount>
       </div>
       )}
       <ShopLogoField />
-      <AdminOffersPanel scope="provider" />
-      <CafeCodesPanel scope="cafe" />
+      {/* One request at a time: these panels sat in the same burst as the desk's
+          own numbers and every one of them slowed to ten seconds (25 Dec 2026). */}
+      <LazyMount><ShopChatPanel /></LazyMount>
+      <LazyMount><AdminOffersPanel scope="provider" /></LazyMount>
+      <LazyMount><CafeCodesPanel scope="cafe" /></LazyMount>
 
-            <StatementPanel restaurantId={shopId} />
-            <ProviderReviewsCard />
+            <VerificationPanel role="RESTAURANT_OWNER" />
+
+            <LazyMount><StatementPanel restaurantId={shopId} /></LazyMount>
+            <LazyMount><ProviderAnalyticsCard restaurantId={shopId} /></LazyMount>
+            <LazyMount><ProviderReviewsCard /></LazyMount>
     </OpsShell>
   );
 }

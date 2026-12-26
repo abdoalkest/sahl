@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatPhone } from '../../lib/format';
 import { useLocale } from '../../i18n/LocaleContext';
 import {
   api,
@@ -89,7 +90,7 @@ export function AdminOptionsPanel() {
               <div>
                 <p className="ops__rowtitle">{L(KIND[row.kind][0], KIND[row.kind][1])}</p>
                 <p className="ops__rowmeta">
-                  {row.student.name} · {row.student.email} · {row.student.phone}
+                  {row.student.name} · {row.student.email} · {formatPhone(row.student.phone)}
                 </p>
                 <p className="ops__rowmeta">{row.note}</p>
                 {row.placeName && (
@@ -371,13 +372,54 @@ export function AdminUsersPanel() {
               <div>
                 <p className="ops__rowtitle">{row.name}</p>
                 <p className="ops__rowmeta">
-                  {row.phone ? <bdi dir="ltr">{row.phone}</bdi> : L('مفيش موبايل', 'No mobile')} ·{' '}
+                  {row.phone ? <bdi dir="ltr">{formatPhone(row.phone)}</bdi> : L('مفيش موبايل', 'No mobile')} ·{' '}
                   {L(ROLE_LABEL[row.role]?.[0] ?? row.role, ROLE_LABEL[row.role]?.[1] ?? row.role)}
                 </p>
                 {/* The email is a detail, not the handle people are found by:
                     these accounts sit on a reserved domain, so it reads quieter. */}
                 <p className="ops__rowmeta ops__rowsub">{row.email}</p>
                 {row.suspendedReason && <p className="ops__rowmeta">{L(`موقوف: ${row.suspendedReason}`, `Suspended: ${row.suspendedReason}`)}</p>}
+                {openRow === `support:${row.id}` && (
+                  <div className="ops__answer">
+                    <label>
+                      {L('سبب الدخول (هيتسجل، وصاحب الحساب هيقراه)', 'Why you are opening it (recorded, and the person reads it)')}
+                      <textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} minLength={10} />
+                    </label>
+                    <p className="ops__rowmeta">
+                      {L(
+                        'جلسة منفصلة مسجّلة في سجل التدقيق: ممنوع فيها الصرف والاسترداد والحذف وتغيير كلمة السر أو بيانات الدخول. مش بنخزّن أي باسورد.',
+                        'A separate session, written to the audit log: no spending, refunds, deletions or changes to how the account signs in. No password is ever stored.',
+                      )}
+                    </p>
+                    <div className="ops__formfoot">
+                      <button
+                        className="ops__act ops__act--solid"
+                        type="button"
+                        disabled={busy === row.id}
+                        onClick={async () => {
+                          if (reason.trim().length < 10) {
+                            setNote(L('اكتب سبب واضح (١٠ حروف على الأقل) — هيتسجل باسمك.', 'Write a clear reason (at least 10 characters); it is recorded against your name.'));
+                            return;
+                          }
+                          setBusy(row.id);
+                          try {
+                            await api.impersonateUser(row.id, reason.trim());
+                            window.location.href = '/';
+                          } catch (error) {
+                            setNote(error instanceof ApiRequestError ? error.message : L('الجلسة ما فتحتش.', 'The session did not open.'));
+                          } finally {
+                            setBusy(null);
+                          }
+                        }}
+                      >
+                        {L('افتح جلسة المساعدة', 'Open the support session')}
+                      </button>
+                      <button className="ops__act" type="button" onClick={() => setOpenRow(null)}>
+                        {L('إلغاء', 'Cancel')}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {openRow === row.id && (
                   <div className="ops__answer">
                     <label>
@@ -411,6 +453,20 @@ export function AdminUsersPanel() {
                 ) : (
                   <button className="ops__act" type="button" disabled={busy === row.id} onClick={() => void act(row, 'reactivate')}>
                     {L('رجّعه', 'Bring back')}
+                  </button>
+                )}
+                {row.role !== 'ADMIN' && (
+                  <button
+                    className="ops__act"
+                    type="button"
+                    disabled={busy === row.id}
+                    onClick={() => {
+                      setOpenRow(`support:${row.id}`);
+                      setReason('');
+                    }}
+                    title={L('جلسة مساعدة مسجّلة، ممنوعة من الصرف والحذف وتغيير الدخول', 'An audited support session: no spending, deleting or credential changes')}
+                  >
+                    {L('ادخل حسابه', 'Open the account')}
                   </button>
                 )}
                 <select

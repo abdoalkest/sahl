@@ -7,6 +7,8 @@ import { withAccountLock } from '../../lib/upload-lock.js';
 import { ImageRejected, isImageType, reencodeImage } from '../../lib/images.js';
 import { effectiveProviderRole, heldProviderRoles, requireAuth, requireRole } from '../../middleware/auth.js';
 import { requireMfa } from '../../middleware/mfa.js';
+import { contentHash, reviewUploadedDocument } from '../../lib/document-review.js';
+import { logger } from '../../lib/logger.js';
 import {
   assertAllowedDocument,
   looksLikeDeclaredType,
@@ -92,10 +94,29 @@ verificationRouter.put(
     const type = String(req.params.type);
     const request = await prisma.verificationRequest.findFirst({ where: { id: requestId, userId } });
     if (!request) throw HttpError.notFound('That request does not exist.');
-    if (!['NOT_SUBMITTED', 'ADDITIONAL_DOCUMENTS_REQUIRED'].includes(request.status)) {
+    /* A request that says verified with nothing accepted on file is not
+       verified: it is a request that still needs its papers, and the person has
+       to be able to upload them. Refusing here left the account «موثّق» and
+       «٠/٢ مستند» with no way out (owner, 25 Dec 2026). Only a suspension
+       closes the door, and only the admin opens that. */
+    if (request.status === 'SUSPENDED') {
       throw new HttpError(409, 'CONFLICT', 'This request is closed to new documents.', {
         status: request.status,
       });
+    }
+    if (request.status === 'VERIFIED') {
+      const accepted = await prisma.verificationDocument.count({
+        where: { verificationRequestId: request.id, status: 'ACCEPTED' },
+      });
+      const required = (await import('./verification.service.js')).requiredDocumentsFor(request.role);
+      const covered = await prisma.verificationDocument.findMany({
+        where: { verificationRequestId: request.id, status: 'ACCEPTED' },
+        select: { type: true },
+      });
+      const coveredTypes = new Set(covered.map((document) => document.type));
+      if (accepted > 0 && required.every((needed) => coveredTypes.has(needed))) {
+        throw new HttpError(409, 'CONFLICT', 'This request is already verified.', { status: request.status });
+      }
     }
     const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     const declared = req.get('content-type')?.split(';')[0]?.trim();
@@ -183,6 +204,9 @@ verificationRouter.put(
             mimeType: storedType,
             sizeBytes: stored.length,
             status: 'UPLOADED',
+            /* The fingerprint travels with the file so the same picture under a
+               second account is found without reading every document again. */
+            contentHash: contentHash(stored),
           },
         });
         /* Superseding has to remove the old bytes, not just relabel the row: the
@@ -194,10 +218,22 @@ verificationRouter.put(
             data: { status: 'SUPERSEDED', data: null, sizeBytes: 0 },
           });
         }
+        if (request.status === 'VERIFIED') {
+          await db.verificationRequest.update({
+            where: { id: request.id },
+            data: { status: 'PENDING_REVIEW', decidedAt: null },
+          });
+        }
         return { document: created, previous: superseded };
       },
     );
     for (const old of previous) await deleteDocument(old.fileKey);
+    /* The assistant reads the file after the upload has answered: a slow model
+       must never make the upload feel slow, and its verdict is advice the admin
+       sees, never a decision (owner, 25 Dec 2026). */
+    void reviewUploadedDocument(prisma, document.id).catch((error: unknown) => {
+      logger.warn('document_review_skipped', { error: error instanceof Error ? error.message : String(error) });
+    });
     sendData(
       res,
       {
@@ -249,7 +285,10 @@ verificationRouter.get(
     }
     const bytes = document.data ?? (await readDocument(document.fileKey));
     if (!bytes || bytes.length === 0) {
-      throw new HttpError(404, 'NOT_FOUND', 'The file for that document is not on the server.');
+      /* The row is there and the file is not: that is not "not found", it is a
+         document nobody can read. It says so, with a code the desk can act on
+         instead of a silent 404 (owner, 25 Dec 2026). */
+      throw new HttpError(410, 'DOCUMENT_UNAVAILABLE', 'This document has no file on the server. Ask the applicant to upload it again.');
     }
     res.setHeader('Content-Type', document.mimeType);
     /* An image can render; anything else is a file to download. A PDF drawn
@@ -279,7 +318,7 @@ adminVerificationRouter.get(
       take: 100,
       include: {
         user: { select: { id: true, fullName: true, email: true, phone: true, role: true } },
-        documents: { select: { id: true, type: true, status: true, mimeType: true, sizeBytes: true } },
+        documents: { select: { id: true, type: true, status: true, mimeType: true, sizeBytes: true, aiVerdict: true, aiReason: true, aiProblems: true } },
       },
     });
     sendData(res, {

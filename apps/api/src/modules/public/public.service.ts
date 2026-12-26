@@ -33,13 +33,9 @@ function discountLabel(
  *
  * This used to divide the price by the discount to work the old price out, so a
  * 35 pound offer with ten percent off claimed it had been 39 — a number no shop
- * ever set, shown to a student as a saving (review, 22 Dec 2026). Until the
- * offer carries its own original price, the card shows the price and the
- * discount, and no invented history.
+ * ever set, shown to a student as a saving (review, 22 Dec 2026). The shop now
+ * types the old price in its own form, and the card reads that field only.
  */
-export function priceBefore(..._args: unknown[]): string | null {
-  return null;
-}
 
 import { countCatalog, loadCatalog } from './catalog.js';
 
@@ -116,7 +112,7 @@ export async function loadPublicHome(prisma: PrismaClient): Promise<PublicHome> 
     businessType: offer.businessType,
     discountLabel: discountLabel(offer.discountType, offer.discountValue),
     price: money(offer.price),
-    priceBefore: priceBefore(offer.price, offer.discountType, offer.discountValue),
+    originalPrice: money(offer.originalPrice),
     imageUrl: offer.imageUrl,
     endsAt: offer.endsAt.toISOString(),
   }));

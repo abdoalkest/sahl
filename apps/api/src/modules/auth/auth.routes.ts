@@ -15,7 +15,7 @@ import {
   mfaState,
   requestEmailRecovery,
 } from './mfa.service.js';
-import { SESSION_COOKIE } from '../../middleware/auth.js';
+import { forgetIdentity, readCookie, SESSION_COOKIE } from '../../middleware/auth.js';
 import {
   changePassword,
   createSession,
@@ -207,6 +207,10 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const prisma = prismaOr503();
     if (req.auth) await revokeSession(prisma, req.auth.userId, req.auth.sessionId).catch(() => undefined);
+    /* The read cache is dropped here too: without this the same server went on
+       answering «signed in» to `/auth/me` for twenty seconds after the button
+       was pressed (owner, 25 Dec 2026). */
+    forgetIdentity(readCookie(req, SESSION_COOKIE));
     clearSessionCookie(res);
     res.clearCookie(CSRF_COOKIE, { path: '/' });
     sendData(res, { signedOut: true });
@@ -220,6 +224,10 @@ authRouter.post(
 authRouter.get(
   '/me',
   asyncHandler(async (req, res) => {
+    /* Who the session belongs to is never a cached answer: the browser kept the
+       signed-out body from before the sign-in and every public page went on
+       saying «تسجيل الدخول» to a student who was signed in (owner, 25 Dec 2026). */
+    res.setHeader('cache-control', 'no-store');
     if (!req.auth) {
       sendData(res, { signedIn: false });
       return;
@@ -231,7 +239,7 @@ authRouter.get(
        know a way back to the desk exists. */
     const session = await prisma.userSession.findUnique({
       where: { id: auth.sessionId },
-      select: { previewRole: true },
+      select: { previewRole: true, impersonatedUserId: true, impersonatedReason: true },
     });
     /* A student can hold a driver or a landlord profile without becoming one:
        the client needs to know which provider areas he may open. */
@@ -245,6 +253,10 @@ authRouter.get(
       ...data,
       user: { ...data.user, role: auth.role, providerRoles },
       preview: session?.previewRole ?? null,
+      /* A support session says so, and says whose account it is, so the screen
+         can carry a way out and the person is never left guessing (owner,
+         25 Dec 2026). */
+      impersonating: session?.impersonatedUserId ? { reason: session.impersonatedReason ?? null } : null,
     });
   }),
 );

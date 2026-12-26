@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
 import { ReviewQueueBoard } from '../../components/dashboard/ReviewQueueBoard';
 import { OpsShell } from '../../components/layout/OpsShell';
+import { DOCUMENT_NAMES } from '../../lib/verificationCopy';
 import { api, ApiRequestError, type AdminQueueRow, type AdminPropertyRow, type AdminVehicleRow } from '../../lib/api';
 
 const ROLE: Record<string, [string, string]> = {
@@ -12,14 +13,46 @@ const ROLE: Record<string, [string, string]> = {
   ADMIN: ['إدارة', 'Admin'],
 };
 
-const DOCUMENT: Record<string, [string, string]> = {
-  NATIONAL_ID_FRONT: ['البطاقة الشخصية', 'National ID'],
-  DRIVING_LICENSE: ['رخصة القيادة', 'Driving licence'],
-  VEHICLE_REGISTRATION: ['رخصة السيارة', 'Vehicle registration'],
-  PROPERTY_DEED: ['ملكية العقار', 'Ownership paper'],
-  COMMERCIAL_REGISTER: ['السجل التجاري', 'Commercial register'],
-  TAX_CARD: ['البطاقة الضريبية', 'Tax card'],
+const DOCUMENT = DOCUMENT_NAMES;
+
+/* The reasons an admin actually gives, in one list: a refusal is read by the
+   person it refuses, so the same situation has to read the same way every time.
+   The box under the list stays free text for anything the list misses
+   (review, 25 Dec 2026). */
+const REASONS: Record<'person' | 'car' | 'unit', ReadonlyArray<readonly [string, string]>> = {
+  person: [
+    ['صورة مش واضحة', 'The copy is not clear'],
+    ['بيانات مش مطابقة', 'The details do not match'],
+    ['مستند منتهي', 'The document has expired'],
+    ['مستند مش بتاع النشاط', 'The document does not belong to the business'],
+    ['تزوير مشتبه', 'Suspected forgery'],
+    ['سبب تاني', 'Another reason'],
+  ],
+  car: [
+    ['رخصة العربية منتهية', 'The vehicle registration has expired'],
+    ['صورة العربية مش واضحة', 'The car photo is not clear'],
+    ['بيانات اللوحة مش مطابقة', 'The plate does not match the details'],
+  ],
+  unit: [
+    ['صور الوحدة مش واضحة', 'The unit photos are not clear'],
+    ['العنوان مش مكتمل', 'The address is incomplete'],
+    ['السعر مش مظبوط', 'The price is not right'],
+    ['الوحدة مش متاحة دلوقتي', 'The unit is not available now'],
+  ],
 };
+
+function ReasonList({ options, onPick }: { options: ReadonlyArray<readonly [string, string]>; onPick: (text: string) => void }) {
+  const { locale } = useLocale();
+  return (
+    <div className="vfy__reasons">
+      {options.map(([ar, en]) => (
+        <button key={ar} type="button" className="vfy__reasonchip" onClick={() => onPick(locale === 'ar' ? ar : en)}>
+          {locale === 'ar' ? ar : en}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function fileSize(bytes: number, locale: 'ar' | 'en'): string {
   if (bytes < 1024) return locale === 'ar' ? `${bytes} بايت` : `${bytes} bytes`;
@@ -298,6 +331,23 @@ export function AdminQueuePage() {
                     <button type="button" className="vfy__docopen" disabled={docBusy === document.id} onClick={() => void openDocument(document.id)}>
                       {docBusy === document.id ? L('بيفتح…', 'Opening…') : L('افتح', 'Open')}
                     </button>
+                    {/* The reader's note is advice beside the paper, never a
+                        substitute for looking at it. The admin decides. */}
+                    {document.aiVerdict && (
+                      <p className={`vfy__aicheck vfy__aicheck--${document.aiVerdict.toLowerCase()}`}>
+                        <b>
+                          {document.aiVerdict === 'CLEAR'
+                            ? L('المراجع الآلي: واضح', 'Automated check: clear')
+                            : document.aiVerdict === 'UNCLEAR'
+                              ? L('المراجع الآلي: الصورة مش واضحة', 'Automated check: not clear')
+                              : document.aiVerdict === 'MISMATCH'
+                                ? L('المراجع الآلي: بيانات مش مطابقة', 'Automated check: data does not match')
+                                : L('المراجع الآلي: تزوير مشتبه', 'Automated check: suspected forgery')}
+                        </b>
+                        {document.aiReason ? ` — ${document.aiReason}` : ''}
+                        {(document.aiProblems ?? []).length > 0 ? ` · ${(document.aiProblems ?? []).join(' · ')}` : ''}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -351,6 +401,7 @@ export function AdminQueuePage() {
                 {decision !== 'APPROVE' && (
                   <label className="vfy__field">
                     <span>{L('السبب (مطلوب، ويظهر لمقدم الطلب)', 'Reason (required, shown to the applicant)')}</span>
+                    <ReasonList options={REASONS.person} onPick={setReason} />
                     <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} />
                   </label>
                 )}
@@ -427,6 +478,10 @@ export function AdminQueuePage() {
                   <div className="vfy__caracts">
                     <label className="vfy__carlabel">
                       <span>{L('سبب الرفض (لازم لو هترفض)', 'Reason for refusal (needed to refuse)')}</span>
+                      <ReasonList
+                        options={REASONS.car}
+                        onPick={(text) => setCarReasons((current) => ({ ...current, [car.id]: text }))}
+                      />
                       <input
                         value={reason}
                         onChange={(event) =>
@@ -501,6 +556,10 @@ export function AdminQueuePage() {
                   <div className="vfy__caracts">
                     <label className="vfy__carlabel">
                       <span>{L('سبب الرفض (لازم لو هترفض)', 'Reason for refusal (needed to refuse)')}</span>
+                      <ReasonList
+                        options={REASONS.unit}
+                        onPick={(text) => setUnitReasons((current) => ({ ...current, [unit.id]: text }))}
+                      />
                       <input
                         value={reason}
                         onChange={(event) =>

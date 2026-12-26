@@ -5,7 +5,7 @@
  * look like a demo (owner decision, 22 Dec 2026). Turn SHOW_SAMPLE_NOTE off and
  * the line disappears from every catalogue page at once.
  */
-export const SHOW_SAMPLE_NOTE = true;
+export const SHOW_SAMPLE_NOTE = false;
 
 export const SAMPLE_NOTE = {
   ar: 'العروض دي بيانات تجريبية لحد ما المحلات وأصحاب الوحدات يخلصوا التسجيل.',

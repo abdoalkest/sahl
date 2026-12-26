@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocale } from '../../i18n/LocaleContext';
 
 /**
@@ -36,7 +37,11 @@ export function SignOutDialog({
 
   if (!open) return null;
 
-  return (
+  /* Rendered on the document, not inside the desk: a fixed overlay inside a
+     container that creates its own stacking context drew behind the header and
+     the button under it never received the click — sign-out did nothing for a
+     landlord and a driver while it worked for a student (owner, 25 Dec 2026). */
+  return createPortal(
     <div className="outdialog" role="presentation" onClick={onCancel}>
       <div
         className="outdialog__card"
@@ -60,6 +65,7 @@ export function SignOutDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

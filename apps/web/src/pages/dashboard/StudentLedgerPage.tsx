@@ -40,6 +40,7 @@ type Ledger = { counts: Record<string, number>; total: number; rows: Row[] };
 type Places = { total: number; places: Array<{ label: string; count: number; to: string; kind: string }> };
 
 const KIND = {
+  requests: { path: '/me/requests', ar: 'طلباتي', en: 'My requests', arOne: 'طلب', enOne: 'request' },
   bookings: { path: '/me/bookings', ar: 'حجوزاتي', en: 'My bookings', arOne: 'حجز', enOne: 'booking' },
   orders: { path: '/me/orders', ar: 'أوردراتي', en: 'My orders', arOne: 'أوردر', enOne: 'order' },
   discounts: { path: '/me/discounts', ar: 'أكواد الخصم', en: 'Discount codes', arOne: 'كود', enOne: 'code' },
@@ -142,7 +143,8 @@ export function StudentLedgerPage({ kind }: { kind: Kind }) {
     setNote('');
     try {
       if (action === 'cancel') {
-        await catalogRequest(`/me/${row.kind === 'HOUSING' || kind === 'bookings' ? 'bookings' : 'orders'}/${row.id}/cancel`, {
+        const ledgerOf = row.kind === 'HOUSING' || row.kind === 'RIDE' || kind === 'bookings' ? 'bookings' : 'orders';
+        await catalogRequest(`/me/${ledgerOf}/${row.id}/cancel`, {
           method: 'POST',
           body: JSON.stringify({ reason: cancelReason.trim() || undefined }),
         });
@@ -150,7 +152,8 @@ export function StudentLedgerPage({ kind }: { kind: Kind }) {
         setCancelFor(null);
         setCancelReason('');
       } else {
-        await catalogRequest(`/me/${kind === 'bookings' ? 'bookings' : 'orders'}/${row.id}/hide`, { method: 'POST' });
+        const ledgerOf = row.kind === 'HOUSING' || row.kind === 'RIDE' || kind === 'bookings' ? 'bookings' : 'orders';
+        await catalogRequest(`/me/${ledgerOf}/${row.id}/hide`, { method: 'POST' });
         setNote(L(locale, 'اتشال من قائمتك، والسجل باقي عند الإدارة.', 'Hidden from your list. The record stays with the desk.'));
       }
       await load();
@@ -250,13 +253,15 @@ export function StudentLedgerPage({ kind }: { kind: Kind }) {
             <p>
               {status
                 ? L(locale, 'مفيش حاجة بالحالة دي.', 'Nothing with this status.')
-                : kind === 'bookings'
+                : kind === 'requests'
+                  ? L(locale, 'لسه مطلبتش حاجة من أي خدمة.', 'You have not asked for anything yet.')
+                  : kind === 'bookings'
                   ? L(locale, 'لسه محجزتش حاجة.', 'You have not booked anything yet.')
                   : kind === 'orders'
                     ? L(locale, 'لسه طلبت حاجة.', 'You have not ordered anything yet.')
                     : L(locale, 'لسه مستخدمتش كود.', 'You have not used a code yet.')}
             </p>
-            <Link className="ledger__cta" to={kind === 'bookings' ? '/transport' : kind === 'orders' ? '/offers' : '/cafes'}>
+            <Link className="ledger__cta" to={kind === 'requests' || kind === 'bookings' ? '/transport' : kind === 'orders' ? '/offers' : '/cafes'}>
               {L(locale, 'شوف المتاح', 'See what is available')}
             </Link>
           </div>
@@ -274,9 +279,30 @@ export function StudentLedgerPage({ kind }: { kind: Kind }) {
                     {row.saved ? ` · ${L(locale, 'وفّرت', 'saved')} ${formatMoney(row.saved, locale)}` : ''}
                   </p>
                   <p className="ledger__rowstatus" data-status={row.status}>
+                    {kind === 'requests' && (
+                      <span className="ledger__rowkind">
+                        {row.kind === 'HOUSING'
+                          ? L(locale, 'سكن', 'Housing')
+                          : row.kind === 'ORDER'
+                            ? L(locale, 'أوردر', 'Order')
+                            : L(locale, 'رحلة', 'Ride')}
+                      </span>
+                    )}
                     {statusText(WORDS, row.status, locale)}
                   </p>
                 </div>
+                {/* The cancel was only inside the ⋮ menu, so a student reading
+                    the row saw no way out of a booking he no longer wants
+                    (review, 23 Dec 2026). */}
+                {row.canCancel && (
+                  <button
+                    type="button"
+                    className="ledger__quickcancel"
+                    onClick={() => setCancelFor(row)}
+                  >
+                    {L(locale, 'إلغاء', 'Cancel')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="ledger__more"
@@ -289,7 +315,7 @@ export function StudentLedgerPage({ kind }: { kind: Kind }) {
                 {openMenu === row.id && (
                   <div className="ledger__menu">
                     <Link
-                      to={kind === 'orders' ? `/dashboard/student/orders/${row.id}` : row.to}
+                      to={kind === 'orders' || row.kind === 'ORDER' ? `/dashboard/student/orders/${row.id}` : row.to}
                       onClick={() => setOpenMenu(null)}
                     >
                       {L(locale, 'عرض التفاصيل', 'View details')}

@@ -34,7 +34,10 @@ const STORAGE_KEY = 'sahl.locale.v2';
    keeps it — the choice is stored — and Arabic stays a full language, not a
    translation of the screen. */
 function readStoredLocale(): Locale {
-  if (typeof window === 'undefined') return 'en';
+  /* No window means the page is being drawn before it reaches a browser: the
+     language of that first draw is Arabic too, or the visitor meets an English
+     page and switches it back by hand (owner, 25 Dec 2026). */
+  if (typeof window === 'undefined') return 'ar';
   const stored = window.localStorage.getItem(STORAGE_KEY);
   /* The site speaks Arabic until the reader chooses otherwise. A visitor whose
      browser is in English used to land on an English site and had to switch

@@ -8,12 +8,16 @@ import { placeLabel, placeText } from '../../lib/places';
 import { formatMoney, moneyParts } from '../../lib/format';
 import { ViewingSlotsPanel } from '../../components/dashboard/ViewingSlotsPanel';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { LazyMount } from '../../components/layout/LazyMount';
+import { VerificationPanel } from '../../components/provider/VerificationPanel';
 import { Button, Input, Select, Textarea } from '../../components/ui/primitives';
 import { ImageUpload } from '../../components/ui/ImageUpload';
 import { HOUSING, PROPERTY, VERIFICATION, dayLine, today, waited, word } from '../../lib/opsText';
 import { countLabel } from '../../lib/plural';
 
 export function PropertyDashboardPage() {
+  const [contact, setContact] = useState<{ whatsapp: string | null; visible: boolean } | null>(null);
+  const [contactNote, setContactNote] = useState<string | null>(null);
   const { locale } = useLocale();
   const { state: authState } = useAuth();
   const L = (ar: string, en: string) => (locale === 'ar' ? ar : en);
@@ -28,6 +32,8 @@ export function PropertyDashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
+    api.ownerContact().then((answer) => !cancelled && setContact(answer.contact)).catch(() => undefined);
+
     api
       .propertyDashboard()
       .then((data) => !cancelled && setState({ status: 'ready', data }))
@@ -47,6 +53,8 @@ export function PropertyDashboardPage() {
   const [adding, setAdding] = useState(false);
   const [addBusy, setAddBusy] = useState(false);
   const [addNote, setAddNote] = useState<string | null>(null);
+  /* The photos of the unit being added, before it exists. */
+  const [addImages, setAddImages] = useState<string[]>([]);
 
   /* The empty state told a landlord to add a unit and there was no button to do
      it: the API could create one all along, the screen never asked. */
@@ -79,10 +87,12 @@ export function PropertyDashboardPage() {
         monthlyRent: String(form.get('monthlyRent') ?? ''),
         rooms: Number(form.get('rooms') ?? 1),
         furnishing: String(form.get('furnishing') ?? 'FURNISHED') as 'FURNISHED',
+        images: addImages.filter((url) => url.trim().length > 0),
       });
       const fresh = await api.propertyDashboard();
       setState({ status: 'ready', data: fresh });
       setAdding(false);
+      setAddImages([]);
       setAddNote(L('الوحدة اتضافت ومستنية موافقة الإدارة قبل ما تظهر للطلبة.', 'The unit is added and waits for the desk before students see it.'));
     } catch (caught) {
       const code = caught instanceof ApiRequestError ? caught.code : null;
@@ -203,7 +213,7 @@ export function PropertyDashboardPage() {
           : undefined
       }
     >
-      {state.status === 'loading' && !data && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
+      {state.status === 'loading' && !data && <p className="ops__state-line">{L('بنحدّث أرقامك…', 'Updating your numbers…')}</p>}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
       {notice && <p className="ops__state-line">{notice}</p>}
 
@@ -288,6 +298,54 @@ export function PropertyDashboardPage() {
             {/* A landlord owns flats, not study places: the panel left this desk
                 (owner, 22 Dec 2026). */}
 
+      <LazyMount><VerificationPanel role="PROPERTY_OWNER" /></LazyMount>
+
+      {/* The number the WhatsApp button on every listing dials. Without it the
+          page says "the owner has not published a number", which is the wrong
+          thing for a student to read (owner, 25 Dec 2026). */}
+      <OpsSection
+        title={L('رقم الواتساب اللي يظهر للطلبة', 'The WhatsApp number students see')}
+        note={L(
+          'الرقم ده هو اللي بيظهر على كل وحداتك، والطالب بيكلمك منه بضغطة. تقدر تقفله في أي وقت.',
+          'This is the number on all your listings, and a student reaches you in one tap. You can hide it at any time.',
+        )}
+      >
+        <form
+          className="ops__form"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            setContactNote(null);
+            try {
+              const saved = await api.setOwnerContact({
+                whatsapp: String(form.get('whatsapp') ?? '').trim() || null,
+                visible: form.get('visible') === 'on',
+              });
+              setContact(saved.contact);
+              setContactNote(L('اتحفظ. الرقم ده اللي هيظهر للطلبة.', 'Saved. This is the number students will see.'));
+            } catch (error) {
+              setContactNote(error instanceof ApiRequestError ? error.message : L('الرقم ما اتحفظش.', 'The number was not saved.'));
+            }
+          }}
+        >
+          <label>
+            {L('الرقم (بكود الدولة)', 'The number (with country code)')}
+            <input name="whatsapp" defaultValue={contact?.whatsapp ?? ''} dir="ltr" inputMode="tel" placeholder="+2010…" />
+          </label>
+          <label className="ops__check">
+            <input type="checkbox" name="visible" defaultChecked={contact?.visible ?? false} />
+            {L('اظهر الرقم على وحداتي', 'Show the number on my listings')}
+          </label>
+          <div className="ops__formfoot">
+            <button className="ops__act ops__act--solid" type="submit">
+              {L('احفظ', 'Save')}
+            </button>
+            {contact?.visible && <span className="ops__pill">{L('ظاهر للطلبة', 'Visible to students')}</span>}
+          </div>
+        </form>
+        {contactNote && <p className="ops__note">{contactNote}</p>}
+      </OpsSection>
+
       <OpsSection
               title={L('طلبات السكن', 'Housing requests')}
               note={L('الأحدث الأول', 'newest first')}
@@ -353,6 +411,30 @@ export function PropertyDashboardPage() {
                   <Input name="area" label={L('المنطقة', 'Area')} required minLength={2} maxLength={80} />
                   <Input name="addressLine" label={L('العنوان', 'Address')} required minLength={4} maxLength={200} />
                   <Textarea name="description" label={L('الوصف', 'Description')} required minLength={20} maxLength={4000} rows={4} />
+                  <fieldset className="unit__images">
+                    <legend>{L('صور الوحدة', 'Unit photos')}</legend>
+                    {addImages.map((url, index) => (
+                      <div className="unit__imageline" key={index}>
+                        <ImageUpload
+                          kind="PROPERTY"
+                          label={L(`صورة ${index + 1}`, `Photo ${index + 1}`)}
+                          value={url}
+                          compact
+                          onChange={(next) => setAddImages(addImages.map((item, at) => (at === index ? next : item)))}
+                          onError={setAddNote}
+                        />
+                        <Button variant="ghost" type="button" onClick={() => setAddImages(addImages.filter((_, at) => at !== index))}>
+                          {L('شيل', 'Remove')}
+                        </Button>
+                      </div>
+                    ))}
+                    {addImages.length < 8 && (
+                      <Button variant="ghost" type="button" onClick={() => setAddImages([...addImages, ''])}>
+                        {L('ضيف صورة', 'Add a photo')}
+                      </Button>
+                    )}
+                    <p className="unit__hint">{L('وحدة من غير صورة مش بتظهر للطلبة.', 'A unit with no photo is not shown to students.')}</p>
+                  </fieldset>
                   <div className="cluster">
                     <Button type="submit" loading={addBusy}>{L('احفظ الوحدة', 'Save the unit')}</Button>
                     <Button variant="ghost" type="button" onClick={() => setAdding(false)}>{L('إلغاء', 'Cancel')}</Button>
@@ -449,8 +531,8 @@ export function PropertyDashboardPage() {
           </div>
         </div>
       )}
-      <RoleReportsCard />
-      <ProviderComplaintsCard />
+      <LazyMount><RoleReportsCard /></LazyMount>
+      <LazyMount><ProviderComplaintsCard /></LazyMount>
     </OpsShell>
   );
 }

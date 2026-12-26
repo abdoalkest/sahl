@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ROLE_HOME_PATH, type Role } from '@sahl/shared';
 import { useEffect, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleContext';
+import { NotificationBell } from './NotificationBell';
 import { CloseIcon, GlobeIcon, MenuIcon } from '../icons';
 import { useAuth } from '../../auth/AuthContext';
 import { SignOutDialog } from './SignOutDialog';
@@ -78,6 +79,10 @@ export function OpsShell({
         <Logo size="sm" />
         <span className="ops__role">{eyebrow}</span>
         <div className="ops__topside">
+          {/* A booking that arrives is the whole of a driver's day, and it was
+              the one desk with no bell: the notice existed and nobody saw it
+              (owner, 25 Dec 2026). */}
+          <NotificationBell />
           <button
             type="button"
             className="sahl-langbtn sahl-langbtn--compact"

@@ -1,4 +1,5 @@
 import { RoleReportsCard } from '../../components/dashboard/RoleReportsCard';
+import { WalletPanel } from '../../components/dashboard/WalletPanel';
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useLocale } from '../../i18n/LocaleContext';
@@ -373,7 +374,8 @@ export function StudentDayPage() {
             </nav>
           </>
         )}
-        <RoleReportsCard />
+        <WalletPanel />
+      <RoleReportsCard />
       </main>
     </div>
   );

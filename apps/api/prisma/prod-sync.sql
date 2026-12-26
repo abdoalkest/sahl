@@ -370,3 +370,237 @@ ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "discountAmount" DECIMAL(12,2);
 ALTER TABLE "orders" DROP CONSTRAINT IF EXISTS "orders_total_matches_parts";
 ALTER TABLE "orders" ADD CONSTRAINT "orders_total_matches_parts"
   CHECK ("total" = "subtotal" + "deliveryFee" - COALESCE("discountAmount", 0));
+-- The price a shop says it normally charges. It is what a struck-through number
+-- on a card is allowed to read; nothing computes it from the current price.
+ALTER TABLE "offers" ADD COLUMN IF NOT EXISTS "originalPrice" DECIMAL(10,2);
+
+-- One refund per transaction. Two open requests on the same order meant the
+-- same money could be asked for twice, and the desk had no way to see it
+-- (review, 23 Dec 2026). Existing duplicates are left alone and reported rather
+-- than deleted: this script never removes a person's record.
+DO $$
+DECLARE dupes INTEGER;
+BEGIN
+  SELECT count(*) INTO dupes FROM (
+    SELECT "kind", "refId" FROM "refund_requests" GROUP BY "kind", "refId" HAVING count(*) > 1
+  ) d;
+  IF dupes > 0 THEN
+    RAISE NOTICE 'refund_requests has % duplicated (kind, refId) groups; the unique index was skipped', dupes;
+  ELSE
+    CREATE UNIQUE INDEX IF NOT EXISTS "refund_requests_kind_refId_key" ON "refund_requests"("kind", "refId");
+  END IF;
+END $$;
+
+-- One coupon, one student. The ceiling on a code was a global counter, so the
+-- same account could take the same code on every order it placed (review,
+-- 23 Dec 2026). This table is the per-person limit, and the unique pair is what
+-- makes it true under two taps at once.
+CREATE TABLE IF NOT EXISTS "coupon_uses" (
+  "id" TEXT NOT NULL,
+  "couponId" TEXT NOT NULL,
+  "studentId" TEXT NOT NULL,
+  "orderId" TEXT,
+  "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  CONSTRAINT "coupon_uses_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "coupon_uses_couponId_studentId_key" ON "coupon_uses"("couponId", "studentId");
+CREATE INDEX IF NOT EXISTS "coupon_uses_studentId_createdAt_idx" ON "coupon_uses"("studentId", "createdAt");
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'coupon_uses_couponId_fkey') THEN
+    ALTER TABLE "coupon_uses" ADD CONSTRAINT "coupon_uses_couponId_fkey"
+      FOREIGN KEY ("couponId") REFERENCES "coupons"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+END $$;
+
+-- The study-place discount card. There is no booking and no seat: the card
+-- carries a code the place reads at the counter, and the same card comes back
+-- for the same student instead of a new one per visit (owner, 25 Dec 2026).
+CREATE TABLE IF NOT EXISTS "study_spot_passes" (
+  "id" TEXT NOT NULL,
+  "code" TEXT NOT NULL,
+  "spotId" TEXT NOT NULL,
+  "studentId" TEXT NOT NULL,
+  "percent" INTEGER NOT NULL,
+  "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  "seenAt" TIMESTAMPTZ(6),
+  CONSTRAINT "study_spot_passes_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "study_spot_passes_code_key" ON "study_spot_passes"("code");
+CREATE UNIQUE INDEX IF NOT EXISTS "study_spot_passes_spotId_studentId_key" ON "study_spot_passes"("spotId", "studentId");
+CREATE INDEX IF NOT EXISTS "study_spot_passes_studentId_createdAt_idx" ON "study_spot_passes"("studentId", "createdAt");
+
+-- The support session: an admin looking through one person's account, with a
+-- written reason, a notice to that person, and no power to spend, delete or
+-- change how the account signs in (owner, 25 Dec 2026).
+ALTER TABLE "user_sessions" ADD COLUMN IF NOT EXISTS "impersonatedUserId" TEXT;
+ALTER TABLE "user_sessions" ADD COLUMN IF NOT EXISTS "impersonatedById" TEXT;
+ALTER TABLE "user_sessions" ADD COLUMN IF NOT EXISTS "impersonatedReason" TEXT;
+
+-- 25 Dec 2026: the automated reader's verdict on an uploaded document.
+-- Advice for the admin, never a decision: nothing here changes a request's
+-- status, and the admin still approves or refuses.
+ALTER TABLE "verification_documents" ADD COLUMN IF NOT EXISTS "aiVerdict" TEXT;
+ALTER TABLE "verification_documents" ADD COLUMN IF NOT EXISTS "aiReason" TEXT;
+ALTER TABLE "verification_documents" ADD COLUMN IF NOT EXISTS "aiProblems" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "verification_documents" ADD COLUMN IF NOT EXISTS "aiCheckedAt" TIMESTAMPTZ(6);
+-- The fingerprint of the file: the same picture under two accounts is the
+-- cheapest forgery there is, and one hash finds it.
+ALTER TABLE "verification_documents" ADD COLUMN IF NOT EXISTS "contentHash" TEXT;
+ALTER TABLE "verification_documents" ADD COLUMN IF NOT EXISTS "aiExtracted" JSONB;
+CREATE INDEX IF NOT EXISTS "verification_documents_contentHash_idx" ON "verification_documents" ("contentHash");
+
+-- 25 Dec 2026: a request marked verified with nothing accepted on file is not
+-- verified. The status is read from the documents, so the flag follows them.
+UPDATE "verification_requests" r
+SET "status" = 'ADDITIONAL_DOCUMENTS_REQUIRED', "decidedAt" = NULL
+WHERE r."status" = 'VERIFIED'
+  AND NOT EXISTS (
+    SELECT 1 FROM "verification_documents" d
+    WHERE d."verificationRequestId" = r."id" AND d."status" = 'ACCEPTED'
+  );
+
+-- 25 Dec 2026: a shop's WhatsApp number, kept apart from the phone that rings.
+ALTER TABLE "restaurants" ADD COLUMN IF NOT EXISTS "whatsappNumber" TEXT;
+
+-- 25 Dec 2026: the chat between a student and a shop, the same shape as the
+-- housing conversation. One thread per (offer, student).
+CREATE TABLE IF NOT EXISTS "offer_threads" (
+  "id"            TEXT NOT NULL,
+  "offerId"       TEXT NOT NULL,
+  "studentId"     TEXT NOT NULL,
+  "ownerUserId"   TEXT NOT NULL,
+  "lastMessageAt" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  "createdAt"     TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  CONSTRAINT "offer_threads_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "offer_threads_offerId_studentId_key" ON "offer_threads" ("offerId", "studentId");
+CREATE INDEX IF NOT EXISTS "offer_threads_ownerUserId_lastMessageAt_idx" ON "offer_threads" ("ownerUserId", "lastMessageAt");
+CREATE INDEX IF NOT EXISTS "offer_threads_studentId_lastMessageAt_idx" ON "offer_threads" ("studentId", "lastMessageAt");
+
+CREATE TABLE IF NOT EXISTS "offer_messages" (
+  "id"        TEXT NOT NULL,
+  "threadId"  TEXT NOT NULL,
+  "senderId"  TEXT NOT NULL,
+  "body"      TEXT NOT NULL,
+  "readAt"    TIMESTAMPTZ(6),
+  "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  CONSTRAINT "offer_messages_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "offer_messages_threadId_createdAt_idx" ON "offer_messages" ("threadId", "createdAt");
+
+DO $$ BEGIN
+  ALTER TABLE "offer_threads" ADD CONSTRAINT "offer_threads_offerId_fkey" FOREIGN KEY ("offerId") REFERENCES "offers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "offer_threads" ADD CONSTRAINT "offer_threads_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "offer_threads" ADD CONSTRAINT "offer_threads_ownerUserId_fkey" FOREIGN KEY ("ownerUserId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "offer_messages" ADD CONSTRAINT "offer_messages_threadId_fkey" FOREIGN KEY ("threadId") REFERENCES "offer_threads"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "offer_messages" ADD CONSTRAINT "offer_messages_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Ride chat (student ↔ driver), mirroring the offer chat tables.
+CREATE TABLE IF NOT EXISTS "trip_threads" (
+  "id"            TEXT NOT NULL,
+  "tripId"        TEXT NOT NULL,
+  "studentId"     TEXT NOT NULL,
+  "driverUserId"  TEXT NOT NULL,
+  "lastMessageAt" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  "createdAt"     TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  CONSTRAINT "trip_threads_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "trip_threads_tripId_studentId_key" ON "trip_threads" ("tripId", "studentId");
+CREATE INDEX IF NOT EXISTS "trip_threads_driverUserId_lastMessageAt_idx" ON "trip_threads" ("driverUserId", "lastMessageAt");
+CREATE INDEX IF NOT EXISTS "trip_threads_studentId_lastMessageAt_idx" ON "trip_threads" ("studentId", "lastMessageAt");
+
+CREATE TABLE IF NOT EXISTS "trip_messages" (
+  "id"        TEXT NOT NULL,
+  "threadId"  TEXT NOT NULL,
+  "senderId"  TEXT NOT NULL,
+  "body"      TEXT NOT NULL,
+  "readAt"    TIMESTAMPTZ(6),
+  "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  CONSTRAINT "trip_messages_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "trip_messages_threadId_createdAt_idx" ON "trip_messages" ("threadId", "createdAt");
+
+DO $$ BEGIN
+  ALTER TABLE "trip_threads" ADD CONSTRAINT "trip_threads_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "ride_trips"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "trip_threads" ADD CONSTRAINT "trip_threads_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "trip_threads" ADD CONSTRAINT "trip_threads_driverUserId_fkey" FOREIGN KEY ("driverUserId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "trip_messages" ADD CONSTRAINT "trip_messages_threadId_fkey" FOREIGN KEY ("threadId") REFERENCES "trip_threads"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "trip_messages" ADD CONSTRAINT "trip_messages_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- A picture already used on another account's listing is not that account's
+-- listing: the same bytes under two shops is the same photo sold twice
+-- (owner, 25 Dec 2026).
+ALTER TABLE "image_assets" ADD COLUMN IF NOT EXISTS "contentHash" TEXT;
+CREATE INDEX IF NOT EXISTS "image_assets_contentHash_idx" ON "image_assets" ("contentHash");
+
+-- A driver who could not be called could not be found: every driver profile
+-- publishes its number from now on (owner, 25 Dec 2026). The number collected
+-- for verification is untouched.
+UPDATE "driver_profiles" SET "whatsappVisible" = true WHERE "whatsappVisible" = false;
+
+-- A profile can say whether its holder is male or female. It is optional: the
+-- accounts that already exist stay empty and nothing about them changes
+-- (owner, 25 Dec 2026).
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "gender" TEXT;
+
+-- The student's balance: one row per movement, so a refund can always be traced
+-- to the booking it came from (owner, 25 Dec 2026).
+CREATE TABLE IF NOT EXISTS "wallet_entries" (
+  "id"        TEXT NOT NULL,
+  "userId"    TEXT NOT NULL,
+  "amount"    INTEGER NOT NULL,
+  "currency"  TEXT NOT NULL DEFAULT 'EGP',
+  "reason"    TEXT NOT NULL,
+  "refId"     TEXT,
+  "reference" TEXT,
+  "noteAr"    TEXT,
+  "noteEn"    TEXT,
+  "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  CONSTRAINT "wallet_entries_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "wallet_entries_userId_createdAt_idx" ON "wallet_entries" ("userId", "createdAt");
+DO $$ BEGIN
+  ALTER TABLE "wallet_entries" ADD CONSTRAINT "wallet_entries_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- One «طنطا» shop record was left without a real owner, so offers published on
+-- it were accepted by the API and never reached any shop board: orders went to
+-- a record nobody watches. أحمد فتحي is the owner of the other «طنطا» shop
+-- (El Geish / شارع الجيش), so the record is handed to him. Idempotent: it only
+-- touches rows whose owner is still the placeholder, and no order is changed.
+DO $$
+DECLARE owner_id TEXT; placeholder_id TEXT;
+BEGIN
+  SELECT "id" INTO owner_id FROM "users" WHERE lower("email") = 'ahmed.fathy@sahl.eg' LIMIT 1;
+  IF owner_id IS NULL THEN
+    RAISE NOTICE 'طنطا shop: ahmed.fathy@sahl.eg not found, skipped';
+    RETURN;
+  END IF;
+  SELECT "id" INTO placeholder_id FROM "users"
+   WHERE lower("email") IN ('owner@sahl.eg', 'system@sahl.eg') LIMIT 1;
+  UPDATE "restaurants"
+     SET "ownerId" = owner_id, "updatedAt" = now()
+   WHERE "name" IN ('طنطا', 'Tanta')
+     AND "ownerId" <> owner_id
+     AND (placeholder_id IS NULL OR "ownerId" = placeholder_id);
+  RAISE NOTICE 'طنطا shop rows now owned by %', owner_id;
+END $$;

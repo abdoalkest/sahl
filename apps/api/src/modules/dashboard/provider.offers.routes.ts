@@ -83,7 +83,7 @@ providerOffersRouter.get(
       where: { restaurantId: restaurant.id },
       orderBy: { createdAt: 'desc' },
       select: {
-        id: true, title: true, titleEn: true, description: true, price: true,
+        id: true, title: true, titleEn: true, description: true, price: true, originalPrice: true,
         discountType: true, discountValue: true, startsAt: true, endsAt: true,
         status: true, imageUrl: true, restaurant: { select: { id: true, name: true } },
       },
@@ -306,7 +306,10 @@ providerOffersRouter.get(
     const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
     const row = await prisma.restaurant.findUniqueOrThrow({
       where: { id: restaurant.id },
-      select: { id: true, name: true, logoUrl: true, coverImageUrl: true, businessType: true },
+      select: {
+        id: true, name: true, nameEn: true, description: true, addressLine: true,
+        phone: true, whatsappNumber: true, logoUrl: true, coverImageUrl: true, businessType: true,
+      },
     });
     sendData(res, { restaurant: row });
   }),
@@ -315,9 +318,35 @@ providerOffersRouter.get(
 providerOffersRouter.patch(
   '/restaurant',
   asyncHandler(async (req, res) => {
+    /* The shop's own words and its two numbers. A shop that cannot change its
+       name, its address or the number students call was stuck with whatever the
+       sign-up form guessed (owner, 25 Dec 2026). */
+    /* The shop's pictures are either a file this account uploaded (a path that
+       starts with /) or an address elsewhere. Requiring a full URL refused the
+       demo logos that are paths, and with them the whole save: a shop that
+       typed its WhatsApp number got a 422 about the logo it never touched
+       (owner, 25 Dec 2026). */
+    const picture = z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (value) => /^https?:\/\/\S+$/i.test(value) || /^\/\S*$/.test(value),
+        'A full address, or a path that starts with /.',
+      )
+      .nullable()
+      .optional();
     const parsed = z.object({
-      logoUrl: z.string().trim().url().max(500).nullable().optional(),
-      coverImageUrl: z.string().trim().url().max(500).nullable().optional(),
+      logoUrl: picture,
+      coverImageUrl: picture,
+      name: z.string().trim().min(2).max(120).optional(),
+      nameEn: z.string().trim().max(120).nullable().optional(),
+      description: z.string().trim().max(1000).nullable().optional(),
+      addressLine: z.string().trim().min(3).max(240).optional(),
+      /** The number that is called. */
+      phone: z.string().trim().regex(/^(\+20|0)(10|11|12|15|4|3|2)\d{7,9}$/, 'An Egyptian number, please.').optional(),
+      /** The number WhatsApp dials: kept apart from the one that rings. */
+      whatsappNumber: z.string().trim().regex(/^(\+20|0)(10|11|12|15|4|3|2)\d{7,9}$/, 'An Egyptian number, please.').nullable().optional(),
     }).safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const { prisma, restaurant } = await ownRestaurant(req.auth!.userId, namedShop(req));
@@ -329,8 +358,17 @@ providerOffersRouter.patch(
         data: {
           logoUrl: parsed.data.logoUrl === undefined ? before.logoUrl : parsed.data.logoUrl,
           coverImageUrl: parsed.data.coverImageUrl === undefined ? before.coverImageUrl : parsed.data.coverImageUrl,
+          ...(parsed.data.name === undefined ? {} : { name: parsed.data.name }),
+          ...(parsed.data.nameEn === undefined ? {} : { nameEn: parsed.data.nameEn }),
+          ...(parsed.data.description === undefined ? {} : { description: parsed.data.description }),
+          ...(parsed.data.addressLine === undefined ? {} : { addressLine: parsed.data.addressLine }),
+          ...(parsed.data.phone === undefined ? {} : { phone: parsed.data.phone }),
+          ...(parsed.data.whatsappNumber === undefined ? {} : { whatsappNumber: parsed.data.whatsappNumber }),
         },
-        select: { id: true, name: true, logoUrl: true, coverImageUrl: true, businessType: true },
+        select: {
+          id: true, name: true, nameEn: true, description: true, addressLine: true,
+          phone: true, whatsappNumber: true, logoUrl: true, coverImageUrl: true, businessType: true,
+        },
       });
       await tx.auditLog.create({
         data: {

@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { SERVICE_CATALOGUE } from '@sahl/shared';
-import { priceBefore } from './public.service.js';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { logger } from '../../lib/logger.js';
@@ -87,7 +86,7 @@ publicRouter.get('/catalog/:service{/:id}', asyncHandler(async (req, res) => {
   const prisma = getPrisma();
   if (!prisma) throw HttpError.databaseNotConfigured();
   let result;
-  try { result = await loadCatalog(prisma, service.data, filters, id); }
+  try { result = await loadCatalog(prisma, service.data, filters, id, req.auth?.userId ?? null); }
   catch { throw HttpError.databaseUnavailable(); }
   if (id && !result.items[0]) throw HttpError.notFound();
   res.setHeader('Cache-Control','no-store');
@@ -189,7 +188,7 @@ publicRouter.get(
           where: { status: 'APPROVED', startsAt: { lte: now }, endsAt: { gt: now } },
           orderBy: { discountValue: 'desc' },
           take: 1,
-          select: { id: true, title: true, titleEn: true, discountType: true, discountValue: true, price: true, terms: true, endsAt: true },
+          select: { id: true, title: true, titleEn: true, discountType: true, discountValue: true, price: true, originalPrice: true, terms: true, endsAt: true },
         },
       },
     });
@@ -221,7 +220,7 @@ publicRouter.get(
                 discountType: offer.discountType,
                 discountValue: offer.discountValue?.toFixed(2) ?? null,
                 price: offer.price?.toFixed(2) ?? null,
-                priceBefore: priceBefore(offer.price, offer.discountType, offer.discountValue),
+                originalPrice: offer.originalPrice === null || offer.originalPrice === undefined ? null : offer.originalPrice.toFixed(2),
                 terms: offer.terms,
                 endsAt: offer.endsAt.toISOString(),
               }

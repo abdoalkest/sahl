@@ -9,7 +9,7 @@ import { env } from '../../env.js';
 import { logger } from '../../lib/logger.js';
 import { providerFromEnv } from './providers.js';
 import { askAgent } from './agent.js';
-import { answerFromCatalogue, answerPersonal, cacheGet, cacheKey, cacheSet, cardsByIds, cardsFor, langOf, parsePriceRange, pickService as pickServiceFast } from './fast.js';
+import { answerFromCatalogue, answerPersonal, asksCheapest, cacheGet, cacheKey, cacheSet, cardsByIds, cardsFor, cheapestFirst, cheapestSentence, langOf, mentionsPrice, parsePriceRange, pickService as pickServiceFast } from './fast.js';
 
 /**
  * SAHL assistant.
@@ -79,14 +79,64 @@ function failureReason(error: unknown): 'quota' | 'auth' | 'timeout' | 'model' {
 const DENIAL =
   /(مفيش|مافيش|لا يوجد|مش موجود|مفيش حاجة|no\s+.{0,24}(results?|matches?|rides?|offers?|listings?|published|available)|nothing\s+(published|available|matches?)|none\s+(published|available))/i;
 
+/**
+ * Every price in the sentence is a price in the table.
+ *
+ * The assistant answered "the cheapest room is 1600 a month" above a table
+ * whose cheapest row was 1400: the model wrote a number of its own, and a
+ * number a person can check against the rows below it must come from those
+ * rows (deploy review, 25 Dec 2026). When the sentence and the rows disagree,
+ * the rows win and the sentence is rebuilt from them.
+ */
+/**
+ * The rows are put in price order, and a sentence about the cheapest one must
+ * say the first row's price. Anything else is replaced by a sentence built
+ * from that row (deploy review, 25 Dec 2026).
+ */
+function reconcileCheapest<T extends { title: string; price: string | null; area: string | null }>(
+  message: string,
+  items: T[],
+  answer: string,
+  ar: boolean,
+): { items: T[]; answer: string; replaced: boolean } {
+  if (items.length === 0 || !asksCheapest(message)) return { items, answer, replaced: false };
+  const ordered = cheapestFirst(items);
+  const cheapest = ordered[0]!;
+  const price = cheapest.price === null ? null : Number(cheapest.price);
+  if (price === null || !Number.isFinite(price) || price <= 0) return { items: ordered, answer, replaced: false };
+  if (mentionsPrice(answer, price)) return { items: ordered, answer, replaced: false };
+  return { items: ordered, answer: cheapestSentence(cheapest, ar, price), replaced: true };
+}
+
+function pricesBackedByItems(text: string, items: Array<{ price: string | null }>): boolean {
+  const prices = new Set(
+    items
+      .map((item) => item.price)
+      .filter((price): price is string => Boolean(price))
+      .map((price) => Math.round(Number(price)))
+      .filter((price) => Number.isFinite(price)),
+  );
+  if (prices.size === 0) return true;
+  const latin = text
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+  const numbers = [...latin.matchAll(/\d{3,6}/g)].map((match) => Number(match[0]));
+  if (numbers.length === 0) return true;
+  return numbers.every((number) => [...prices].some((price) => Math.abs(price - number) <= 1));
+}
+
 function deniesWhatExists(text: string, found: number): boolean {
   return found > 0 && DENIAL.test(text);
 }
 
+/* The assistant answers for free, so it is capped per visitor per hour as well
+   as per minute: the minute limit alone lets one person ask 1,200 questions an
+   hour and spend the whole free model quota (owner, 25 Dec 2026). */
 aiRouter.post(
   '/ai/ask',
   attachAuth,
   sensitiveLimit({ windowMs: 60_000, limit: 20, name: 'ai-ask' }),
+  sensitiveLimit({ windowMs: 3_600_000, limit: 30, name: 'ai-ask-hour' }),
   asyncHandler(async (req, res) => {
     const input = askInput.safeParse(req.body);
     if (!input.success) throw HttpError.validation(input.error.issues);
@@ -161,6 +211,9 @@ aiRouter.post(
         AI_API_KEY: env.aiApiKey ?? undefined,
         AI_MODEL: env.aiModel ?? undefined,
       });
+      if (!config) {
+        logger.warn('assistant_no_key', { note: 'no AI_API_KEY in the environment, the catalogue answers alone' });
+      }
       if (config) {
         try {
           const history = await prisma.aiMessage.findMany({
@@ -183,8 +236,22 @@ aiRouter.post(
                  question fell back to the catalogue (deploy log, 22 Dec 2026). */
               maxRounds: 3,
             }),
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+            /* A model that thinks for three seconds was dropped at two and a half and
+               the person read the catalogue instead. Six seconds is still a wait
+               worth sitting through, and it is the model's own deadline below. */
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
           ]);
+          if (!modelAnswer) {
+            /* A model that answers nothing is the quiet failure: no error, no
+               trace, and every question falls back to the catalogue for ever.
+               The name of the model, the provider and the reason are written
+               down so the next look at the logs says why (owner, 25 Dec 2026). */
+            logger.warn('assistant_model_empty', {
+              provider: config.provider,
+              model: config.model,
+              reason: 'no answer within the deadline',
+            });
+          }
           if (modelAnswer?.text) {
             /* An answer with no citations and numbers in it cannot be backed by
                cards, so the catalogue answer stands instead: a sentence and a
@@ -192,6 +259,10 @@ aiRouter.post(
             const mentionsNumbers = /\d/.test(modelAnswer.text);
             if (deniesWhatExists(modelAnswer.text, items.length)) {
               /* The rows exist; the answer says they do not. The rows win. */
+              answer = quick.answer;
+            } else if (items.length > 0 && mentionsNumbers && !pricesBackedByItems(modelAnswer.text, items)) {
+              /* A price the rows do not have: the catalogue sentence, which is
+                 built from the rows, replaces it. */
               answer = quick.answer;
             } else if (mentionsNumbers && modelAnswer.citations.length === 0 && items.length > 0) {
               answer = quick.answer;
@@ -213,6 +284,13 @@ aiRouter.post(
         }
       }
       cacheSet(key, { answer, path, citations, items, service: quick.service, model: modelName });
+    }
+
+    const reconciled = reconcileCheapest(message, items, answer ?? '', ar);
+    items = reconciled.items;
+    if (reconciled.replaced) {
+      answer = reconciled.answer;
+      source = 'catalogue';
     }
 
     if (answer === null) {
@@ -273,6 +351,7 @@ aiRouter.post(
   '/ai/stream',
   attachAuth,
   sensitiveLimit({ windowMs: 60_000, limit: 30, name: 'ai-stream' }),
+  sensitiveLimit({ windowMs: 3_600_000, limit: 30, name: 'ai-stream-hour' }),
   asyncHandler(async (req, res) => {
     const input = askInput.safeParse(req.body);
     if (!input.success) throw HttpError.validation(input.error.issues);
@@ -345,7 +424,17 @@ aiRouter.post(
     const key = cacheKey(message, locale);
     const cached = cacheGet(key);
     if (cached) {
-      send('answer', { ...cached, stage: 'final', cached: true });
+      /* A remembered answer is still an answer shown to a person: the cheapest
+         rule applies to it too, or a sentence cached before the fix keeps
+         naming the wrong row. */
+      const remembered = reconcileCheapest(message, cached.items, cached.answer, lang === 'ar');
+      send('answer', {
+        ...cached,
+        items: remembered.items,
+        answer: remembered.answer,
+        stage: 'final',
+        cached: true,
+      });
       send('done', { conversationId: thread.id, cached: true, ms: Date.now() - started });
       res.end();
       return;
@@ -409,6 +498,13 @@ aiRouter.post(
       }
     }
 
+    const streamed = reconcileCheapest(message, final.items, final.answer, lang === 'ar');
+    if (streamed.replaced) {
+      final = { ...final, items: streamed.items, answer: streamed.answer, source: 'catalogue' };
+      send('answer', { ...final, stage: 'final', ms: Date.now() - started });
+    } else if (streamed.items !== final.items) {
+      final = { ...final, items: streamed.items };
+    }
     cacheSet(key, final);
     await prisma.aiMessage.create({ data: { conversationId: thread.id, role: 'USER', content: message } }).catch(() => {});
     await prisma.aiMessage

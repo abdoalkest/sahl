@@ -949,3 +949,14 @@ a.ops__pill { border-block-end: 1px solid currentColor; }
 }
 .ops__form--proof .ops__arow { justify-content: flex-start; }
 .ops__form--proof .ops__act--upload { justify-self: start; }
+
+/* The reasons an admin picks from, above the box that can still be typed in:
+   wrapping chips, not a dropdown, so the whole list is visible at a glance. */
+.vfy__reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 4px 6px; }
+.vfy__reasonchip {
+  font: inherit; font-size: var(--text-2xs); line-height: 1.6;
+  padding: 0.3rem 0.6rem; border: 1px solid var(--line); border-radius: 999px;
+  background: #fff; color: var(--ink); cursor: pointer; text-align: start;
+}
+.vfy__reasonchip:hover { border-color: var(--brand); color: var(--brand); }
+.vfy__reasonchip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

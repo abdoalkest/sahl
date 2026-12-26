@@ -19,6 +19,8 @@ export type ApiErrorCode =
   /** The desk account needs a code from its authenticator before this action. */
   | 'MFA_REQUIRED'
   | 'MFA_CODE_INVALID'
+  /** The row is on file but its bytes are not: it has to be uploaded again. */
+  | 'DOCUMENT_UNAVAILABLE'
   | 'PHOTO_REQUIRED'
   | 'PAYLOAD_TOO_LARGE'
   | 'RATE_LIMITED'
@@ -48,7 +50,7 @@ export type OfferCard = {
   discountLabel: string | null;
   price: Money | null;
   /** What the same thing cost before the discount, computed on the server. */
-  priceBefore: Money | null;
+  originalPrice: Money | null;
   imageUrl: string | null;
   endsAt: string | null;
 };

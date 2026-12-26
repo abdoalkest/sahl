@@ -62,3 +62,18 @@ export function formatDay(iso: string, locale: 'ar' | 'en'): string {
     new Intl.DateTimeFormat(LOCALE[locale], { day: 'numeric', month: 'short' }).format(new Date(iso)),
   );
 }
+
+/**
+ * A mobile written the way a person writes it: 0109 001 1224. The database
+ * keeps one canonical form (201090011224) and every screen used to print that
+ * raw, which reads like a serial number and overflows a narrow card
+ * (owner, 25 Dec 2026).
+ */
+export function formatPhone(value: string | null | undefined): string {
+  if (!value) return '';
+  const digits = value.replace(/[^\d]/g, '');
+  const local = digits.startsWith('20') && digits.length === 12 ? `0${digits.slice(2)}` : digits;
+  if (local.length === 11) return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`;
+  if (local.length === 10) return `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}`;
+  return local;
+}

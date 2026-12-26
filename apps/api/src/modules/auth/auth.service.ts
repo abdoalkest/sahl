@@ -461,6 +461,7 @@ export async function me(prisma: PrismaClient, userId: string, currentSessionId:
       sessions: {
         where: { revokedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: 'desc' },
+        take: 5,
       },
     },
   });

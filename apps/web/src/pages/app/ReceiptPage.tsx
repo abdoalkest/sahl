@@ -14,6 +14,10 @@ import { statusText } from '../../lib/statusText';
 type Receipt = {
   kind: string; reference: string; title: string; place: string; at: string; status: string;
   total: string; currency: string;
+  subtotal?: string | null;
+  deliveryFee?: string | null;
+  discount?: string | null;
+  couponCode?: string | null;
   lines: Array<{ label: string; quantity: number; amount: string }>;
 };
 
@@ -65,6 +69,20 @@ export function ReceiptPage({ kind }: { kind: 'order' | 'ride' }) {
               </li>
             ))}
           </ul>
+          {/* Three lines that add up to the total: food, delivery, the coupon. */}
+          {(receipt.discount || receipt.deliveryFee) && (
+            <dl className="receipt__sum">
+              {receipt.subtotal && (
+                <div><dt>{L('الأكل', 'Food')}</dt><dd>{formatMoney(receipt.subtotal, locale)}</dd></div>
+              )}
+              {receipt.deliveryFee && Number(receipt.deliveryFee) > 0 && (
+                <div><dt>{L('التوصيل', 'Delivery')}</dt><dd>{formatMoney(receipt.deliveryFee, locale)}</dd></div>
+              )}
+              {receipt.discount && Number(receipt.discount) > 0 && (
+                <div><dt>{L('خصم', 'Discount')}{receipt.couponCode ? ` (${receipt.couponCode})` : ''}</dt><dd>−{formatMoney(receipt.discount, locale)}</dd></div>
+              )}
+            </dl>
+          )}
           <p className="receipt__total">
             {L('الإجمالي', 'Total')} <b>{formatMoney(receipt.total, locale)}</b>
           </p>

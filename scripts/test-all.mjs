@@ -49,6 +49,18 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
    and orders food. Point them at the Neon `test` branch and the database you
    screenshot from stays clean (review, 21 Dec 2026). Without TEST_DATABASE_URL
    they use the same database the API uses, as before. */
+/* Cheap checks that need no database and no server, run before anything that
+   does: a missing rewrite or a missing label is a one-line failure here rather
+   than a 404 or a raw enum found on the live site (deploy review, 25 Dec 2026). */
+for (const script of ['check-rewrites.mjs', 'check-labels.mjs', 'check-links.mjs']) {
+  const run = spawn(process.execPath, [path.join(root, 'scripts', script)], { stdio: 'inherit' });
+  const code = await new Promise((resolve) => run.once('exit', resolve));
+  if (code !== 0) {
+    console.error(`\u001b[31m${script} failed.\u001b[0m`);
+    process.exit(1);
+  }
+}
+
 const TEST_DB = process.env.TEST_DATABASE_URL?.trim();
 /* The tests write real rows. Without a separate test database they write into
    whatever database the API uses, which on a working machine is the database

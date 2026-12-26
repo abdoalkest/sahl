@@ -1510,8 +1510,11 @@ textarea.sahl-input,
   background: #06372a;
   border-block-start: 1px solid var(--a-rule);
   /* The floating assistant sits over the bottom-left corner, so the last line
-     keeps a strip clear for it instead of being covered by it (22 Dec 2026). */
-  padding-block: var(--a-8) calc(var(--a-5) + 78px);
+     keeps a strip clear for it instead of being covered by it (22 Dec 2026).
+     On a phone the button is bigger and the home bar takes another strip, so
+     the clearance is measured in the same units the button uses and the safe
+     area is added to it (owner, 25 Dec 2026). */
+  padding-block: var(--a-8) calc(var(--a-5) + 78px + env(safe-area-inset-bottom, 0px));
   margin-block-start: var(--a-8);
 }
 
@@ -3437,4 +3440,36 @@ div.result-card__media.skel {
   position: absolute;
   inset: 0;
   background: radial-gradient(circle at 50% 55%, rgba(255, 255, 255, 0.16) 0 18%, transparent 19%);
+}
+
+@media (max-width: 640px) {
+  /* The last line of the footer under the floating button on a phone. */
+  .sahl-footer { padding-block-end: calc(var(--a-5) + 104px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* A panel inside a card must be allowed to be narrower than its widest line.
+   A grid item defaults to min-width:auto, so one nowrap row inside the booking
+   form pushed the whole form to 462px inside a 350px card, and the primary
+   button was clipped at the edge of the card (owner, 25 Dec 2026). */
+.booking,
+.catalog__detail > *,
+.catalog__detail > * > * {
+  min-width: 0;
+}
+.booking > * { min-width: 0; }
+.booking .sahl-btn,
+.booking button,
+.booking a { max-width: 100%; }
+/* A long label wraps instead of pushing the button past the card. */
+.booking .sahl-btn--block { white-space: normal; }
+
+/* A listing with no photo says so in one quiet line instead of a grey box. */
+.detail-head__nophoto {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px dashed var(--line, #e6e2da);
+  border-radius: 12px;
+  font-size: var(--text-sm);
+  color: var(--ink-soft, #5a5a55);
+  background: #fbfaf6;
 }

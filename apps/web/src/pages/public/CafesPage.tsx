@@ -32,7 +32,7 @@ type Cafe = {
     discountType: string;
     discountValue: string | null;
     price: string | null;
-    priceBefore: string | null;
+    originalPrice: string | null;
     terms: string | null;
   } | null;
 };
@@ -136,9 +136,9 @@ export function CafesPage() {
                           </span>
                           {cafe.offer.price && (
                             <span className="result-card__studentprice">
-                              {cafe.offer.priceBefore && (
+                              {cafe.offer.originalPrice && (
                                 <s className="result-card__was">
-                                  {L('كان', 'was')} {formatMoney(cafe.offer.priceBefore, locale)}
+                                  {L('كان', 'was')} {formatMoney(cafe.offer.originalPrice, locale)}
                                 </s>
                               )}{' '}
                               {L('دلوقتي', 'now')} {formatMoney(cafe.offer.price, locale)}

@@ -54,7 +54,7 @@ export function VerifyPage() {
 
   return (
     <AuthLayout
-      title={tx(['أكد بريدك وموبايلك', 'Confirm your email and mobile'])}
+      title={tx(['أكد بريدك', 'Confirm your email'])}
       subtitle={tx([
         'التأكيد بيحمي حسابك، وبيعتمد عليه قبل الحجز أو الطلب.',
         'Confirmation protects your account and is required before booking or ordering.',

@@ -17,6 +17,7 @@ type Offer = {
   title: string;
   description: string;
   price: string | null;
+  originalPrice?: string | null;
   discountType: 'NONE' | 'PERCENTAGE' | 'FIXED_AMOUNT';
   discountValue: string | null;
   startsAt: string;
@@ -38,13 +39,15 @@ const DISCOUNT_LABEL: Record<string, { ar: string; en: string }> = {
 };
 
 /** What the offer cost before the discount, derived from the discount itself. */
+/* The struck-through price is the shop's own originalPrice, read from the API.
+   The panel used to divide the current price by (1 - discount) and show the
+   result to the desk, so an admin approved a discount against a number nobody
+   had ever written down (review, 23 Dec 2026). */
 function oldPrice(offer: Offer): number | null {
+  const original = offer.originalPrice === null || offer.originalPrice === undefined ? null : Number(offer.originalPrice);
   const now = offer.price === null ? null : Number(offer.price);
-  const value = offer.discountValue === null ? null : Number(offer.discountValue);
-  if (now === null || !Number.isFinite(now) || value === null || !Number.isFinite(value)) return null;
-  if (offer.discountType === 'PERCENTAGE' && value > 0 && value < 100) return Math.round((now / (1 - value / 100)) * 100) / 100;
-  if (offer.discountType === 'FIXED_AMOUNT' && value > 0) return Math.round((now + value) * 100) / 100;
-  return null;
+  if (original === null || !Number.isFinite(original) || now === null || original <= now) return null;
+  return original;
 }
 
 function toInput(value: string): string {
@@ -85,6 +88,7 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
       description: String(form.get('description') ?? '').trim(),
       descriptionEn: String(form.get('descriptionEn') ?? '').trim() || null,
       price: String(form.get('price') ?? '').trim() || null,
+      originalPrice: String(form.get('originalPrice') ?? '').trim() || null,
       discountType: String(form.get('discountType') ?? 'NONE'),
       discountValue: String(form.get('discountValue') ?? '').trim() || null,
       startsAt: new Date(String(form.get('startsAt'))).toISOString(),
@@ -181,6 +185,13 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
           <label className="ops__field">
             <span>{L('السعر بعد الخصم', 'Price after the discount')}</span>
             <input name="price" defaultValue={editing?.price ?? ''} inputMode="decimal" dir="ltr" />
+          </label>
+          {/* The owner asked for the old price beside the new one (19 Dec 2026).
+              It is the only place a struck-through price comes from. */}
+          <label className="ops__field">
+            <span>{L('السعر قبل الخصم (اختياري)', 'Price before the discount (optional)')}</span>
+            <input name="originalPrice" defaultValue={editing?.originalPrice ?? ''} inputMode="decimal" dir="ltr" placeholder={L('مثال: 60', 'e.g. 60')} />
+            <small className="ops__hint">{L('لو كتبته، لازم يكون أعلى من السعر بعد الخصم.', 'If you write it, it has to be higher than the price after the discount.')}</small>
           </label>
           <label className="ops__field">
             <span>{L('نوع الخصم', 'Discount type')}</span>
@@ -288,10 +299,17 @@ export function AdminOffersPanel({ scope = 'admin' }: { scope?: 'admin' | 'provi
             <span className="ops__rowact">
               {/* An offer a shop sends waits for the desk; the only way to accept
                   it used to be editing the row and changing a dropdown. */}
-              {offer.status === 'PENDING_APPROVAL' && (
+              {/* The desk approves; a shop cannot approve its own offer. The
+                  button used to sit in the shop's own list too, and the server
+                  quietly ignored the status it sent, so it looked like a shop
+                  could approve itself (owner, 25 Dec 2026). */}
+              {scope === 'admin' && offer.status === 'PENDING_APPROVAL' && (
                 <Button size="sm" onClick={() => void approveOffer(offer)}>
                   {L('اعتماد', 'Approve')}
                 </Button>
+              )}
+              {scope === 'provider' && offer.status === 'PENDING_APPROVAL' && (
+                <span className="ops__rowmeta">{L('مستني موافقة الإدارة', 'Waiting for the desk')}</span>
               )}
               <Button size="sm" variant="secondary" onClick={() => startEdit(offer)}>
                 {L('عدّل', 'Edit')}

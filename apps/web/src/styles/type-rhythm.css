@@ -1,0 +1,119 @@
+/**
+ * The weight of the words, and how much air they get.
+ *
+ * The owner read the pages on a phone and asked for lighter text and less of
+ * it: body copy at 400 instead of 500/600, headings still carrying the weight,
+ * a calmer line-height for Arabic, and cards that hold a line or two instead
+ * of a paragraph (owner, 25 Dec 2026).
+ *
+ * This file is imported last on purpose: it is a correction layer over the
+ * screens built earlier, not another set of components.
+ */
+
+/* Body copy is regular weight. Headings and buttons keep theirs. */
+body { font-weight: 400; }
+
+p,
+li,
+dd,
+dt,
+figcaption,
+blockquote,
+label,
+small,
+.result-card__body,
+.detail-head__meta,
+.detail-head__price,
+.booking__body,
+.booking__fine,
+.offer-chat__list li {
+  font-weight: 400;
+}
+
+/* Arabic reads better with more room between the lines; the tokens already
+   carry 1.75 for `[lang="ar"]`, this keeps the fallback in step. */
+p,
+li,
+dd,
+.booking__body,
+.result-card__body p {
+  line-height: 1.7;
+}
+
+/* A card says what the place is, not the whole story: two lines, then the
+   detail page. */
+.result-card__body p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+}
+
+/* Less crowded inside a card, more air between cards. */
+.result-card__body {
+  gap: 6px;
+  padding-block: 14px 16px;
+}
+.catalog__cards { gap: 20px; }
+
+/* Sections breathe: two sections used to sit 12px apart. */
+main > section + section,
+.catalog__detail > section + section {
+  margin-block-start: 28px;
+}
+
+/* ---------------------------------------------------------------- pass check */
+/* The counter's form is the one screen a cashier opens on a phone: the row
+   must wrap and the field must be allowed to shrink, or the button pushes the
+   whole page 94px past the screen (deploy review, 25 Dec 2026). */
+.passcheck { max-inline-size: min(420px, 100%); min-width: 0; }
+.passcheck > * { min-width: 0; }
+.passcheck__form { min-width: 0; }
+.passcheck__row { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
+.passcheck__row input { flex: 1 1 150px; min-width: 0; max-width: 100%; }
+.passcheck__row button,
+.passcheck__row .sahl-btn { flex: 0 0 auto; max-width: 100%; white-space: normal; }
+
+/* A decorative picture may hang a few pixels out of its frame; it may not make
+   the page wider than the phone. */
+img { max-width: 100%; }
+
+/* ------------------------------------------------------- detail page, wide */
+/* On a laptop the detail page used one column pinned to the right of a 1440
+   screen and left ~230px empty beside it. The reading column takes 65% and the
+   price, the booking panel and the chat sit in a 35% sidebar that follows the
+   scroll, the way a booking site reads (deploy review, 25 Dec 2026). A phone
+   keeps the single column it already had. */
+@media (min-width: 1024px) {
+  .catalog__detail {
+    grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+  .detail-col { min-width: 0; display: grid; gap: var(--space-3, 12px); align-content: start; }
+  /* The price lives in the sidebar on a wide screen; showing it twice beside
+     the same listing reads as a mistake. */
+  .detail-head__price { display: none; }
+  .detail-col--side {
+    position: sticky;
+    top: 88px;
+    padding-inline-start: 24px;
+    border-inline-start: 1px solid var(--line, #e6e2da);
+  }
+}
+@media (max-width: 1023px) {
+  .detail-col { display: grid; gap: var(--space-3, 12px); min-width: 0; }
+}
+
+/* The way in, for a visitor who is not signed in: price, one button, one line. */
+.detail-guestbook {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--line, #e6e2da);
+  border-radius: 16px;
+  background: #fff;
+}
+.detail-guestbook__price { margin: 0; font-size: 1.6rem; font-weight: 700; color: var(--ink, #14150f); }
+.detail-guestbook__note { margin: 0; font-size: var(--text-sm); color: var(--ink-soft, #5a5a55); }

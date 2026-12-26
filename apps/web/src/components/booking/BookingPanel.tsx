@@ -18,13 +18,13 @@ type Done = { reference: string; note: string };
 const COPY = {
   signInTitle: ['سجّل دخولك الأول', 'Sign in first'],
   signInBody: [
-    'الطلب بيتبعت باسم حسابك، فلازم تدخل الأول. الحساب بيتوثّق بالموبايل قبل أول طلب.',
-    'A request is sent from your own account, so sign in first. Your mobile is verified before your first request.',
+    'الطلب بيتبعت باسم حسابك، فلازم تدخل الأول. وبعد الدخول بنأكد بريدك قبل أول طلب.',
+    'A request is sent from your own account, so sign in first. Once you are in, we confirm your email before your first request.',
   ],
   verifyTitle: ['وثّق حسابك الأول', 'Verify your account first'],
   verifyBody: [
-    'لازم تأكيد البريد والموبايل قبل ما تبعت طلب لأي حد.',
-    'Confirm your email and mobile before you send a request to anyone.',
+    'لازم تأكيد بريدك قبل ما تبعت طلب لأي حد.',
+    'Confirm your email before you send a request to anyone.',
   ],
   rideTitle: ['احجز مقعد', 'Book a seat'],
   housingTitle: ['ابعت طلب سكن', 'Send a housing request'],
@@ -93,22 +93,21 @@ export function BookingPanel({
   const [conflict, setConflict] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [quantity, setQuantity] = useState('1');
+  /* A coupon the desk wrote: the page only shows the number the server computed,
+     so what the student reads before pressing is what the order is charged. */
+  const [coupon, setCoupon] = useState('');
+  const [couponInfo, setCouponInfo] = useState<{ code: string; percent: number; discount: string; total: string } | null>(null);
+  const [couponNote, setCouponNote] = useState<string | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
   const [how, setHow] = useState<'PICKUP' | 'DELIVERY'>(
     pickupEnabled === false && deliveryEnabled ? 'DELIVERY' : 'PICKUP',
   );
 
-  if (!user) {
-    return (
-      <section className="booking" aria-labelledby="booking-title">
-        <h2 id="booking-title" className="booking__title">{T('signInTitle', ar)}</h2>
-        <p className="booking__body">{T('signInBody', ar)}</p>
-        <div className="booking__actions">
-          <Button to={`/login?next=${encodeURIComponent(window.location.pathname)}`}>{ar ? 'دخول' : 'Sign in'}</Button>
-          <Button variant="secondary" to="/register">{ar ? 'افتح حساب' : 'Create account'}</Button>
-        </div>
-      </section>
-    );
-  }
+  /* A signed-out visitor meets the door at the top of the page, beside the
+     price. The same block used to sit here as well, so the page said "sign in
+     first" twice (review, 23 Dec 2026). The panel stays empty and the top bar
+     owns the way in. */
+  if (!user) return null;
 
   /* The API lets a student book on a confirmed email alone; the screen must
      not ask for more than the server does. A provider needs the mobile too. */
@@ -181,14 +180,15 @@ export function BookingPanel({
         const delivery = how === 'DELIVERY';
         const answer = await api.orderFood({
           offerId: targetId,
-          quantity: Number(quantity),
+          quantity: quantitySent,
           fulfillmentType: how,
           note: String(form.get('note') ?? '') || undefined,
+          couponCode: coupon.trim() ? coupon.trim() : undefined,
           address: delivery
             ? {
                 line1: String(form.get('line1') ?? ''),
                 area: String(form.get('area') ?? ''),
-                city: String(form.get('city') ?? 'Tanta'),
+                city: String(form.get('city') ?? (ar ? 'طنطا' : 'Tanta')),
                 notes: String(form.get('addressNote') ?? '') || undefined,
                 phone: String(form.get('phone') ?? ''),
               }
@@ -214,7 +214,13 @@ export function BookingPanel({
         const translated = known[error.message];
         setConflict(translated ? translated[ar ? 0 : 1] : ar ? 'الطلب مش متاح دلوقتي.' : error.message);
       } else if (error instanceof ApiRequestError && error.code === 'FORBIDDEN') {
-        setFailure(ar ? 'لازم توثّق حسابك قبل الطلب.' : 'Verify your account before sending this.');
+        /* A guest and an unverified student are two different people with two
+           different next steps (review, 23 Dec 2026). */
+        setFailure(
+          user
+            ? ar ? 'لازم توثّق حسابك قبل الطلب.' : 'Verify your account before sending this.'
+            : ar ? 'سجّل دخول الأول، وبعدها ابعت الطلب.' : 'Sign in first, then send the request.',
+        );
       } else if (error instanceof ApiRequestError && error.code === 'UNAUTHORIZED') {
         setFailure(ar ? 'الدخول انتهى، سجّل دخولك تاني.' : 'Your session ended. Sign in again.');
       } else {
@@ -228,7 +234,11 @@ export function BookingPanel({
   /* Money is counted in piastres, not in floating point: 19.99 × 3 used to read
      59.970000000000006 on the checkout line (review, 22 Dec 2026). */
   const piastres = (value: string | number | null | undefined) => Math.round(Number(value ?? 0) * 100);
-  const line = mode === 'order' && price ? piastres(price) * Math.round(Number(quantity || 0)) : null;
+  /* One number, shown and sent: the screen used to round for the total and post
+     the raw field, so a typed 1.5 or 999999 left as it was typed (review,
+     23 Dec 2026). */
+  const quantitySent = Math.min(20, Math.max(1, Math.trunc(Number(quantity) || 1)));
+  const line = mode === 'order' && price ? piastres(price) * quantitySent : null;
   const fee = mode === 'order' && how === 'DELIVERY' && deliveryFee ? piastres(deliveryFee) : 0;
   const money = (cents: number) => (cents / 100).toFixed(2);
 
@@ -267,17 +277,57 @@ export function BookingPanel({
             <>
               <Input name="line1" required minLength={4} maxLength={160} label={T('street', ar)} />
               <Input name="area" required minLength={2} maxLength={80} label={T('area', ar)} defaultValue={ar ? 'شارع الجيش' : 'El Geish'} />
-              <Input name="city" required defaultValue="Tanta" label={T('city', ar)} />
+              <Input name="city" required defaultValue={ar ? 'طنطا' : 'Tanta'} label={T('city', ar)} />
               <Input name="phone" type="tel" required defaultValue={user.phone ?? ''} label={T('phone', ar)} />
               <Input name="addressNote" maxLength={200} label={T('addressNote', ar)} />
             </>
           )}
           <Textarea name="note" rows={3} maxLength={400} label={T('orderNote', ar)} />
+          <div className="booking__coupon">
+            <Input
+              name="couponCode"
+              value={coupon}
+              onChange={(event) => { setCoupon(event.target.value.toUpperCase()); setCouponInfo(null); setCouponNote(null); }}
+              label={ar ? 'كود خصم (اختياري)' : 'Discount code (optional)'}
+              maxLength={24}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              loading={couponBusy}
+              onClick={async () => {
+                if (!coupon.trim() || line === null) return;
+                setCouponBusy(true);
+                setCouponNote(null);
+                try {
+                  const answer = await api.checkCoupon(coupon.trim(), Number(money(line)));
+                  setCouponInfo(answer.coupon);
+                } catch (error) {
+                  setCouponInfo(null);
+                  setCouponNote(error instanceof ApiRequestError ? error.message : ar ? 'الكود مش شغال.' : 'That code does not work.');
+                } finally {
+                  setCouponBusy(false);
+                }
+              }}
+            >
+              {ar ? 'طبّق الكود' : 'Apply the code'}
+            </Button>
+          </div>
+          {couponNote && <p className="booking__conflict" role="alert">{couponNote}</p>}
+          {couponInfo && (
+            <p className="booking__couponok" role="status">
+              {ar ? `الكود ${couponInfo.code} بياخد ${couponInfo.percent}%` : `${couponInfo.code} takes ${couponInfo.percent}%`}
+            </p>
+          )}
           {line !== null && (
             <dl className="booking__total">
               <div><dt>{T('subtotal', ar)}</dt><dd>{formatMoney(money(line), locale)}</dd></div>
               {fee > 0 && <div><dt>{T('deliveryFee', ar)}</dt><dd>{formatMoney(money(fee), locale)}</dd></div>}
-              <div className="booking__grand"><dt>{T('total', ar)}</dt><dd>{formatMoney(money(line + fee), locale)}</dd></div>
+              {couponInfo && <div><dt>{ar ? 'الخصم' : 'Discount'}</dt><dd>− {formatMoney(couponInfo.discount, locale)}</dd></div>}
+              <div className="booking__grand">
+                <dt>{T('total', ar)}</dt>
+                <dd>{formatMoney(couponInfo ? (piastres(couponInfo.total) + fee) / 100 : money(line + fee), locale)}</dd>
+              </div>
             </dl>
           )}
         </>

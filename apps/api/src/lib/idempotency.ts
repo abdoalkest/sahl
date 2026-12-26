@@ -95,9 +95,13 @@ export function idempotent(operation: string): RequestHandler {
        does not grow without end and an old key cannot replay a year later. */
     await prisma.$executeRaw(Prisma.sql`DELETE FROM ${Prisma.raw(TABLE)} WHERE user_id = ${userId} AND expires_at < now()`);
 
+    /* expires_at is NOT NULL with no default in the table, and the insert used
+       to leave it out: every order, seat request and housing request answered
+       500 and the student saw a button that never finished (owner, 25 Dec
+       2026). The key lives one day, which is what the sweep already assumes. */
     const claimed = await prisma.$queryRaw<{ id: string }[]>(
-      Prisma.sql`INSERT INTO ${Prisma.raw(TABLE)} (id, user_id, key, operation, request_hash)
-       VALUES (gen_random_uuid()::text, ${userId}, ${key}, ${operation}, ${hash})
+      Prisma.sql`INSERT INTO ${Prisma.raw(TABLE)} (id, user_id, key, operation, request_hash, expires_at)
+       VALUES (gen_random_uuid()::text, ${userId}, ${key}, ${operation}, ${hash}, now() + interval '1 day')
        ON CONFLICT (user_id, key) DO NOTHING
        RETURNING id`,
     );

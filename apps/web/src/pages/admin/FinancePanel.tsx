@@ -97,6 +97,14 @@ export function FinancePanel() {
               <b>{formatNumber(report.platform.redeemedCodes, locale)}</b>
               <span>{L('كود اتستخدم', 'codes redeemed')}</span>
             </span>
+            {/* Coupons used in the period. The shop pays them; the desk reads
+                the figure as usage, not as a platform cost. */}
+            {report.platform.couponDiscount && Number(report.platform.couponDiscount) > 0 && (
+              <span className="ops__tallyitem">
+                <b>{formatMoney(report.platform.couponDiscount, locale)}</b>
+                <span>{L('خصم كوبونات (على المحلات)', 'coupon discounts (shop-paid)')}</span>
+              </span>
+            )}
           </div>
           <p className="ops__rowmeta">
             {L(

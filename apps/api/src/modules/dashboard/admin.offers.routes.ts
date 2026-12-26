@@ -74,9 +74,10 @@ export const offerInput = z.object({
   description: z.string().trim().min(3).max(1000),
   descriptionEn: z.string().trim().max(1000).optional().nullable(),
   price,
-  /* originalPrice was accepted here and never stored: the offer already says
-     what the student pays and what the discount is, so the field is gone
-     rather than silently dropped (audit 6.2). */
+  /* The shop's own "was" price. It is optional and it is the only place a
+     struck-through price may come from: nothing derives it from the discount
+     (owner, 23 Dec 2026). */
+  originalPrice: amount.optional().nullable(),
   discountType: z.enum(['NONE', 'PERCENTAGE', 'FIXED_AMOUNT']).default('NONE'),
   discountValue: amount.optional().nullable(),
   startsAt: z.string().datetime().or(z.string().min(10)),
@@ -92,12 +93,26 @@ export const offerInput = z.object({
 
 export const offerPatch = offerInput.partial();
 
+/** A "was" price is only a saving when it is higher than what is paid now. */
+function checkOriginalPrice(original: unknown, price: unknown) {
+  if (original === null || original === undefined || original === '') return;
+  const before = Number(original);
+  const now = Number(price);
+  if (!Number.isFinite(before) || before <= 0) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'The price before the discount has to be a number above zero.');
+  }
+  if (Number.isFinite(now) && now > 0 && before <= now) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'The price before the discount has to be higher than the price after it.');
+  }
+}
+
 export type OfferRow = {
   id: string;
   title: string;
   titleEn: string | null;
   description: string;
   price: unknown;
+  originalPrice?: unknown;
   discountType: string;
   discountValue: unknown;
   startsAt: Date;
@@ -114,6 +129,7 @@ export function shape(row: OfferRow) {
     titleEn: row.titleEn,
     description: row.description,
     price: row.price === null ? null : String(row.price),
+    originalPrice: row.originalPrice === null || row.originalPrice === undefined ? null : String(row.originalPrice),
     discountType: row.discountType,
     discountValue: row.discountValue === null ? null : String(row.discountValue),
     startsAt: row.startsAt.toISOString(),
@@ -135,7 +151,7 @@ adminOffersRouter.get(
         orderBy: { createdAt: 'desc' },
         take: 50,
         select: {
-          id: true, title: true, titleEn: true, description: true, price: true,
+          id: true, title: true, titleEn: true, description: true, price: true, originalPrice: true,
           discountType: true, discountValue: true, startsAt: true, endsAt: true,
           status: true, imageUrl: true, restaurant: { select: { id: true, name: true } },
         },
@@ -161,6 +177,7 @@ adminOffersRouter.post(
       throw new HttpError(409, 'CONFLICT', 'A discount needs a value.');
     }
     assertDiscount(input.discountType, input.discountValue ?? null, input.price);
+    checkOriginalPrice(input.originalPrice, input.price);
     if (new Date(input.endsAt) <= new Date(input.startsAt)) {
       throw new HttpError(409, 'CONFLICT', 'An offer has to end after it starts.');
     }
@@ -181,6 +198,7 @@ adminOffersRouter.post(
           description: input.description,
           descriptionEn: input.descriptionEn ?? null,
           price: input.price,
+          originalPrice: input.originalPrice ?? null,
           discountType: input.discountType,
           discountValue: input.discountValue ? input.discountValue : null,
           startsAt: new Date(input.startsAt),
@@ -196,7 +214,7 @@ adminOffersRouter.post(
           approvedById: input.status === 'APPROVED' ? req.auth!.userId : null,
         },
         select: {
-          id: true, title: true, titleEn: true, description: true, price: true,
+          id: true, title: true, titleEn: true, description: true, price: true, originalPrice: true,
           discountType: true, discountValue: true, startsAt: true, endsAt: true,
           status: true, imageUrl: true, restaurant: { select: { id: true, name: true } },
         },
@@ -230,6 +248,10 @@ adminOffersRouter.patch(
 
     const existing = await prisma.offer.findUnique({ where: { id: String(req.params.offerId) } });
     if (!existing) throw HttpError.notFound('That offer does not exist.');
+    checkOriginalPrice(
+      input.originalPrice === undefined ? existing.originalPrice : input.originalPrice,
+      input.price === undefined ? existing.price : input.price,
+    );
     assertDiscount(
       input.discountType ?? existing.discountType,
       (input.discountValue === undefined ? (existing.discountValue === null ? null : String(existing.discountValue)) : input.discountValue) ?? null,
@@ -262,6 +284,7 @@ adminOffersRouter.patch(
           description: input.description ?? existing.description,
           descriptionEn: input.descriptionEn === undefined ? existing.descriptionEn : input.descriptionEn,
           price: input.price === undefined ? existing.price : input.price,
+          originalPrice: input.originalPrice === undefined ? existing.originalPrice : input.originalPrice,
           discountType: input.discountType ?? existing.discountType,
           discountValue: input.discountValue === undefined ? existing.discountValue : input.discountValue || null,
           startsAt,
@@ -284,7 +307,7 @@ adminOffersRouter.patch(
       const row = await tx.offer.findUniqueOrThrow({
         where: { id: existing.id },
         select: {
-          id: true, title: true, titleEn: true, description: true, price: true,
+          id: true, title: true, titleEn: true, description: true, price: true, originalPrice: true,
           discountType: true, discountValue: true, startsAt: true, endsAt: true,
           status: true, imageUrl: true, restaurant: { select: { id: true, name: true } },
         },

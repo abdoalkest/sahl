@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import express from 'express';
 import { z } from 'zod';
@@ -148,6 +149,21 @@ providerImagesRouter.post(
           usedBytes: used._sum.sizeBytes ?? 0,
         });
       }
+      /* One picture, one account. The same bytes already sitting under another
+         account's listing is that listing's photograph, and a second shop
+         selling with it is selling with someone else's shop (owner, 25 Dec
+         2026). Re-uploading your own picture is not blocked. */
+      const contentHash = createHash('sha256').update(stored).digest('hex');
+      const reused = await typed.imageAsset.findFirst({
+        where: { contentHash, ownerId: { not: req.auth!.userId } },
+        select: { id: true },
+      });
+      if (reused) {
+        throw new HttpError(409, 'CONFLICT', 'This picture is already used on another account’s listing.', {
+          field: 'image',
+          reason: 'REUSED_PICTURE',
+        });
+      }
       return typed.imageAsset.create({
         data: {
           ownerId: req.auth!.userId,
@@ -155,6 +171,7 @@ providerImagesRouter.post(
           mimeType: storedType,
           sizeBytes: stored.length,
           data: new Uint8Array(stored),
+          contentHash,
         },
         select: { id: true, mimeType: true, sizeBytes: true },
       });

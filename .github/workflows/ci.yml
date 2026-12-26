@@ -34,6 +34,10 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgresql://sahl:sahl@127.0.0.1:5432/sahl_ci?schema=public
+      # The suite refuses to run without this one, on purpose: it writes rows and
+      # must never write them into the database the API is pointed at. In CI both
+      # are the throwaway service container above.
+      TEST_DATABASE_URL: postgresql://sahl:sahl@127.0.0.1:5432/sahl_ci?schema=public
       NODE_ENV: development
       ALLOW_CODE_ECHO: 'true'
       GENERAL_RATE_LIMIT: '5000'

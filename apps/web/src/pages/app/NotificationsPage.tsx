@@ -40,6 +40,9 @@ function Notifications() {
   const user = authState.status === 'signedIn' ? authState.me.user : null;
   const sessionPending = authState.status === 'loading';
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; rows?: NotificationRow[]; unread?: number; message?: string }>({ status: 'loading' });
+  /* Twenty-nine notices arrived unsorted and unfiltered; a student looking for
+     the kitchen's answer read every one of them (review, 23 Dec 2026). */
+  const [only, setOnly] = useState<string>('ALL');
 
   useEffect(() => {
     let alive = true;
@@ -112,24 +115,69 @@ function Notifications() {
           body={ar ? 'أول ما يرد عليك سائق أو صاحب عقار أو مطبخ، هتلاقي الإشعار هنا.' : 'When a driver, an owner or a kitchen answers you, it lands here.'}
         />
       )}
-      {!!state.rows?.length && (
-        <ul className="notif__list">
-          {state.rows.map((row) => (
-            <li key={row.id} className={`notif__row${row.readAt ? '' : ' is-unread'}`}>
-              <span className="notif__dot" aria-hidden="true" />
-              <div className="notif__body">
-                <p className="notif__title">{ar ? row.titleAr : row.titleEn}</p>
-                <p className="notif__text">{ar ? row.bodyAr : row.bodyEn}</p>
-                <p className="notif__meta">
-                  <span>{ar ? TYPES[row.type]?.[0] ?? row.type : TYPES[row.type]?.[1] ?? row.type}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{when(row.createdAt, locale)}</span>
-                </p>
-              </div>
-            </li>
+      {!!state.rows?.length && (() => {
+        const all = state.rows ?? [];
+        const byType = new Map<string, number>();
+        for (const row of all) byType.set(row.type, (byType.get(row.type) ?? 0) + 1);
+        const shown = (only === 'ALL' ? all : all.filter((row) => row.type === only)).slice().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+        const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+        const yesterday = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+        const dayLabel = (iso: string) => {
+          const day = dayOf(iso);
+          if (day === today) return ar ? 'النهاردة' : 'Today';
+          if (day === yesterday) return ar ? 'إمبارح' : 'Yesterday';
+          return new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeZone: 'Africa/Cairo' }).format(new Date(iso));
+        };
+        let lastDay = '';
+        return (
+        <>
+        <div className="notif__filters" role="group" aria-label={ar ? 'فلتر الإشعارات' : 'Filter notifications'}>
+          <button type="button" className={`notif__chip${only === 'ALL' ? ' is-on' : ''}`} aria-pressed={only === 'ALL'} onClick={() => setOnly('ALL')}>
+            {ar ? 'الكل' : 'All'} {all.length}
+          </button>
+          {[...byType.entries()].map(([type, count]) => (
+            <button
+              key={type}
+              type="button"
+              className={`notif__chip${only === type ? ' is-on' : ''}`}
+              aria-pressed={only === type}
+              onClick={() => setOnly(only === type ? 'ALL' : type)}
+            >
+              {ar ? TYPES[type]?.[0] ?? type : TYPES[type]?.[1] ?? type} {count}
+            </button>
           ))}
+        </div>
+        {shown.length === 0 && (
+          <EmptyState icon={<BellIcon size={27} />} title={ar ? 'مفيش إشعارات من النوع ده' : 'Nothing of this kind'} body={ar ? 'جرّب «الكل».' : 'Try All.'} />
+        )}
+        <ul className="notif__list">
+          {shown.map((row) => {
+            const day = dayOf(row.createdAt);
+            const heading = day !== lastDay ? dayLabel(row.createdAt) : null;
+            lastDay = day;
+            return (
+            <li key={row.id} className="notif__item">
+              {heading && <p className="notif__day">{heading}</p>}
+              <span className={`notif__row${row.readAt ? '' : ' is-unread'}`}>
+                <span className="notif__dot" aria-hidden="true" />
+                <div className="notif__body">
+                  <p className="notif__title">{ar ? row.titleAr : row.titleEn}</p>
+                  <p className="notif__text">{ar ? row.bodyAr : row.bodyEn}</p>
+                  <p className="notif__meta">
+                    <span>{ar ? TYPES[row.type]?.[0] ?? row.type : TYPES[row.type]?.[1] ?? row.type}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{when(row.createdAt, locale)}</span>
+                  </p>
+                </div>
+              </span>
+            </li>
+            );
+          })}
         </ul>
-      )}
+        </>
+        );
+      })()}
       <p className="notif__foot">
         <Link to="/dashboard/student">{ar ? 'لوحة حسابي' : 'My dashboard'}</Link>
       </p>

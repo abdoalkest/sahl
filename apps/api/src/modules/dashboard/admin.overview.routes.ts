@@ -128,7 +128,7 @@ adminOverviewRouter.get(
       throw new HttpError(422, 'VALIDATION_ERROR', 'The start of the period is after its end.');
     }
 
-    const [byStatus, fees, codesIssued] = await Promise.all([
+    const [byStatus, fees, codesIssued, coupons] = await Promise.all([
       prisma.order.groupBy({
         by: ['status'],
         where: { createdAt: { gte: from, lt: until } },
@@ -141,6 +141,14 @@ adminOverviewRouter.get(
         _sum: { feeAmount: true },
       }),
       prisma.cafeCode.count({ where: { issuedAt: { gte: from, lt: until } } }),
+      /* How much coupons took off orders in the period. The shop carries the
+         discount, so this is a usage figure for the desk, not a platform cost
+         (user decision, 24 Dec 2026). */
+      prisma.order.aggregate({
+        where: { createdAt: { gte: from, lt: until }, status: { not: 'CANCELLED' }, discountAmount: { not: null } },
+        _sum: { discountAmount: true },
+        _count: { _all: true },
+      }),
     ]);
 
     const cancelled = new Set(['CANCELLED']);
@@ -177,6 +185,8 @@ adminOverviewRouter.get(
         feesAreEstimate: true,
         redeemedCodes: fees._count._all,
         issuedCodes: codesIssued,
+        couponDiscount: Number(coupons._sum.discountAmount ?? 0).toFixed(2),
+        couponOrders: coupons._count._all,
       },
     };
 
@@ -197,6 +207,7 @@ adminOverviewRouter.get(
         ...statuses.map((row) => line(['orders', row.status, row.orders, row.value.toFixed(2)])),
         line(['platform', 'redeemed codes (fee owed, estimated)', fees._count._all, platformRevenue.toFixed(2)]),
         line(['platform', 'issued codes', codesIssued, '']),
+        line(['platform', 'coupon usage (shop-paid)', coupons._count._all, Number(coupons._sum.discountAmount ?? 0).toFixed(2)]),
       ];
       res.setHeader('content-type', 'text/csv; charset=utf-8');
       res.setHeader(

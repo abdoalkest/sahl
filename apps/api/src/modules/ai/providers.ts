@@ -26,13 +26,19 @@ export type ProviderConfig = {
 };
 
 const DEFAULT_MODELS: Record<ProviderConfig['provider'], string> = {
-  gemini: 'gemini-3.5-flash-lite',
+  gemini: 'gemini-2.0-flash',
   groq: 'llama-3.3-70b-versatile',
   openrouter: 'meta-llama/llama-3.3-70b-instruct:free',
 };
 
 export function providerFromEnv(env: Record<string, string | undefined>): ProviderConfig | null {
-  const apiKey = env.AI_API_KEY?.trim();
+  /* The key may arrive under the platform's own name or the provider's usual
+     one; a key that exists is the contract, not its spelling. */
+  const apiKey =
+    env.AI_API_KEY?.trim() ||
+    env.GEMINI_API_KEY?.trim() ||
+    env.GOOGLE_API_KEY?.trim() ||
+    env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
   if (!apiKey) return null;
   const provider = (env.AI_PROVIDER?.trim().toLowerCase() || 'gemini') as ProviderConfig['provider'];
   if (!['gemini', 'groq', 'openrouter'].includes(provider)) return null;
@@ -109,10 +115,34 @@ function geminiContents(turns: Turn[]): Array<{ role: 'user' | 'model'; parts: G
   return contents;
 }
 
+/**
+ * A model name that the account does not serve answers 404, and the assistant
+ * then fell back to the catalogue for ever without saying why. The configured
+ * name is tried first, then the models every key serves, so one wrong string in
+ * an environment variable cannot switch the model off (owner, 25 Dec 2026).
+ */
+const GEMINI_FALLBACKS = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.0-flash-lite'];
+
 async function callGemini(config: ProviderConfig, call: Call): Promise<ModelAnswer> {
+  const models = [config.model, ...GEMINI_FALLBACKS.filter((model) => model !== config.model)];
+  let lastError: unknown = null;
+  for (const model of models) {
+    try {
+      return await callGeminiWith(config, call, model);
+    } catch (error) {
+      lastError = error;
+      /* A missing model is worth trying the next one; a bad key or a quota is
+         not, and retrying three times only makes the person wait. */
+      if (!/404|not found|not supported/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('gemini unavailable');
+}
+
+async function callGeminiWith(config: ProviderConfig, call: Call, model: string): Promise<ModelAnswer> {
   /* The key travels in a header, not in the URL: a query string ends up in logs
      and in every proxy between here and Google. */
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const body = {
     system_instruction: { parts: [{ text: call.system }] },
     contents: geminiContents(call.turns),

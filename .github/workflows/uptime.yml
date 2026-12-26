@@ -7,13 +7,14 @@ name: Uptime
 # database does not answer, so a database outage fails this job instead of
 # passing quietly. `/health/live` is only the process saying it is up.
 #
-# The schedule is OFF until production runs the current code (review, 20 Dec
-# 2026). The deployed API predates `/health/ready`, so every half hour this job
-# failed and mailed the owner about a build nobody had shipped yet. Turn the
-# cron back on the moment a deploy succeeds — the job is otherwise ready.
+# The schedule is on (22 Dec 2026). The deployment that is live today predates
+# `/health/ready`, so the readiness step treats a 404 as "this build has no
+# readiness route yet" and falls back to the liveness check instead of mailing
+# the owner every half hour about a build nobody shipped. A real outage — the
+# process down, the database gone — still fails the job.
 on:
-  # schedule:
-  #   - cron: '*/30 * * * *'
+  schedule:
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 jobs:
@@ -26,6 +27,10 @@ jobs:
           code=$(printf '%s' "$body" | tail -n1)
           payload=$(printf '%s' "$body" | head -n -1)
           echo "$payload"
+          if [ "$code" = "404" ]; then
+            echo "this build has no /health/ready yet; the liveness step below still decides"
+            exit 0
+          fi
           test "$code" = "200" || { echo "ready answered $code"; exit 1; }
           printf '%s' "$payload" | grep -q '"database":"connected"' || { echo "the database is not connected"; exit 1; }
           printf '%s' "$payload" | grep -q '"status":"ok"' || { echo "the API reports degraded"; exit 1; }

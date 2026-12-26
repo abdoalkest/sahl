@@ -14,7 +14,7 @@ import { formatDay, formatMoney } from '../../lib/format';
 
 type Statement = {
   period: string;
-  totals: { gross: string; commission: string; net: string; count: number };
+  totals: { gross: string; commission: string; net: string; count: number; couponDiscount?: string; couponOrders?: number };
   lines: Array<{ id: string; kind: string; reference: string; occurredAt: string; gross: string; commission: string; net: string }>;
   payouts: Array<{ id: string; amount: string; status: string; paidAt: string | null }>;
 };
@@ -63,6 +63,17 @@ export function StatementPanel({ restaurantId }: { restaurantId?: string | null 
             <div><dt>{L('عمولة المنصة', 'Commission')}</dt><dd>{formatMoney(data.totals.commission, locale)}</dd></div>
             <div><dt>{L('الصافي', 'Net')}</dt><dd>{formatMoney(data.totals.net, locale)}</dd></div>
             <div><dt>{L('عدد العمليات', 'Lines')}</dt><dd>{data.totals.count}</dd></div>
+            {/* The coupons the shop honoured: taken from its own money, so it
+                has to read them here rather than guess why the total is lower. */}
+            {data.totals.couponDiscount && Number(data.totals.couponDiscount) > 0 && (
+              <div>
+                <dt>{L('خصم كوبونات (على المحل)', 'Coupon discounts (paid by the shop)')}</dt>
+                <dd>
+                  {formatMoney(data.totals.couponDiscount, locale)}
+                  {data.totals.couponOrders ? ` · ${data.totals.couponOrders}` : ''}
+                </dd>
+              </div>
+            )}
           </dl>
           {data.lines.length === 0 ? (
             <p className="statement__note">{L('مفيش عمليات مكتملة في الشهر ده.', 'No completed work in this month.')}</p>

@@ -304,3 +304,16 @@
   vertical-align: middle;
 }
 .vfy__segmented--filter { align-items: center; }
+
+/* What the automated reader said about a document. The three answers look
+   different on purpose: a bad photo is not a refusal (research P0-3). */
+.vfy__doc-note { grid-column: 1 / -1; font-size: var(--text-xs); line-height: 1.6; padding: 6px 10px; border-radius: 10px; }
+.vfy__doc-note--unclear { background: #fdf3e2; color: #7a4a12; }
+.vfy__doc-note--mismatch { background: #eef2fb; color: #2b3f6b; }
+.vfy__doc-note--suspected { background: #fbeceb; color: #7d2220; }
+
+.vfy__aicheck { grid-column: 1 / -1; margin: 4px 0 0; font-size: var(--text-xs); line-height: 1.6; color: var(--ink-600); }
+.vfy__aicheck--unclear { color: #7a4a12; }
+.vfy__aicheck--mismatch { color: #2b3f6b; }
+.vfy__aicheck--suspected { color: #7d2220; }
+.vfy__aicheck--clear { color: #1f6b46; }

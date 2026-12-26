@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
-import { currentRequest } from '../verification/verification.service.js';
+import { currentRequest, REQUIRED_DOCUMENTS } from '../verification/verification.service.js';
 import { assertTransition, requiresReason } from '../../lib/lifecycle.js';
 import { notifyUser } from '../../lib/notify.js';
 
@@ -69,13 +69,19 @@ providerDashboardRouter.get(
         take: 4,
         include: { trip: true, student: true },
       }),
+      /* A ride that already left is not «قادمة»: the list used to show the last
+         four trips whatever their date, so a driver read 22 December as
+         upcoming on 25 December (owner, 25 Dec 2026). */
       prisma.rideTrip.findMany({
-        where: { ...tripWhere, status: { in: ['PUBLISHED', 'FULL'] } },
+        where: { ...tripWhere, status: { in: ['PUBLISHED', 'FULL'] }, departAt: { gt: new Date() } },
         orderBy: { departAt: 'asc' },
-        take: 4,
+        /* Every ride that is still ahead, not the first four: a ride with a
+           booking on it was hidden behind the cut while the counter said five
+           (owner, 25 Dec 2026). */
+        take: 50,
       }),
       prisma.rideBooking.count({ where: { status: 'REQUESTED', trip: tripWhere } }),
-      prisma.rideTrip.count({ where: { ...tripWhere, status: { in: ['PUBLISHED', 'FULL'] } } }),
+      prisma.rideTrip.count({ where: { ...tripWhere, status: { in: ['PUBLISHED', 'FULL'] }, departAt: { gt: new Date() } } }),
       prisma.rideBooking.aggregate({
         where: { status: { in: ['ACCEPTED', 'COMPLETED'] }, trip: tripWhere },
         _sum: { seats: true },
@@ -90,7 +96,18 @@ providerDashboardRouter.get(
       driver: {
         fullName: user.fullName,
         phone: user.phone,
-        verificationStatus: verification?.status ?? 'NOT_SUBMITTED',
+        /* The badge and the verification page are one fact. A request marked
+           verified with a required paper still missing read «موثّق» on the desk
+           while the page said «١/٣» (owner, 25 Dec 2026). */
+        verificationStatus: (() => {
+          const state = verification?.status ?? 'NOT_SUBMITTED';
+          if (state !== 'VERIFIED') return state;
+          const needed = REQUIRED_DOCUMENTS.DRIVER ?? [];
+          const accepted = new Set(
+            (verification?.documents ?? []).filter((doc) => doc.status === 'ACCEPTED').map((doc) => doc.type),
+          );
+          return needed.every((type) => accepted.has(type)) ? state : 'ADDITIONAL_DOCUMENTS_REQUIRED';
+        })(),
         vehicle: profile?.vehicles[0]
           ? {
               make: profile.vehicles[0].make,
@@ -460,7 +477,7 @@ providerDashboardRouter.get(
        beside it said one (deploy review, 23 Dec 2026). Active work comes first,
        oldest waiting at the top; finished orders follow, newest first. */
     const ACTIVE: OrderStatus[] = ['NEW', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'ARRIVED'];
-    const [activeOrders, finishedOrders, offers, waiting, inProgress, approvedOffers, sales] = await Promise.all([
+    const [activeOrders, finishedOrders, offers, waiting, inProgress, approvedOffers, sales, shops] = await Promise.all([
       prisma.order.findMany({
         where: { restaurantId: where.restaurantId, status: { in: ACTIVE } },
         orderBy: { createdAt: 'asc' },
@@ -490,6 +507,13 @@ providerDashboardRouter.get(
         },
         _sum: { total: true },
       }),
+      /* The owner's shops come back with the page they open: a second request
+         only to fill the picker made the desk wait twice (review, 23 Dec 2026). */
+      prisma.restaurant.findMany({
+        where: { ownerId: userId },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, name: true, nameEn: true, logoUrl: true, verificationStatus: true, isActive: true },
+      }),
     ]);
 
     /* An order line keeps the name it was placed with, and that name has no
@@ -502,7 +526,25 @@ providerDashboardRouter.get(
       : [];
     const titleEnById = new Map(offerNames.map((row) => [row.id, row.titleEn]));
 
+    /* A new order that landed on another of the owner's shops is not invisible:
+       the desk says how many are waiting elsewhere and where. An order nobody
+       sees is an order nobody cooks (owner, 25 Dec 2026). */
+    const otherWaiting = shops.length > 1
+      ? await prisma.order.groupBy({
+          by: ['restaurantId'],
+          where: { restaurantId: { in: shops.map((shop) => shop.id).filter((id) => id !== restaurant?.id) }, status: 'NEW' },
+          _count: { _all: true },
+        })
+      : [];
+    const waitingElsewhere = otherWaiting.map((row) => ({
+      restaurantId: row.restaurantId,
+      name: shops.find((shop) => shop.id === row.restaurantId)?.name ?? '',
+      count: row._count._all,
+    }));
+
     sendData(res, {
+      shops,
+      waitingElsewhere,
       business: {
         name: restaurant?.name ?? null,
         /* The English label the shop was registered with, so the English page is
@@ -574,6 +616,66 @@ const ORDER_WORDS: Record<string, { ar: [string, string]; en: [string, string] }
   COMPLETED: { ar: ['طلبك خلص', 'اتسلم واتسجل مكتمل.'], en: ['Order completed', 'Delivered and marked complete.'] },
   CANCELLED: { ar: ['المطعم لغى الطلب', 'الطلب اتلغى والمبلغ ما اتحصلش.'], en: ['Order cancelled', 'The order was cancelled and nothing was charged.'] },
 };
+
+/**
+ * What the shop's last thirty days say: how much came in, what people ordered
+ * most, which hours are busy, and how many came back. Numbers the owner can act
+ * on, over the same rows the orders screen reads (owner, 23 Dec 2026).
+ */
+providerDashboardRouter.get(
+  '/analytics',
+  requireAuth,
+  requireRole('RESTAURANT_OWNER'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const userId = req.auth!.userId;
+    const shop = await shopFor(userId, req.query.restaurantId);
+    const since = new Date(Date.now() - 30 * 86_400_000);
+    const orders = await prisma.order.findMany({
+      where: {
+        ...(shop?.id ? { restaurantId: shop.id } : { restaurant: { ownerId: userId } }),
+        preview: false,
+        status: 'COMPLETED',
+        completedAt: { gte: since },
+      },
+      select: {
+        id: true,
+        total: true,
+        completedAt: true,
+        studentId: true,
+        items: { select: { titleSnapshot: true, quantity: true } },
+      },
+      take: 2000,
+    });
+    const revenue = orders.reduce((sum, order) => sum + Number(order.total), 0);
+    const items = new Map<string, number>();
+    const hours = new Array<number>(24).fill(0);
+    const students = new Map<string, number>();
+    for (const order of orders) {
+      for (const line of order.items) items.set(line.titleSnapshot, (items.get(line.titleSnapshot) ?? 0) + line.quantity);
+      if (order.completedAt) hours[order.completedAt.getHours()] = (hours[order.completedAt.getHours()] ?? 0) + 1;
+      students.set(order.studentId, (students.get(order.studentId) ?? 0) + 1);
+    }
+    const top = [...items.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([label, count]) => ({ label, count }));
+    const busiest = hours
+      .map((count, hour) => ({ hour, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 4)
+      .filter((row) => row.count > 0);
+    const returning = [...students.values()].filter((count) => count > 1).length;
+    sendData(res, {
+      window: '30d',
+      orders: orders.length,
+      revenue: revenue.toFixed(2),
+      averageOrder: orders.length === 0 ? null : (revenue / orders.length).toFixed(2),
+      customers: students.size,
+      returning,
+      topItems: top,
+      busiestHours: busiest,
+    });
+  }),
+);
 
 const orderStatusInput = z.object({
   status: z.enum(['ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'ARRIVED', 'COMPLETED', 'CANCELLED']),

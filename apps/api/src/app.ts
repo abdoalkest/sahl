@@ -21,13 +21,15 @@ import { adminOffersRouter } from './modules/dashboard/admin.offers.routes.js';
 import { adminReportsRouter } from './modules/dashboard/admin.reports.routes.js';
 import { meReportsRouter } from './modules/dashboard/me.reports.routes.js';
 import { meLedgerRouter } from './modules/dashboard/me.ledger.routes.js';
-import { serviceRouter } from './modules/service/service.routes.js';
+import { passCheckRouter, serviceRouter } from './modules/service/service.routes.js';
 import { providerOffersRouter } from './modules/dashboard/provider.offers.routes.js';
 import { cafeAdminRouter, cafeProviderRouter, cafeStudentRouter } from './modules/dashboard/cafe.routes.js';
 import { previewRouter } from './modules/dashboard/preview.routes.js';
 import { bookingRouter } from './modules/booking/booking.routes.js';
 import { favoritesRouter } from './modules/booking/favorites.routes.js';
 import { housingChatRouter } from './modules/booking/housing-chat.routes.js';
+import { offerChatRouter } from './modules/booking/offer-chat.routes.js';
+import { tripChatRouter } from './modules/booking/trip-chat.routes.js';
 import { adminReviewsRouter, providerReviewsRouter, publicReviewsRouter, reviewsRouter } from './modules/booking/reviews.routes.js';
 import { inboxRouter, ownerInboxRouter } from './modules/dashboard/inbox.routes.js';
 import { providerImagesRouter } from './modules/provider/images.routes.js';
@@ -38,7 +40,7 @@ import { studentOptionsRouter } from './modules/booking/student-options.routes.j
 import { adminUsersRouter } from './modules/dashboard/admin.users.routes.js';
 import { adminCatalogRouter } from './modules/dashboard/admin.catalog.routes.js';
 import { adminChartsRouter, restaurantChartsRouter } from './modules/dashboard/charts.routes.js';
-import { attachAuth, refusePreviewWrites } from './middleware/auth.js';
+import { attachAuth, refusePreviewWrites, refuseWhenImpersonating } from './middleware/auth.js';
 import { sameOriginOnly } from './middleware/same-origin.js';
 import { csrfProtection } from './middleware/csrf.js';
 
@@ -82,9 +84,20 @@ export function createApp(): Express {
 
   app.use('/api/v1', sameOriginOnly);
   app.use('/api/v1', attachAuth);
+  /* Everything under /me is one person's data: a shared cache must not keep it.
+     The rule is set once here instead of in every route that remembers. */
+  app.use('/api/v1/me', (_req, res, next) => {
+    res.setHeader('cache-control', 'private, no-store');
+    next();
+  });
   app.use('/api/v1', refusePreviewWrites);
+  /* A support session sees what the person sees; it does not spend their money,
+     delete their records or change how they sign in (owner, 25 Dec 2026). */
+  app.use('/api/v1', refuseWhenImpersonating);
   app.use('/api/v1', csrfProtection);
   app.use('/api/v1', healthRouter);
+  /* First of all the routers: the till scans a card with no account on SAHL. */
+  app.use('/api/v1', passCheckRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/public', publicRouter);
   app.use('/api/v1/public', publicPagesRouter);
@@ -101,6 +114,11 @@ export function createApp(): Express {
      put a sign-in in front of every path they see. Below them it was asked for
      a session it does not need and refused with 401 (deploy review, 23 Dec
      2026). */
+  /* A published review is public reading: the card on the catalogue and the
+     page of the place must show the same number, and a guest has no session to
+     sign in with. It sits above the routers that guard every path they see
+     (review, 23 Dec 2026). */
+  app.use('/api/v1', publicReviewsRouter);
   app.use('/api/v1', aiRouter);
   app.use('/api/v1', meReportsRouter);
   app.use('/api/v1', meLedgerRouter);
@@ -114,6 +132,10 @@ export function createApp(): Express {
   app.use('/api/v1/student', cafeStudentRouter);
   app.use('/api/v1', favoritesRouter);
   app.use('/api/v1', housingChatRouter);
+  /* The same conversation for the shops: a student asking about a dish has
+     somewhere to ask it (owner, 25 Dec 2026). */
+  app.use('/api/v1', offerChatRouter);
+  app.use('/api/v1', tripChatRouter);
   app.use('/api/v1', reviewsRouter);
   app.use('/api/v1', providerReviewsRouter);
   app.use('/api/v1/public', publicReviewsRouter);

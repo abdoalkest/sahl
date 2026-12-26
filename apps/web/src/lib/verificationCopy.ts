@@ -13,6 +13,7 @@ export const DOCUMENT_NAMES: Record<string, [string, string]> = {
   COMMERCIAL_REGISTER: ['السجل التجاري', 'Commercial register'],
   TAX_CARD: ['البطاقة الضريبية', 'Tax card'],
   BUSINESS_AUTHORIZATION: ['تفويض النشاط', 'Business authorisation'],
+  OTHER: ['مستند تاني', 'Another document'],
 };
 
 /** [Arabic label, English label, what it means for you now, same in English]. */
@@ -23,6 +24,7 @@ export const STATUS: Record<string, [string, string, string, string]> = {
   ADDITIONAL_DOCUMENTS_REQUIRED: ['مطلوب مستند إضافي', 'More documents needed', 'اقرا الملاحظة تحت وارفع المطلوب تاني', 'read the note below and send it again'],
   VERIFIED: ['موثّق', 'Verified', 'تقدر تنشر إعلاناتك دلوقتي', 'your listings can be published'],
   REJECTED: ['مرفوض', 'Rejected', 'اقرا السبب تحت', 'read the reason below'],
+  SUSPENDED: ['موقوف', 'Suspended', 'الحساب موقوف، راجع الإدارة', 'the account is suspended, ask the administration'],
 };
 
 /** What the person should do next, in the order the screens show it. */

@@ -1,7 +1,9 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { whatsappDigits } from '../../lib/phone.js';
 import { SERVICES, type CatalogRecord, type CatalogResults } from '@sahl/shared';
 import { z } from 'zod';
-import { priceBefore } from './public.service.js';
+import { searchVariants } from '../../lib/arabic.js';
+import { publicName, publicPlate } from '../../lib/privacy.js';
 
 export const serviceSchema = z.enum(SERVICES);
 const optionalDecimal = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/).optional();
@@ -21,6 +23,10 @@ export const catalogSchema = z.object({
      the university gate. Without it a catalogue is whatever the database
      happened to return (owner, 23 Dec 2026). */
   sort: z.enum(['new','cheap','near']).optional(),
+  /* Only the places people rated at least this well. The average is taken over
+     every published review, the same number the card shows (owner, 23 Dec
+     2026). */
+  minRating: z.coerce.number().min(1).max(5).optional(),
 }).refine(v => !v.min || !v.max || new Prisma.Decimal(v.min).lte(v.max), {message:'Minimum exceeds maximum'});
 
 type Service = z.infer<typeof serviceSchema>;
@@ -28,10 +34,29 @@ type Filters = z.infer<typeof catalogSchema>;
 /* A page holds the whole catalogue of a small city: a visitor should not have to
    press "next" to see the thirtieth meal (owner, 22 Dec 2026). */
 const limit = 32;
-const contains = (s: string) => ({contains: s, mode: 'insensitive' as const});
+/* % and _ are pattern characters in SQL: a search for "%" used to return the
+   whole catalogue. They are escaped so the box searches for what was typed
+   (review, 23 Dec 2026). */
+const literal = (s: string) => s.replace(/([\\%_])/g, '\\$1');
+const contains = (s: string) => ({contains: literal(s), mode: 'insensitive' as const});
 /* Tanta University's main gate. A distance is measured from here, so "قريب من
    الجامعة" is a number of metres rather than a tick box. */
 const CAMPUS = { lat: 30.7893, lng: 31.0012 };
+/**
+ * The targets whose published reviews average at least `min`.
+ *
+ * Filtering after the page is read would give a half-empty page and a wrong
+ * "more" flag, so the bar is applied in the query as a list of ids.
+ */
+async function ratedAtLeast(prisma: PrismaClient, targetType: 'PROPERTY' | 'OFFER' | 'STUDY_SPOT', min: number): Promise<string[]> {
+  const rows = await prisma.review.groupBy({
+    by: ['targetId'],
+    where: { targetType, status: 'PUBLISHED' },
+    _avg: { rating: true },
+  });
+  return rows.filter((row) => (row._avg.rating ?? 0) >= min).map((row) => row.targetId);
+}
+
 function distanceKm(lat: Prisma.Decimal | null, lng: Prisma.Decimal | null): number | null {
   if (lat === null || lng === null) return null;
   const toRad = (value: number) => (value * Math.PI) / 180;
@@ -64,36 +89,6 @@ async function verifiedProviders(prisma: PrismaClient, userIds: Array<string | n
    word, and so are «مدرسه» and «مدرسة». A search that matched the raw string
    found neither when the reader typed the other, so the term is expanded into
    its spellings and every field is tried against each (owner, 23 Dec 2026). */
-const ARABIC_FOLD: Array<[RegExp, string]> = [
-  [/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, ''], // تشكيل
-  [/[أإآٱ]/g, 'ا'],
-  [/ى/g, 'ي'],
-  [/ة/g, 'ه'],
-  [/ـ/g, ''],
-  [/[ؤئ]/g, 'ء'],
-];
-export function foldArabic(value: string): string {
-  return ARABIC_FOLD.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), value);
-}
-/** The term plus the spellings it could have been written in. */
-export function searchVariants(term: string): string[] {
-  const folded = foldArabic(term);
-  const out = new Set<string>([term, folded]);
-  /* The un-folded spelling of each letter, so a folded query still finds text
-     stored with hamza or ta-marbuta. */
-  const back: Array<[string, string[]]> = [
-    ['ا', ['ا', 'أ', 'إ', 'آ']],
-    ['ي', ['ي', 'ى']],
-    ['ه', ['ه', 'ة']],
-    ['ء', ['ء', 'ؤ', 'ئ']],
-  ];
-  let expanded = folded;
-  for (const [plain, forms] of back) {
-    if (!expanded.includes(plain)) continue;
-    for (const form of forms) out.add(expanded.replaceAll(plain, form));
-  }
-  return [...out].filter((value) => value.length > 0).slice(0, 12);
-}
 const optionalMoney = (p: Prisma.Decimal | null) => p?.toFixed(2);
 const keys = {
   property: z.enum(['FULL_APARTMENT','ROOM','SHARED_HOUSING']),
@@ -169,7 +164,91 @@ export async function countCatalog(prisma: PrismaClient, service: Service): Prom
   });
 }
 
-export async function loadCatalog(prisma: PrismaClient, service: Service, filters: Filters, id?: string): Promise<CatalogResults> {
+
+/**
+ * Whether a price is out of line with the market on this platform.
+ *
+ * The comparison is the platform's own published listings, not an opinion: the
+ * median of the same route, or of flats in the same area with the same number of
+ * rooms. A listing well above that median says so on its page and points at a
+ * cheaper one, so a student is not left to find out afterwards (owner, 25 Dec
+ * 2026).
+ */
+type PriceCheck = { high: boolean; median: number; cheaper: { id: string; title: string; price: number } | null };
+
+async function priceCheck(prisma: PrismaClient, service: Service, item: CatalogRecord): Promise<PriceCheck | null> {
+  const price = Number(item.price);
+  if (!Number.isFinite(price) || price <= 0) return null;
+  const now = new Date();
+  const median = (values: number[]) => {
+    if (values.length === 0) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  };
+
+  if (service === 'transport') {
+    const destination = String(item.extras.destination ?? '');
+    const others = await prisma.rideTrip.findMany({
+      where: {
+        status: 'PUBLISHED',
+        publishedAt: { lte: now },
+        departAt: { gt: now },
+        seatsBooked: { lt: prisma.rideTrip.fields.seatsTotal },
+        originLabel: item.title,
+        destinationLabel: destination,
+      },
+      orderBy: { seatPrice: 'asc' },
+      take: 20,
+      select: { id: true, originLabel: true, destinationLabel: true, seatPrice: true },
+    });
+    const comparable = others.filter((row) => row.id !== item.id).map((row) => Number(row.seatPrice));
+    if (comparable.length < 2) return null;
+    const middle = median(comparable);
+    const cheaper = others.find((row) => row.id !== item.id && Number(row.seatPrice) < price);
+    return {
+      high: price > middle * 1.2,
+      median: Number(middle.toFixed(2)),
+      cheaper: cheaper
+        ? { id: cheaper.id, title: `${cheaper.originLabel} → ${cheaper.destinationLabel}`, price: Number(cheaper.seatPrice) }
+        : null,
+    };
+  }
+
+  if (service === 'housing') {
+    const rooms = Number(item.extras.rooms ?? 0);
+    const others = await prisma.property.findMany({
+      where: {
+        status: 'AVAILABLE',
+        publishedAt: { lte: now },
+        area: item.area ?? undefined,
+        ...(rooms > 0 ? { rooms } : {}),
+      },
+      orderBy: { monthlyRent: 'asc' },
+      take: 20,
+      select: { id: true, title: true, monthlyRent: true },
+    });
+    const comparable = others.filter((row) => row.id !== item.id).map((row) => Number(row.monthlyRent));
+    if (comparable.length < 2) return null;
+    const middle = median(comparable);
+    const cheaper = others.find((row) => row.id !== item.id && Number(row.monthlyRent) < price);
+    return {
+      high: price > middle * 1.2,
+      median: Number(middle.toFixed(2)),
+      cheaper: cheaper ? { id: cheaper.id, title: cheaper.title, price: Number(cheaper.monthlyRent) } : null,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * `viewerId` is who is asking, when somebody is. It changes one thing only: the
+ * driver's name on a ride the student has already booked, because meeting the
+ * driver is the point of that page. Everywhere else a stranger reads the
+ * shortened name (owner decision, 25 Dec 2026).
+ */
+export async function loadCatalog(prisma: PrismaClient, service: Service, filters: Filters, id?: string, viewerId?: string | null): Promise<CatalogResults> {
   let items: CatalogRecord[];
   const {q,area,min,max,page,kind,category} = filters;
   const skip = id ? 0 : (page-1)*limit;
@@ -183,32 +262,73 @@ export async function loadCatalog(prisma: PrismaClient, service: Service, filter
   if (service === 'offers') {
     const parsedKind = keys.offer.safeParse(kind);
     if (kind && !parsedKind.success) return {items:[],hasMore:false,page};
-    const rows = await prisma.offer.findMany({skip,take,orderBy:[{endsAt:'asc'},{id:'asc'}],where:{id,status:'APPROVED',approvedAt:{not:null},approvedBy:{role:'ADMIN'},startsAt:{lte:now},endsAt:{gt:now},kind:parsedKind.data,area:areaMatch,price,category:category?{slug:category}:undefined,
+    const offerRated = filters.minRating ? await ratedAtLeast(prisma, 'OFFER', filters.minRating) : null;
+    const rows = await prisma.offer.findMany({skip,take,orderBy:[{endsAt:'asc'},{id:'asc'}],where:{id:id ?? (offerRated ? { in: offerRated } : undefined),status:'APPROVED',approvedAt:{not:null},approvedBy:{role:'ADMIN'},startsAt:{lte:now},endsAt:{gt:now},kind:parsedKind.data,area:areaMatch,price,category:category?{slug:category}:undefined,
       restaurant:{isActive:true,verificationStatus:'VERIFIED',owner:{status:'ACTIVE',deletedAt:null}},
       /* A dish with no photo of its own and no kitchen logo is not shown: a
          card with an empty frame reads as a broken listing, not a cheap meal. */
       OR:[{imageUrl:{not:null}},{restaurant:{logoUrl:{not:null}}}],
-      AND:[{OR:[{kind:'STUDENT_DISCOUNT'},{quantityAvailable:{gt:0}}]}, ...(q ? [{ OR: searchVariants(q).flatMap((v) => [{title:contains(v)},{titleEn:contains(v)},{restaurant:{name:contains(v)}},{description:contains(v)}]) }] : [])]},include:{restaurant:{select:{name:true,nameEn:true,logoUrl:true}},category:{select:{nameAr:true,nameEn:true}}}});
-    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,providerEn:r.restaurant?.nameEn??null,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:null,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,priceBefore:priceBefore(r.price,r.discountType,r.discountValue),pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null}}));
+      AND:[{OR:[{kind:'STUDENT_DISCOUNT'},{quantityAvailable:{gt:0}}]}, ...(q ? [{ OR: searchVariants(q).flatMap((v) => [{title:contains(v)},{titleEn:contains(v)},{restaurant:{name:contains(v)}},{description:contains(v)}]) }] : [])]},include:{restaurant:{select:{name:true,nameEn:true,logoUrl:true,phone:true,whatsappNumber:true,slug:true}},category:{select:{nameAr:true,nameEn:true}}}});
+    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn,description:r.description,descriptionEn:r.descriptionEn,area:r.area,price:optionalMoney(r.price),provider:r.restaurant?.name,providerEn:r.restaurant?.nameEn??null,kind:r.kind,images:r.imageUrl?[r.imageUrl]:(r.restaurant?.logoUrl?[r.restaurant.logoUrl]:[]),extras:{category:r.category?.[filters.locale==='ar'?'nameAr':'nameEn']??null,endsAt:r.endsAt.toISOString(),code:null,terms:r.terms,discountType:r.discountType,discount:r.discountValue?.toFixed(2)??null,originalPrice:r.originalPrice===null||r.originalPrice===undefined?null:optionalMoney(r.originalPrice),pickup:r.pickupEnabled,delivery:r.deliveryEnabled,deliveryFee:optionalMoney(r.deliveryFee)??null,minutes:r.preparationMinutes,quantity:r.quantityAvailable,restaurantId:r.restaurantId??null,
+      /* The shop's own line, so the student can order over WhatsApp with the
+         details already written, or talk to the kitchen here (owner, 25 Dec
+         2026). */
+      whatsapp:whatsappDigits(r.restaurant?.whatsappNumber ?? r.restaurant?.phone ?? null),
+      phone:r.restaurant?.phone??null,restaurantSlug:r.restaurant?.slug??null}}));
   } else if(service === 'study-spots') {
     const category = keys.study.safeParse(kind);
     if (kind && !category.success) return {items:[],hasMore:false,page};
-    const rows=await prisma.studySpot.findMany({skip,take,orderBy:[{createdAt:'desc'},{id:'asc'}],where:{id,status:'PUBLISHED',category:category.data,area:areaMatch,priceFrom:price,nearUniversity:filters.campus?true:undefined,wifi:filters.wifi?true:undefined,powerOutlets:filters.power?true:undefined,quiet:filters.quiet?true:undefined,OR:q?searchVariants(q).flatMap((v)=>[{name:contains(v)},{area:contains(v)},{description:contains(v)},{addressLine:contains(v)}]):undefined},include:{images:img,openingHours:true}});
+    const spotRated = filters.minRating ? await ratedAtLeast(prisma, 'STUDY_SPOT', filters.minRating) : null;
+    const rows=await prisma.studySpot.findMany({skip,take,orderBy:[{createdAt:'desc'},{id:'asc'}],where:{id:id ?? (spotRated ? { in: spotRated } : undefined),status:'PUBLISHED',category:category.data,area:areaMatch,priceFrom:price,nearUniversity:filters.campus?true:undefined,wifi:filters.wifi?true:undefined,powerOutlets:filters.power?true:undefined,quiet:filters.quiet?true:undefined,OR:q?searchVariants(q).flatMap((v)=>[{name:contains(v)},{area:contains(v)},{description:contains(v)},{addressLine:contains(v)}]):undefined},include:{images:img,openingHours:true}});
     items=rows.map(r=>({id:r.id,title:r.name,titleEn:r.nameEn??null,description:r.description,area:r.area,kind:r.category,price:optionalMoney(r.priceFrom),images:r.images.map(x=>x.url),coordinates:coordinates(r.latitude,r.longitude),features:r.amenities,hours:r.openingHours.map(({day,opensMinute,closesMinute,isClosed})=>({day,opensMinute,closesMinute,isClosed})),extras:{address:r.addressLine,wifi:r.wifi,power:r.powerOutlets,quiet:r.quiet,near:r.nearUniversity,priceNote:r.priceNote}}));
   } else if(service === 'housing') {
     const category = keys.property.safeParse(kind);
     if (kind && !category.success) return {items:[],hasMore:false,page};
-    const rows=await prisma.property.findMany({skip,take,orderBy:filters.sort==='cheap'?[{monthlyRent:'asc'},{id:'asc'}]:[{publishedAt:'desc'},{id:'asc'}],where:{id,status:'AVAILABLE',publishedAt:{lte:now},propertyType:category.data,area:areaMatch,monthlyRent:price,nearUniversity:filters.campus?true:undefined,rooms:filters.rooms?{gte:filters.rooms}:undefined,furnishing:filters.furnishing,ownerProfile:{user:ownerApproved('PROPERTY_OWNER')},images:{some:{}},OR:q?searchVariants(q).flatMap((v)=>[{title:contains(v)},{area:contains(v)},{description:contains(v)}]):undefined},include:{images:img,ownerProfile:{select:{userId:true,contactWhatsapp:true,whatsappVisible:true}}}});
+    const homeRated = filters.minRating ? await ratedAtLeast(prisma, 'PROPERTY', filters.minRating) : null;
+    const rows=await prisma.property.findMany({skip,take,orderBy:filters.sort==='cheap'?[{monthlyRent:'asc'},{id:'asc'}]:[{publishedAt:'desc'},{id:'asc'}],where:{id:id ?? (homeRated ? { in: homeRated } : undefined),status:'AVAILABLE',publishedAt:{lte:now},propertyType:category.data,area:areaMatch,monthlyRent:price,nearUniversity:filters.campus?true:undefined,rooms:filters.rooms?{gte:filters.rooms}:undefined,furnishing:filters.furnishing,ownerProfile:{user:ownerApproved('PROPERTY_OWNER')},images:{some:{}},OR:q?searchVariants(q).flatMap((v)=>[{title:contains(v)},{area:contains(v)},{description:contains(v)}]):undefined},include:{images:img,ownerProfile:{select:{userId:true,contactWhatsapp:true,whatsappVisible:true}}}});
     const homeVerified=await verifiedProviders(prisma,rows.map(r=>r.ownerProfile.userId));
-    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn??null,description:r.description,descriptionEn:r.descriptionEn??null,area:r.area,kind:r.propertyType,price:r.monthlyRent.toFixed(2),images:r.images.map(x=>x.url),features:r.amenities,extras:{city:r.city,near:r.nearUniversity,rooms:r.rooms,bathrooms:r.bathrooms,areaSqm:r.areaSqm?.toString()??null,furnishing:r.furnishing,distanceKm:distanceKm(r.latitude,r.longitude),lat:r.latitude?Number(r.latitude):null,lng:r.longitude?Number(r.longitude):null,availableFrom:r.availableFrom?r.availableFrom.toISOString().slice(0,10):null,availableUntil:r.availableUntil?r.availableUntil.toISOString().slice(0,10):null,capacity:r.capacity,deposit:r.deposit?r.deposit.toFixed(2):null,billsIncluded:r.billsIncluded,gender:r.gender,houseRules:r.houseRules,cancellationPolicy:r.cancellationPolicy,blockedDates:r.blockedDates.map(d=>d.toISOString().slice(0,10)),demo:r.id.startsWith('demo-'),verified:homeVerified.has(r.ownerProfile.userId),whatsapp:r.ownerProfile.whatsappVisible?r.ownerProfile.contactWhatsapp??null:null}}));
+    items=rows.map(r=>({id:r.id,title:r.title,titleEn:r.titleEn??null,description:r.description,descriptionEn:r.descriptionEn??null,area:r.area,kind:r.propertyType,price:r.monthlyRent.toFixed(2),images:r.images.map(x=>x.url),features:r.amenities,extras:{city:r.city,near:r.nearUniversity,rooms:r.rooms,bathrooms:r.bathrooms,areaSqm:r.areaSqm?.toString()??null,furnishing:r.furnishing,distanceKm:distanceKm(r.latitude,r.longitude),lat:r.latitude?Number(r.latitude):null,lng:r.longitude?Number(r.longitude):null,availableFrom:r.availableFrom?r.availableFrom.toISOString().slice(0,10):null,availableUntil:r.availableUntil?r.availableUntil.toISOString().slice(0,10):null,capacity:r.capacity,deposit:r.deposit?r.deposit.toFixed(2):null,billsIncluded:r.billsIncluded,gender:r.gender,houseRules:r.houseRules,cancellationPolicy:r.cancellationPolicy,blockedDates:r.blockedDates.map(d=>d.toISOString().slice(0,10)),demo:r.id.startsWith('demo-'),verified:homeVerified.has(r.ownerProfile.userId),whatsapp:r.ownerProfile.whatsappVisible?whatsappDigits(r.ownerProfile.contactWhatsapp):null}}));
     if(filters.sort==='near') items.sort((a,b)=>Number((a.extras as Record<string,unknown>).distanceKm ?? 9999)-Number((b.extras as Record<string,unknown>).distanceKm ?? 9999));
   } else {
     const rows=await prisma.rideTrip.findMany({skip,take,orderBy:[{departAt:'asc'},{id:'asc'}],where:{id,status:'PUBLISHED',publishedAt:{lte:now},departAt:{...((filters.date)?dayBounds(filters.date):{}),gt:now},seatsBooked:{lt:prisma.rideTrip.fields.seatsTotal},seatPrice:price,
       originLabel:filters.start?contains(filters.start):undefined,destinationLabel:filters.end?contains(filters.end):undefined,vehicle:{status:'VERIFIED'},driverProfile:{user:ownerApproved('DRIVER')},OR:q?searchVariants(q).flatMap((v)=>[{originLabel:contains(v)},{destinationLabel:contains(v)}]):undefined},
-      include:{vehicle:{select:{make:true,model:true,plateNumber:true,color:true,photoUrl:true}},driverProfile:{select:{userId:true,user:{select:{fullName:true,fullNameEn:true,avatarUrl:true}}}}}});
+      include:{vehicle:{select:{make:true,model:true,plateNumber:true,color:true,photoUrl:true}},driverProfile:{select:{userId:true,contactWhatsapp:true,whatsappVisible:true,user:{select:{fullName:true,fullNameEn:true,avatarUrl:true,phone:true}}}}}});
     const rideVerified=await verifiedProviders(prisma,rows.map(r=>r.driverProfile.userId));
-    items=rows.filter(r=>!filters.seats||r.seatsTotal-r.seatsBooked>=filters.seats).map(r=>({id:r.id,title:r.originLabel,description:r.description,kind:'RIDE',price:r.seatPrice.toFixed(2),provider:(filters.locale==='en'?(r.driverProfile.user.fullNameEn??r.driverProfile.user.fullName):r.driverProfile.user.fullName),images:[],extras:{destination:r.destinationLabel,departure:r.departAt.toISOString(),available:r.seatsTotal-r.seatsBooked,vehicle:`${r.vehicle.make} ${r.vehicle.model}`,plate:r.vehicle.plateNumber,color:r.vehicle.color,vehiclePhoto:r.vehicle.photoUrl??null,driverPhoto:r.driverProfile.user.avatarUrl??null,driverId:r.driverProfileId,demo:r.id.startsWith('demo-'),verified:rideVerified.has(r.driverProfile.userId)}}));
+    /* The rides this student already holds a seat on. The public listing keeps
+       the shortened name for everyone else; a student who is meeting this
+       driver gets the name he will look for at the pickup point. */
+    const mine = viewerId
+      ? new Set((await prisma.rideBooking.findMany({
+          where: { studentId: viewerId, tripId: { in: rows.map((r) => r.id) }, status: { notIn: ['REJECTED', 'CANCELLED_BY_STUDENT', 'CANCELLED_BY_DRIVER'] } },
+          select: { tripId: true },
+        })).map((b) => b.tripId))
+      : new Set<string>();
+    const driverNameOf = (r: (typeof rows)[number]) =>
+      mine.has(r.id)
+        ? (filters.locale === 'en' ? (r.driverProfile.user.fullNameEn ?? r.driverProfile.user.fullName) : r.driverProfile.user.fullName)
+        : publicName(filters.locale==='en'?(r.driverProfile.user.fullNameEn??r.driverProfile.user.fullName):r.driverProfile.user.fullName);
+    items=rows.filter(r=>!filters.seats||r.seatsTotal-r.seatsBooked>=filters.seats).map(r=>({id:r.id,title:r.originLabel,description:r.description,kind:'RIDE',price:r.seatPrice.toFixed(2),provider:driverNameOf(r),images:[],extras:{destination:r.destinationLabel,departure:r.departAt.toISOString(),available:r.seatsTotal-r.seatsBooked,vehicle:`${r.vehicle.make} ${r.vehicle.model}`,plate:publicPlate(r.vehicle.plateNumber),color:r.vehicle.color,/* A stock picture of some car is not this car: the demo photos are a mix offilters.locale==='en'?(r.driverProfile.user.fullNameEn??r.driverProfile.user.fullName):r.driverProfile.user.fullName),images:[],extras:{destination:r.destinationLabel,departure:r.departAt.toISOString(),available:r.seatsTotal-r.seatsBooked,vehicle:`${r.vehicle.make} ${r.vehicle.model}`,plate:publicPlate(r.vehicle.plateNumber),color:r.vehicle.color,/* A stock picture of some car is not this car: the demo photos are a mix of
+       makes and the row says «تويوتا كورولا أبيض», so a student was shown a BMW
+       as the ride he booked. Only a photo the driver uploaded is his car
+       (owner, 25 Dec 2026). */
+      vehiclePhoto:(r.vehicle.photoUrl&&!r.vehicle.photoUrl.startsWith('/img/demo/'))?r.vehicle.photoUrl:null,driverPhoto:r.driverProfile.user.avatarUrl??null,driverId:r.driverProfileId,
+      /* The number the driver chose to show, so a seat can be booked with one
+         tap instead of a form nobody reads (owner, 25 Dec 2026). */
+      /* The number the student calls: the one the driver published for his
+         rides, or the one on his account when he published none. A ride page
+         that says «السواق مش ناشر رقمه» leaves the student with no way to ask
+         where the car is (owner, 25 Dec 2026). */
+      whatsapp:r.driverProfile.whatsappVisible?whatsappDigits(r.driverProfile.contactWhatsapp??r.driverProfile.user.phone??null):null,
+      phone:r.driverProfile.whatsappVisible?(r.driverProfile.contactWhatsapp??r.driverProfile.user.phone??null):null,
+      demo:r.id.startsWith('demo-'),verified:rideVerified.has(r.driverProfile.userId)}}));
   }
+  /* A single listing also carries the market beside it, so a price that is out
+     of line is said out loud on its own page (owner, 25 Dec 2026). */
+  if (id && items.length === 1) {
+    const check = await priceCheck(prisma, service, items[0]!);
+    if (check) items[0] = { ...items[0]!, extras: { ...items[0]!.extras, priceCheck: check } } as CatalogRecord;
+  }
+
   /* One picture, one card. Two listings that point at the same file read as one
      listing copied twice, which is exactly what makes a catalogue look like a
      template (owner, 22 Dec 2026). The rule holds even if two rows are given

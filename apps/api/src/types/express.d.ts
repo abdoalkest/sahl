@@ -8,6 +8,10 @@ export type AuthContext = {
   previewRole?: Role | null;
   /** True when the preview may look but not write (owner and driver previews). */
   previewReadOnly?: boolean;
+  /** True when an admin is looking through another person's account. */
+  impersonating?: boolean;
+  impersonatedUserId?: string | null;
+  impersonatedById?: string | null;
   emailVerified: boolean;
   phoneVerified: boolean;
 };

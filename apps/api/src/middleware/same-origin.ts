@@ -18,7 +18,18 @@ export function sameOriginOnly(req: Request, _res: Response, next: NextFunction)
     return;
   }
   if (!origin) return next();
-  const allowed = new Set([...env.corsOrigins, `${req.protocol}://${req.get('host') ?? ''}`]);
+  /* The web app proxies /api/v1 to the API's own domain, so the request the API
+     receives names the proxy's host, not the site the person is on. Behind a
+     proxy the browser's host is in x-forwarded-host, and the proxy's own
+     protocol in x-forwarded-proto; without them every real POST from the site
+     was refused while curl kept working (deploy incident, 25 Dec 2026). */
+  const forwardedHost = (req.get('x-forwarded-host') ?? '').split(',')[0]?.trim();
+  const forwardedProto = (req.get('x-forwarded-proto') ?? '').split(',')[0]?.trim() || req.protocol;
+  const allowed = new Set([
+    ...env.corsOrigins,
+    `${req.protocol}://${req.get('host') ?? ''}`,
+    ...(forwardedHost ? [`${forwardedProto}://${forwardedHost}`, `https://${forwardedHost}`, `http://${forwardedHost}`] : []),
+  ]);
   if (!allowed.has(origin)) {
     next(new HttpError(403, 'FORBIDDEN', 'Requests must come from this site.'));
     return;

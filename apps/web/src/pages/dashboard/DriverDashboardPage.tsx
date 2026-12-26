@@ -7,6 +7,10 @@ import { useAuth } from '../../auth/AuthContext';
 import { api, ApiRequestError, type DriverDashboard } from '../../lib/api';
 import { formatMoney, formatNumber, moneyParts } from '../../lib/format';
 import { OpsShell, OpsSection, OpsEmpty } from '../../components/layout/OpsShell';
+import { LazyMount } from '../../components/layout/LazyMount';
+import { VerificationPanel } from '../../components/provider/VerificationPanel';
+import { StatementPanel } from '../../components/dashboard/StatementPanel';
+import { DriverChatPanel } from '../../components/dashboard/DriverChatPanel';
 import { VehiclesPanel } from './VehiclesPanel';
 import { TRIP, VERIFICATION, clock, dayLine, today, waited, word } from '../../lib/opsText';
 import { countLabel } from '../../lib/plural';
@@ -21,8 +25,15 @@ export function DriverDashboardPage() {
     message?: string;
   }>({ status: 'loading' });
 
+  /* A slow answer is not a broken page, but a line that says «بنحدّث أرقامك…»
+     for ever is: after half a minute the desk offers the try again itself. */
+  const [slow, setSlow] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     let cancelled = false;
+    setSlow(false);
+    const patience = setTimeout(() => !cancelled && setSlow(true), 30_000);
     api
       .driverDashboard()
       .then((data) => !cancelled && setState({ status: 'ready', data }))
@@ -32,12 +43,14 @@ export function DriverDashboardPage() {
           status: 'error',
           message: error instanceof ApiRequestError ? error.message : L('حصل خطأ', 'Something went wrong'),
         });
-      });
+      })
+      .finally(() => clearTimeout(patience));
     return () => {
       cancelled = true;
+      clearTimeout(patience);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reloadKey]);
 
   const data = state.data;
   const account = authState.status === 'signedIn' ? authState.me.user : null;
@@ -124,6 +137,8 @@ export function DriverDashboardPage() {
     );
   const years = [new Date().getFullYear(), new Date().getFullYear() + 1];
 
+  const [cancelling, setCancelling] = useState<string | null>(null);
+
   const publishTrip = async () => {
     /* The route was never checked: a driver could publish a ride with no
        "from" and no "to" and the students saw a blank trip. */
@@ -149,7 +164,30 @@ export function DriverDashboardPage() {
         seatsTotal: Number(tripForm.seatsTotal),
         seatPrice: tripForm.seatPrice,
       });
-      await api.publishTrip(created.trip.id);
+      try {
+        await api.publishTrip(created.trip.id);
+      } catch (publishError) {
+        /* A price far above the route is not refused for ever: the driver is
+           told the number the rest of the route charges, and says yes on
+           purpose (owner, 25 Dec 2026). */
+        const details = publishError instanceof ApiRequestError ? (publishError.details as { code?: string; median?: number } | null) : null;
+        if (details?.code === 'HIGH_PRICE' && typeof details.median === 'number') {
+          const median = details.median;
+          const sure = window.confirm(
+            L(
+              `السعر ده أعلى بكتير من نفس الخط: الوسيط حوالي ${median} جنيه للكرسى. تنشر بالسعر ده؟`,
+              `This is far above the same route: the median is about ${median} EGP a seat. Publish at this price?`,
+            ),
+          );
+          if (!sure) {
+            setTripNote(L('الرحلة اتحفظت مسودة، والسعر زي ما هو. عدّله وانشر تاني.', 'The ride is saved as a draft at that price. Change it and publish again.'));
+            return;
+          }
+          await api.publishTrip(created.trip.id, { confirmHighPrice: true });
+        } else {
+          throw publishError;
+        }
+      }
       setTripNote(L('الرحلة اتنشرت وظهرت للطلبة.', 'The ride is published and visible to students.'));
       const fresh = await api.driverDashboard();
       setState({ status: 'ready', data: fresh });
@@ -208,7 +246,20 @@ export function DriverDashboardPage() {
           : undefined
       }
     >
-      {state.status === 'loading' && !data && <p className="ops__state-line">{L('بنجهز صفحتك', 'Reading your page')}</p>}
+      {state.status === 'loading' && !data && (
+        <p className="ops__state-line">
+          {L('بنحدّث أرقامك…', 'Updating your numbers…')}
+          {slow && (
+            <>
+              {' '}
+              {L('الأرقام بتاخد وقت أطول من المعتاد.', 'The numbers are taking longer than usual.')}{' '}
+              <button type="button" className="ops__act" onClick={() => setReloadKey((key) => key + 1)}>
+                {L('حاول تاني', 'Try again')}
+              </button>
+            </>
+          )}
+        </p>
+      )}
       {state.status === 'error' && <p className="ops__error">{state.message}</p>}
 
       <OpsSection
@@ -620,6 +671,18 @@ export function DriverDashboardPage() {
               title={L('رحلاتك القادمة', 'Your rides ahead')}
               note={data.rides.length ? `${data.rides.length} ${countLabel(data.rides.length, { ar: { one: 'رحلة', two: 'رحلتين', few: 'رحلات', many: 'رحلة' }, en: { one: 'ride', many: 'rides' } }, locale)}` : undefined}
             >
+              {/* The list here is the rides ahead. Everything else — a ride that
+                  left, one that was cancelled — lives on its own screen
+                  (owner, 25 Dec 2026). */}
+              <p className="ops__note">
+                <a className="ops__act" href="/dashboard/driver/rides">
+                  {L('كل الرحلات', 'All rides')}
+                </a>
+                {' · '}
+                <a className="ops__act" href="/dashboard/driver/messages">
+                  {L('الرسايل', 'Messages')}
+                </a>
+              </p>
               <div className="ops__list" id="rides">
                 {data.rides.length === 0 && (
                   <OpsEmpty title={L('مفيش رحلات قدام', 'No rides ahead')} />
@@ -647,6 +710,32 @@ export function DriverDashboardPage() {
                           {ride.seatsBooked}/{ride.seatsTotal}
                         </b>
                         <span className="ops__pill ops__pill--quiet">{word(TRIP, ride.status, locale)}</span>
+                        {/* A car breaks down and the seats are sold: the driver
+                            has to be able to say so, and every student on the
+                            ride hears it with the reason (owner, 25 Dec 2026). */}
+                        <button
+                          type="button"
+                          className="ops__act"
+                          disabled={cancelling === ride.id}
+                          onClick={async () => {
+                            const reason = window.prompt(
+                              L('اكتب سبب إلغاء الرحلة (هيوصل لكل طالب حجز):', 'Why is this ride cancelled? (every booked student reads it)'),
+                            );
+                            if (!reason || reason.trim().length < 5) return;
+                            setCancelling(ride.id);
+                            try {
+                              await api.cancelTrip(ride.id, reason.trim());
+                              const fresh = await api.driverDashboard();
+                              setState({ status: 'ready', data: fresh });
+                            } catch (error) {
+                              setTripNote(error instanceof ApiRequestError ? error.message : L('الإلغاء ما تمّش.', 'The cancellation did not go through.'));
+                            } finally {
+                              setCancelling(null);
+                            }
+                          }}
+                        >
+                          {cancelling === ride.id ? L('بنلغي…', 'Cancelling…') : L('الغي الرحلة', 'Cancel the ride')}
+                        </button>
                       </div>
                     </article>
                   );
@@ -654,9 +743,24 @@ export function DriverDashboardPage() {
               </div>
             </OpsSection>
           </div>
-        <RoleReportsCard />
-        <ProviderComplaintsCard />
+        <LazyMount><RoleReportsCard /></LazyMount>
+        <LazyMount><ProviderComplaintsCard /></LazyMount>
       </div>
+      )}
+      {/* The panels below each read their own endpoint. Fired at the same time
+          as the desk's numbers, six requests hit one database and every one of
+          them slowed to ten seconds: the page sat on «بنحدّث أرقامك…» for the
+          whole visit (owner, 25 Dec 2026). They wait their turn. */}
+      {state.status === 'ready' && (
+        <>
+          {/* The papers behind the licence and the car: a driver with none had
+              no button to upload them at all (owner, 25 Dec 2026). */}
+          <LazyMount><VerificationPanel role="DRIVER" /></LazyMount>
+          {/* The cash a driver collected, what the platform keeps and what is
+              left: the desk showed one number and no way to check it. */}
+          <LazyMount><DriverChatPanel /></LazyMount>
+          <LazyMount><StatementPanel /></LazyMount>
+        </>
       )}
     </OpsShell>
   );

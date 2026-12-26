@@ -35,8 +35,14 @@ const WORDS: Record<string, [string, string]> = {
   COMPLETED: ['مكتمل', 'Done'],
   ACCEPTED: ['مقبول', 'Accepted'],
   REQUESTED: ['طلب', 'Asked'],
-  CANCELLED_BY_STUDENT: ['ملغي', 'Cancelled'],
-  CANCELLED_BY_DRIVER: ['ملغي', 'Cancelled'],
+  /* Two different things wore one word: a student who cancelled and a driver
+     who cancelled both read «ملغي», so a driver saw «ملغي ١» and «ملغي ٢» and
+     could not tell which was which (owner, 25 Dec 2026). */
+  CANCELLED_BY_STUDENT: ['الطالب لغى', 'Student cancelled'],
+  CANCELLED_BY_DRIVER: ['أنت لغيت', 'You cancelled'],
+  NO_SHOW: ['الطالب مجاش', 'No show'],
+  REJECTED: ['مرفوض', 'Rejected'],
+  FULL: ['مكتملة المقاعد', 'Full'],
   PREPARING: ['بيتجهز', 'Preparing'],
   OUT_FOR_DELIVERY: ['في الطريق', 'On the way'],
   NEW: ['جديد', 'New'],

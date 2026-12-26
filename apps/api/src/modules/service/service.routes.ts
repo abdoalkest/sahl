@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
-import { requireAuth } from '../../middleware/auth.js';
+import { requireAuth, requireVerified } from '../../middleware/auth.js';
 
 /**
  * The things that belong to a service rather than to a listing: the
@@ -12,6 +12,109 @@ import { requireAuth } from '../../middleware/auth.js';
  * student asks for. Nothing here moves money; every route writes or reads a
  * record (owner, 23 Dec 2026).
  */
+
+/**
+ * The counter's two routes, and the only two in this file that a signed-out
+ * device may call: the cashier at the till has no account on SAHL
+ * (owner, 25 Dec 2026).
+ */
+export const passCheckRouter: Router = Router();
+
+passCheckRouter.get(
+  '/public/study-passes/:code',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const code = String(req.params.code ?? '').trim().toUpperCase();
+    const pass = await prisma.studySpotPass.findUnique({
+      where: { code },
+      select: { code: true, percent: true, createdAt: true, seenAt: true, spotId: true, studentId: true },
+    });
+    if (!pass) {
+      /* The counter reads two kinds of code: the study-spot card (SAHL-S-…) and
+         the café offer code the student shows after ordering. The page knew
+         only the first and called every other code "not one of ours"
+         (owner, 25 Dec 2026). */
+      const cafe = await prisma.cafeCode.findUnique({
+        where: { code },
+        select: {
+          code: true, status: true, issuedAt: true, expiresAt: true, redeemedAt: true, studentId: true,
+          offer: { select: { title: true, titleEn: true, discountType: true, discountValue: true, price: true, originalPrice: true, restaurant: { select: { name: true, nameEn: true } } } },
+          student: { select: { fullName: true } },
+        },
+      });
+      if (!cafe) {
+        sendData(res, { pass: null, valid: false });
+        return;
+      }
+      const expired = cafe.expiresAt.getTime() <= Date.now();
+      sendData(res, {
+        valid: true,
+        pass: {
+          kind: 'CAFE',
+          code: cafe.code,
+          percent: cafe.offer.discountType === 'PERCENTAGE' ? Number(cafe.offer.discountValue ?? 0) : null,
+          discountLabel:
+            cafe.offer.discountType === 'PERCENTAGE'
+              ? null
+              : cafe.offer.price
+                ? `${cafe.offer.price.toString()} EGP`
+                : null,
+          spot: cafe.offer.restaurant ? { name: cafe.offer.restaurant.name, nameEn: cafe.offer.restaurant.nameEn, area: '' } : null,
+          title: cafe.offer.title,
+          titleEn: cafe.offer.titleEn,
+          holder: (cafe.student?.fullName ?? '').split(' ')[0] ?? '',
+          issuedAt: cafe.issuedAt.toISOString(),
+          usedAt: cafe.redeemedAt ? cafe.redeemedAt.toISOString() : null,
+          expired,
+          state: cafe.status,
+        },
+      });
+      return;
+    }
+    const [spot, student] = await Promise.all([
+      prisma.studySpot.findUnique({ where: { id: pass.spotId }, select: { name: true, nameEn: true, area: true } }),
+      prisma.user.findUnique({ where: { id: pass.studentId }, select: { fullName: true } }),
+    ]);
+    sendData(res, {
+      valid: true,
+      pass: {
+        kind: 'STUDY',
+        code: pass.code,
+        percent: pass.percent,
+        spot,
+        /* The first word of the name only: enough to check the card is the
+           holder's, not enough to read anyone's file. */
+        holder: (student?.fullName ?? '').split(' ')[0] ?? '',
+        issuedAt: pass.createdAt.toISOString(),
+        usedAt: pass.seenAt ? pass.seenAt.toISOString() : null,
+      },
+    });
+  }),
+);
+
+passCheckRouter.post(
+  '/public/study-passes/:code/redeem',
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const code = String(req.params.code ?? '').trim().toUpperCase();
+    const pass = await prisma.studySpotPass.findUnique({ where: { code }, select: { id: true, seenAt: true, percent: true } });
+    if (!pass) {
+      sendData(res, { redeemed: false, reason: 'UNKNOWN' });
+      return;
+    }
+    /* The card is spent once. A second scan says when it was spent, and does not
+       spend it again — the counter is not the place to argue about it. */
+    if (pass.seenAt) {
+      sendData(res, { redeemed: false, reason: 'USED', usedAt: pass.seenAt.toISOString() });
+      return;
+    }
+    const updated = await prisma.studySpotPass.update({ where: { id: pass.id }, data: { seenAt: new Date() }, select: { seenAt: true } });
+    sendData(res, { redeemed: true, usedAt: updated.seenAt?.toISOString() ?? null, percent: pass.percent });
+  }),
+);
+
 
 export const serviceRouter: Router = Router();
 serviceRouter.use(requireAuth);
@@ -229,9 +332,24 @@ serviceRouter.get(
     const lines = await statementLines(userId, wanted, shopId);
     const payouts = await prisma.payout.findMany({ where: { providerUserId: userId, period: wanted }, orderBy: { createdAt: 'asc' } });
     const sum = (key: 'gross' | 'commission' | 'net') => lines.reduce((total, line) => total + Number(line[key]), 0);
+    /* What the coupons took off this month's orders: the shop paid it, so the
+       shop reads it, on its own line beside the money (user decision, 24 Dec
+       2026). */
+    const orderIds = lines.filter((line) => line.kind === 'ORDER').map((line) => line.refId);
+    const discounted = orderIds.length
+      ? await prisma.order.findMany({ where: { id: { in: orderIds }, discountAmount: { not: null } }, select: { discountAmount: true, couponCode: true } })
+      : [];
+    const couponDiscount = discounted.reduce((total, row) => total + Number(row.discountAmount ?? 0), 0);
     sendData(res, {
       period: wanted,
-      totals: { gross: sum('gross').toFixed(2), commission: sum('commission').toFixed(2), net: sum('net').toFixed(2), count: lines.length },
+      totals: {
+        gross: sum('gross').toFixed(2),
+        commission: sum('commission').toFixed(2),
+        net: sum('net').toFixed(2),
+        count: lines.length,
+        couponDiscount: couponDiscount.toFixed(2),
+        couponOrders: discounted.length,
+      },
       shops: shops.map((shop) => ({ id: shop.id, name: shop.name })),
       restaurantId: shopId ?? null,
       lines: lines.map((line) => ({
@@ -317,7 +435,7 @@ async function buildStatementLines(providerUserId: string, wanted: string, shopI
   const orders = shopIds.length > 0
     ? await prisma.order.findMany({
         where: { restaurantId: { in: shopIds }, status: 'COMPLETED', preview: false, completedAt: { gte: from, lt: to } },
-        select: { id: true, reference: true, total: true, completedAt: true },
+        select: { id: true, reference: true, total: true, subtotal: true, discountAmount: true, couponCode: true, completedAt: true },
       })
     : [];
   const rides = driver
@@ -328,6 +446,11 @@ async function buildStatementLines(providerUserId: string, wanted: string, shopI
     : [];
 
   for (const order of orders) {
+    /* The shop carries the coupon: it is paid the discounted total, and the
+       commission is a share of that. The statement prints the discount on its
+       own line so the owner sees where the difference came from instead of
+       finding a smaller total with no explanation (user decision, 24 Dec
+       2026). */
     const gross = Number(order.total);
     await prisma.statementLine.upsert({
       where: { kind_refId: { kind: 'ORDER', refId: order.id } },
@@ -355,6 +478,108 @@ async function buildStatementLines(providerUserId: string, wanted: string, shopI
   }
 }
 
+/* ------------------------------------------------- the study-spot pass */
+
+/**
+ * The discount card for a study place.
+ *
+ * There is no booking here on purpose: a study place sells a seat at a counter,
+ * not a reservation. The student takes a card with a code, shows it when they
+ * sit down and scans it when they pay; the code is the same on every visit, so
+ * the counter learns it instead of reading a new one each time (owner, 25 Dec
+ * 2026).
+ */
+const PASS_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function passCode(): string {
+  const bytes = randomBytes(8);
+  let out = '';
+  for (const byte of bytes) out += PASS_ALPHABET[byte % PASS_ALPHABET.length];
+  return `SAHL-S-${out}`;
+}
+
+serviceRouter.post(
+  '/me/study-passes',
+  requireAuth,
+  requireVerified,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const parsed = z.object({ spotId: z.string().trim().min(1).max(64) }).safeParse(req.body);
+    if (!parsed.success) throw HttpError.validation(parsed.error.issues);
+    const studentId = req.auth!.userId;
+
+    const spot = await prisma.studySpot.findFirst({
+      where: { id: parsed.data.spotId, status: 'PUBLISHED' },
+      select: { id: true, name: true, nameEn: true, area: true, priceFrom: true },
+    });
+    if (!spot) throw HttpError.notFound('That study place is not published.');
+
+    /* The platform's student discount, read from the same setting every page
+       reads, so the card and the shelf agree. */
+    const setting = await prisma.platformSetting.findFirst({ where: { key: 'student_discount_percent' } });
+    const percentRaw = Number(setting?.value ?? 10);
+    const percent = Number.isFinite(percentRaw) && percentRaw >= 0 && percentRaw <= 90 ? percentRaw : 10;
+
+    const existing = await prisma.studySpotPass.findUnique({
+      where: { spotId_studentId: { spotId: spot.id, studentId } },
+    });
+    const pass = existing
+      ?? (await prisma.studySpotPass.create({ data: { code: passCode(), spotId: spot.id, studentId, percent } }));
+
+    sendData(res, {
+      pass: {
+        code: pass.code,
+        percent: pass.percent,
+        createdAt: pass.createdAt.toISOString(),
+        spot: {
+          id: spot.id,
+          name: spot.name,
+          nameEn: spot.nameEn,
+          area: spot.area,
+          price: spot.priceFrom === null ? null : spot.priceFrom.toFixed(2),
+        },
+      },
+      reused: Boolean(existing),
+    });
+  }),
+);
+
+/**
+ * The counter's half of the discount card.
+ *
+ * A student shows a card with a code and a QR; the cashier needs to know two
+ * things and nothing else: is this code real, and has it been used already.
+ * No student name beyond the first word, no account, no history — the person
+ * behind the counter is not reading anyone's file (owner, 25 Dec 2026).
+ */
+serviceRouter.get(
+  '/me/study-passes',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const rows = await prisma.studySpotPass.findMany({
+      where: { studentId: req.auth!.userId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: { code: true, percent: true, createdAt: true, spotId: true },
+    });
+    const spots = rows.length
+      ? await prisma.studySpot.findMany({ where: { id: { in: rows.map((row) => row.spotId) } }, select: { id: true, name: true, nameEn: true, area: true } })
+      : [];
+    const byId = new Map(spots.map((spot) => [spot.id, spot]));
+    sendData(res, {
+      passes: rows.map((row) => ({
+        code: row.code,
+        percent: row.percent,
+        createdAt: row.createdAt.toISOString(),
+        spot: byId.get(row.spotId) ?? null,
+      })),
+    });
+  }),
+);
+
 /* ------------------------------------------------------------ the refund */
 
 const refundInput = z.object({
@@ -365,6 +590,10 @@ const refundInput = z.object({
   reason: z.string().trim().min(5).max(600),
 });
 
+/* A refund belongs to a verified account: the money goes back to a named
+   person, and an unconfirmed address is not one (review, 23 Dec 2026). */
+serviceRouter.use('/me/refunds', requireAuth, requireVerified);
+
 serviceRouter.post(
   '/me/refunds',
   asyncHandler(async (req, res) => {
@@ -373,17 +602,59 @@ serviceRouter.post(
     const parsed = refundInput.safeParse(req.body);
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const userId = req.auth!.userId;
+    /* What the transaction was actually worth, and what is already being given
+       back: the caller names the transaction, never the ceiling. The amount used
+       to be taken from the body with no comparison to the total, so a request
+       could ask for more than the order ever cost (review, 23 Dec 2026). */
     const owns = parsed.data.kind === 'ORDER'
-      ? await prisma.order.findFirst({ where: { id: parsed.data.refId, studentId: userId }, select: { id: true } })
-      : await prisma.rideBooking.findFirst({ where: { id: parsed.data.refId, studentId: userId }, select: { id: true } });
+      ? await prisma.order.findFirst({ where: { id: parsed.data.refId, studentId: userId }, select: { id: true, total: true } })
+      : await prisma.rideBooking.findFirst({ where: { id: parsed.data.refId, studentId: userId }, select: { id: true, totalAmount: true } });
     if (!owns) throw HttpError.notFound('That is not one of your transactions.');
+    const total = Number(parsed.data.kind === 'ORDER' ? (owns as { total: unknown }).total : (owns as { totalAmount: unknown }).totalAmount);
+    if (!Number.isFinite(total) || total <= 0) {
+      throw new HttpError(409, 'CONFLICT', 'That transaction has no amount to give back.');
+    }
+
+    /* Only money that was actually taken can come back. A cash-on-delivery
+       order that was never marked paid has nothing to refund. */
+    const paid = await prisma.payment.findFirst({
+      where: parsed.data.kind === 'ORDER' ? { orderId: parsed.data.refId } : { rideBookingId: parsed.data.refId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, status: true, amount: true, refundedAmount: true },
+    });
+    const paidIn = paid && (paid.status === 'PAID' || paid.status === 'PARTIALLY_REFUNDED');
+    if (!paidIn) {
+      throw new HttpError(409, 'CONFLICT', 'That transaction is not marked paid, so there is nothing to refund yet.');
+    }
+
+    const existing = await prisma.refundRequest.findUnique({
+      where: { kind_refId: { kind: parsed.data.kind, refId: parsed.data.refId } },
+      select: { id: true, status: true, amount: true, reference: true },
+    });
+    if (existing) {
+      throw new HttpError(409, 'CONFLICT', 'A refund for this transaction is already open.', {
+        refundId: existing.id,
+        reference: existing.reference,
+        status: existing.status,
+      });
+    }
+    const alreadyGiven = Number(paid.refundedAmount ?? 0);
+    const asked = Number(parsed.data.amount);
+    const remaining = Math.round((Number(paid.amount) - alreadyGiven) * 100) / 100;
+    if (asked > remaining) {
+      throw new HttpError(422, 'VALIDATION_ERROR', `A refund cannot be more than what is left: ${remaining.toFixed(2)} EGP.`);
+    }
+    if (asked > total) {
+      throw new HttpError(422, 'VALIDATION_ERROR', `A refund cannot be more than the transaction: ${total.toFixed(2)} EGP.`);
+    }
+
     const refund = await prisma.refundRequest.create({
       data: {
         reference: `SAHL-R-${randomBytes(5).toString('hex').toUpperCase()}`,
         kind: parsed.data.kind,
         refId: parsed.data.refId,
         studentId: userId,
-        amount: parsed.data.amount,
+        amount: asked.toFixed(2),
         method: parsed.data.method,
         reason: parsed.data.reason,
       },
@@ -424,15 +695,73 @@ serviceRouter.post(
     if (!parsed.success) throw HttpError.validation(parsed.error.issues);
     const refund = await prisma.refundRequest.findUnique({ where: { id: String(req.params.id) } });
     if (!refund) throw HttpError.notFound('No such refund request.');
-    const updated = await prisma.refundRequest.update({
-      where: { id: refund.id },
-      data: {
-        status: parsed.data.decision,
-        decisionNote: parsed.data.note ?? null,
-        decidedById: req.auth!.userId,
-        decidedAt: new Date(),
-        paidAt: parsed.data.decision === 'PAID' ? new Date() : refund.paidAt,
-      },
+
+    /* A decision is a step, not a rewrite: a request that was rejected cannot
+       become "paid", and money cannot leave twice (review, 23 Dec 2026). */
+    const ALLOWED: Record<string, string[]> = {
+      REQUESTED: ['APPROVED', 'REJECTED'],
+      APPROVED: ['PAID'],
+      REJECTED: [],
+      PAID: [],
+    };
+    const allowed = ALLOWED[refund.status] ?? [];
+    if (!allowed.includes(parsed.data.decision)) {
+      throw new HttpError(409, 'CONFLICT', `A ${refund.status.toLowerCase()} refund cannot move to ${parsed.data.decision.toLowerCase()}.`);
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.refundRequest.update({
+        where: { id: refund.id },
+        data: {
+          status: parsed.data.decision,
+          decisionNote: parsed.data.note ?? null,
+          decidedById: req.auth!.userId,
+          decidedAt: new Date(),
+          paidAt: parsed.data.decision === 'PAID' ? new Date() : refund.paidAt,
+        },
+      });
+
+      /* Money only moves on PAID, and it leaves a mark on the payment and on
+         the provider's statement: a refund the books never saw is a refund
+         nobody can reconcile. */
+      if (parsed.data.decision === 'PAID') {
+        const payment = await tx.payment.findFirst({
+          where: refund.kind === 'ORDER' ? { orderId: refund.refId } : { rideBookingId: refund.refId },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (!payment) throw new HttpError(409, 'CONFLICT', 'That transaction has no payment record to refund against.');
+        const givenBack = Number(payment.refundedAmount) + Number(refund.amount);
+        const whole = givenBack >= Number(payment.amount);
+        await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            refundedAmount: givenBack.toFixed(2),
+            status: whole ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+          },
+        });
+        await tx.paymentStatusEvent.create({
+          data: {
+            paymentId: payment.id,
+            fromStatus: payment.status,
+            toStatus: whole ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+            actorId: req.auth!.userId,
+            reason: `Refund ${refund.reference}`,
+          },
+        });
+
+        /* The statement line carries the money the provider keeps: what was
+           refunded comes off the top and off the commission with it. */
+        const line = await tx.statementLine.findFirst({ where: { kind: refund.kind, refId: refund.refId } });
+        if (line) {
+          const gross = Math.max(0, Number(line.gross) - Number(refund.amount));
+          const commission = Math.round(((gross * COMMISSION_PERCENT) / 100) * 100) / 100;
+          await tx.statementLine.update({
+            where: { id: line.id },
+            data: { gross: gross.toFixed(2), commission: commission.toFixed(2), net: (gross - commission).toFixed(2) },
+          });
+        }
+      }
+      return row;
     });
     sendData(res, { refund: { id: updated.id, status: updated.status } });
   }),
@@ -474,6 +803,13 @@ serviceRouter.get(
         receipt: {
           kind: 'ORDER', reference: order.reference, title: order.restaurant.name, place: order.restaurant.area,
           at: order.createdAt.toISOString(), status: order.status, total: money(order.total), currency: order.currency,
+          /* A receipt that hides the discount cannot be checked against the
+             order: the food, the delivery and the coupon are three lines and
+             the total is their sum (review, 23 Dec 2026). */
+          subtotal: money(order.subtotal),
+          deliveryFee: money(order.deliveryFee),
+          discount: money(order.discountAmount),
+          couponCode: order.couponCode,
           lines: order.items.map((item) => ({ label: item.titleSnapshot, quantity: item.quantity, amount: money(item.lineTotal) })),
         },
       });

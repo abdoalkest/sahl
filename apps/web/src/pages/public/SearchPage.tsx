@@ -3,7 +3,8 @@ import { SafeImage } from '../../components/ui/SafeImage';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SERVICE_BY_KEY, type CatalogRecord, type ServiceKey } from '@sahl/shared';
 import { ArrowForwardIcon, MapPinIcon } from '../../components/icons';
-import { formatMoney } from '../../lib/format';
+import { formatMoney, formatNumber } from '../../lib/format';
+import { countLabel } from '../../lib/plural';
 import { placeLabel } from '../../lib/places';
 import { api, type SearchAnswer } from '../../lib/api';
 import { useLocale } from '../../i18n/LocaleContext';
@@ -49,6 +50,7 @@ export function SearchPage() {
   }, [query, locale]);
 
   const total = state.data?.groups.reduce((sum, group) => sum + group.items.length, 0) ?? 0;
+  const groups = state.data?.groups.length ?? 0;
 
   return (
     <>
@@ -61,7 +63,10 @@ export function SearchPage() {
           <p className="page-head__subtitle">
             {state.status === 'ready'
               ? total > 0
-                ? L(`${total} نتيجة في ${state.data?.groups.length ?? 0} خدمات`, `${total} results in ${state.data?.groups.length ?? 0} services`)
+                ? L(
+                    `${formatNumber(total, locale)} ${countLabel(total, { ar: { one: 'نتيجة', two: 'نتيجة', few: 'نتايج', many: 'نتيجة' }, en: { one: 'result', many: 'results' } }, 'ar')} في ${formatNumber(groups, locale)} ${countLabel(groups, { ar: { one: 'خدمة', two: 'خدمتين', few: 'خدمات', many: 'خدمة' }, en: { one: 'service', many: 'services' } }, 'ar')}`,
+                    `${total} ${total === 1 ? 'result' : 'results'} in ${groups} ${groups === 1 ? 'service' : 'services'}`,
+                  )
                 : L('مفيش نتائج مطابقة', 'No matching results')
               : L('السكن، الرحلات، المذاكرة، والعروض — من نفس بيانات المنصة.', 'Housing, rides, study spots and offers, from the platform’s own data.')}
           </p>

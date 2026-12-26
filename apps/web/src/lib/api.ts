@@ -87,7 +87,18 @@ function newIdempotencyKey(): string {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function catalogRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  /* The session answer is asked for fresh every time: a cached «signed out»
+     outlives the sign-in that changed it (owner, 25 Dec 2026). */
+  if (path === '/auth/me') init = { ...init, cache: 'no-store' };
   let answer = await sendRequest<T>(path, init);
+  /* A read that never answers is retried once before the screen gives up. One
+     stalled connection used to decide that a signed-in student was signed out,
+     and every page then showed him a sign-in link (owner, 25 Dec 2026). */
+  const read = !WRITE_METHODS.has((init?.method ?? 'GET').toUpperCase());
+  if (read && answer.error && answer.status === 0) {
+    await sleep(400);
+    answer = await sendRequest<T>(path, init);
+  }
   /* The same write is already open on the server: wait for its answer instead of
      telling the person it failed. The key is unchanged, so whichever answer comes
      back is the answer to this one piece of work. */
@@ -187,12 +198,20 @@ export async function streamRequest(
   clearTimeout(idle);
 }
 
+/* A request that never answers leaves a screen on its skeleton for ever, with
+   nothing to read and nothing to press. Every call gets a deadline of its own,
+   unless the caller brought one (the assistant's stream does). */
+const REQUEST_TIMEOUT_MS = 20_000;
+
 async function sendRequest<T>(path: string, init?: RequestInit): Promise<Answer<T>> {
   let response: Response;
+  const deadline = init?.signal ? null : new AbortController();
+  const timer = deadline ? setTimeout(() => deadline.abort(), REQUEST_TIMEOUT_MS) : null;
   try {
     const method = (init?.method ?? 'GET').toUpperCase();
     response = await fetch(`${BASE_URL}${path}`, {
       ...init,
+      ...(deadline ? { signal: deadline.signal } : {}),
       credentials: 'include',
       headers: {
         accept: 'application/json',
@@ -206,8 +225,13 @@ async function sendRequest<T>(path: string, init?: RequestInit): Promise<Answer<
         ...(init?.headers ?? {}),
       },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiRequestError('NETWORK', 'The API took too long to answer.');
+    }
     throw new ApiRequestError('NETWORK', 'The API is not reachable.');
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   let body: ApiResult<T> | null = null;
@@ -275,6 +299,10 @@ export type VerificationDocumentView = {
   sizeBytes: number;
   status: string;
   reviewNote: string | null;
+  /** What the automated reader said, as advice for the admin and a hint for the owner. */
+  aiVerdict?: string | null;
+  aiReason?: string | null;
+  aiProblems?: string[];
   uploadedAt: string;
 };
 
@@ -289,6 +317,34 @@ export type VerificationRequestView = {
   documents: VerificationDocumentView[];
 };
 
+export type DriverTripRow = {
+  id: string;
+  origin: string;
+  destination: string;
+  departAt: string;
+  seatsTotal: number;
+  seatsBooked: number;
+  seatPrice: string;
+  status: string;
+  cancelledReason: string | null;
+  vehicle: { make: string; model: string; plateNumber: string } | null;
+  bookings: number;
+};
+
+export type TripThreadView = {
+  id: string;
+  trip: { id: string; from: string; to: string; departAt: string; price: string | null };
+  with: { id: string; name: string; nameEn: string | null };
+  lastMessageAt: string;
+};
+
+export type OfferThreadView = {
+  id: string;
+  offer: { id: string; title: string; titleEn: string | null; price: string | null; shop: string; slug: string };
+  with: { id: string; name: string; nameEn: string | null };
+  lastMessageAt: string;
+};
+
 export type AdminQueueRow = {
   id: string;
   status: string;
@@ -298,7 +354,7 @@ export type AdminQueueRow = {
   decisionReason?: string | null;
   waitingOn: 'ADMIN' | 'APPLICANT' | null;
   applicant: { id: string; fullName: string; email: string; phone: string; role: string };
-  documents: Array<{ id: string; type: string; status: string; mimeType: string; sizeBytes: number }>;
+  documents: Array<{ id: string; type: string; status: string; mimeType: string; sizeBytes: number; aiVerdict?: string | null; aiReason?: string | null; aiProblems?: string[] }>;
 };
 
 export type AdminVehicleRow = {
@@ -473,6 +529,11 @@ export type PropertyDashboard = {
 };
 
 export type RestaurantDashboard = {
+  /* The owner's shops, sent with the page so the desk needs one request. */
+  shops?: Array<{ id: string; name: string; nameEn?: string | null; logoUrl: string | null; verificationStatus: string; isActive: boolean }>;
+  /* New orders sitting on the owner's other shops: an order must never be
+     invisible because the desk is open on a different shop. */
+  waitingElsewhere?: Array<{ restaurantId: string; name: string; count: number }>;
   business: { name: string | null; nameEn?: string | null; area: string | null; verificationStatus: string; active: boolean };
   counts: { waiting: number; inProgress: number; approvedOffers: number; sales: string | null; salesScope: 'shop' | 'all' };
   orders: Array<{
@@ -636,7 +697,15 @@ export type MyProfile = {
   faculty?: string | null;
   academicYear?: string | null;
   city?: string | null;
+  gender?: 'MALE' | 'FEMALE' | null;
 };
+
+const putJson = <T>(path: string, body?: unknown) =>
+  catalogRequest<T>(path, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
 
 const patchJson = <T>(path: string, body?: unknown) =>
   catalogRequest<T>(path, {
@@ -703,7 +772,16 @@ export type FinanceReport = {
     value: string;
     byStatus: { status: string; orders: number; value: string; counted: boolean }[];
   };
-  platform: { currency: string; feesOwed: string; feesAreEstimate: boolean; redeemedCodes: number; issuedCodes: number };
+  platform: {
+    currency: string;
+    feesOwed: string;
+    feesAreEstimate: boolean;
+    redeemedCodes: number;
+    issuedCodes: number;
+    /* What the platform gave away in coupons: its own cost, not the shop's. */
+    couponDiscount?: string;
+    couponOrders?: number;
+  };
 };
 
 
@@ -802,6 +880,7 @@ export const api = {
     monthlyRent: string;
     rooms: number;
     furnishing: 'FURNISHED' | 'SEMI_FURNISHED' | 'UNFURNISHED';
+    images?: string[];
   }) => postJson<{ property: { id: string; status: string } }>('/provider/properties', body),
   /** An offer a shop sends waits for the desk; this is the one click that accepts it. */
   approveOffer: (scope: 'admin' | 'provider', id: string) =>
@@ -858,6 +937,7 @@ export const api = {
     quantity: number;
     fulfillmentType: 'PICKUP' | 'DELIVERY';
     note?: string;
+    couponCode?: string;
     address?: { line1: string; area: string; city: string; notes?: string; phone: string };
   }, attemptKey?: string) =>
     postJson<{ order: { id: string; reference: string; status: string; subtotal: string; deliveryFee: string; total: string } }>('/me/orders', body, attemptKey),
@@ -876,6 +956,11 @@ export const api = {
         available: boolean;
       }>;
     }>('/me/favorites'),
+  myReviews: () =>
+    catalogRequest<{
+      waiting: Array<{ targetType: string; targetId: string; label: string }>;
+      written: Array<{ id: string; targetType: string; targetId: string; rating: number; comment: string | null; status: string; createdAt: string }>;
+    }>('/me/reviews'),
   writeReview: (targetType: string, targetId: string, rating: number, comment?: string) =>
     catalogRequest<{ review: { id: string; rating: number } }>('/me/reviews', {
       method: 'POST',
@@ -891,6 +976,18 @@ export const api = {
   removeFavorite: (targetType: string, targetId: string) =>
     catalogRequest<{ removed: number }>(`/me/favorites/${targetType}/${targetId}`, { method: 'DELETE' }),
   notifications: () => catalogRequest<{ unread: number; notifications: NotificationRow[] }>('/me/notifications'),
+  /* The study-place discount card: issued once per place and kept. */
+  studyPass: (spotId: string) =>
+    postJson<{
+      pass: { code: string; percent: number; createdAt: string; spot: { id: string; name: string; nameEn: string | null; area: string; price: string | null } };
+      reused: boolean;
+    }>('/me/study-passes', { spotId }),
+  wallet: () =>
+    catalogRequest<{
+      balance: number;
+      currency: string;
+      entries: Array<{ id: string; amount: number; reason: string; reference: string | null; note: string | null; noteEn: string | null; createdAt: string }>;
+    }>('/me/wallet'),
   markRead: (body: { id?: string; all?: boolean }) => postJson<{ marked: number }>('/me/notifications/read', body),
   profile: () => catalogRequest<{ profile: MyProfile }>('/me/profile'),
   updateProfile: (body: {
@@ -900,6 +997,7 @@ export const api = {
     faculty?: string;
     academicYear?: string;
     city?: string;
+    gender?: 'MALE' | 'FEMALE';
   }) =>
     catalogRequest<{ profile: { id: string; fullName: string; preferredLocale: string } }>('/me/profile', {
       method: 'PATCH',
@@ -1027,8 +1125,12 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
-  publishTrip: (tripId: string) =>
+  driverTrips: () => catalogRequest<{ trips: DriverTripRow[] }>('/provider/trips'),
+  cancelTrip: (tripId: string, reason: string) =>
+    postJson<{ trip: { id: string; status: string }; notified: number }>(`/provider/trips/${tripId}/cancel`, { reason }),
+  publishTrip: (tripId: string, options?: { confirmHighPrice?: boolean }) =>
     catalogRequest<{ trip: { id: string; status: string } }>(`/provider/trips/${tripId}/publish`, {
+      ...(options?.confirmHighPrice ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmHighPrice: true }) } : {}),
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',
@@ -1087,6 +1189,27 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
+
+  /** The conversation between a student and a shop. */
+  offerThreads: () => catalogRequest<{ threads: OfferThreadView[] }>('/me/offer-threads'),
+  offerThread: (id: string) =>
+    catalogRequest<{ thread: OfferThreadView; messages: Array<{ id: string; mine: boolean; body: string; createdAt: string }> }>(
+      `/me/offer-threads/${id}`,
+    ),
+  startOfferThread: (offerId: string, body: string) =>
+    postJson<{ thread: OfferThreadView }>('/me/offer-threads', { offerId, body }),
+  sendOfferMessage: (id: string, body: string) =>
+    postJson<{ message: { id: string; mine: boolean; body: string } }>(`/me/offer-threads/${id}/messages`, { body }),
+
+  /** The conversation between a student and a driver. */
+  tripThreads: () => catalogRequest<{ threads: TripThreadView[] }>('/me/trip-threads'),
+  tripThread: (id: string) =>
+    catalogRequest<{ thread: TripThreadView; messages: Array<{ id: string; mine: boolean; body: string; createdAt: string }> }>(
+      `/me/trip-threads/${id}`,
+    ),
+  startTripThread: (tripId: string, body: string) => postJson<{ thread: TripThreadView }>('/me/trip-threads', { tripId, body }),
+  sendTripMessage: (id: string, body: string) =>
+    postJson<{ message: { id: string; mine: boolean; body: string } }>(`/me/trip-threads/${id}/messages`, { body }),
   myOptions: () => catalogRequest<{ requests: StudentOptionRow[] }>('/me/options'),
   askOption: (body: { kind: 'CAR' | 'HOUSING' | 'PLACE'; note: string; placeName?: string; area?: string }) =>
     postJson<{ request: StudentOptionRow }>('/me/options', body),
@@ -1141,6 +1264,13 @@ export const api = {
     postJson<{ user: AdminUserRow }>(`/admin/users/${id}/suspend`, { reason }),
   reactivateUser: (id: string) => postJson<{ user: AdminUserRow }>(`/admin/users/${id}/reactivate`, {}),
   /** A colleague's lost phone: clears their second factor, with the reason on record. */
+  /* A support session: a separate, audited session on the person's account. */
+  /* The number the owner shows to students, and whether it shows at all. */
+  ownerContact: () => catalogRequest<{ contact: { whatsapp: string | null; visible: boolean } }>('/provider/properties/contact'),
+  setOwnerContact: (body: { whatsapp: string | null; visible: boolean }) =>
+    putJson<{ contact: { whatsapp: string | null; visible: boolean } }>('/provider/properties/contact', body),
+  impersonateUser: (userId: string, reason: string) =>
+    postJson<{ impersonating: boolean; userId: string; name: string; role: string }>('/admin/impersonate', { userId, reason }),
   resetUserMfa: (id: string, reason: string) => postJson<{ reset: boolean }>(`/admin/users/${id}/mfa-reset`, { reason }),
   changeUserRole: (id: string, role: string) => postJson<{ user: AdminUserRow }>(`/admin/users/${id}/role`, { role }),
   /** The recording as bytes: an <audio> tag cannot carry the session cross-origin. */

@@ -16,3 +16,22 @@ export function localized(
   if (ar && !ARABIC.test(ar)) return ar;
   return '—';
 }
+
+/**
+ * A name, not a sentence.
+ *
+ * A shop called «قهوة بون» has one name. The English page used to print a dash
+ * for it, so two of thirty-two cards arrived with no title and a provider of
+ * "—" (owner, 25 Dec 2026). Names are kept as their owner wrote them; prose
+ * still follows `localized` above, which never switches language mid-sentence.
+ */
+export function localizedName(
+  ar: string | null | undefined,
+  en: string | null | undefined,
+  locale: string,
+): string {
+  const english = en?.trim() ? en : null;
+  const arabic = ar?.trim() ? ar : null;
+  if (locale === 'en') return english ?? arabic ?? '';
+  return arabic ?? english ?? '';
+}

@@ -24,6 +24,8 @@ const CatalogPage = lazy(() => import('../pages/public/CatalogPage').then((m) =>
 const Information = lazy(() => import('../pages/public/Information').then((m) => ({ default: m.Information })));
 const SearchPage = lazy(() => import('../pages/public/SearchPage').then((m) => ({ default: m.SearchPage })));
 const AssistantPage = lazy(() => import('../pages/public/AssistantPage').then((m) => ({ default: m.AssistantPage })));
+const StudyPassPage = lazy(() => import('../pages/public/StudyPassPage').then((m) => ({ default: m.StudyPassPage })));
+const PassCheckPage = lazy(() => import('../pages/public/PassCheckPage').then((m) => ({ default: m.PassCheckPage })));
 const NotificationsPage = lazy(() => import('../pages/app/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const SettingsPage = lazy(() => import('../pages/app/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const ComplaintsPage = lazy(() => import('../pages/app/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage })));
@@ -40,6 +42,10 @@ const StudentProfilePage = lazy(() => import('../pages/dashboard/StudentProfileP
 const MfaPromptHost = lazy(() => import('../pages/dashboard/SecondFactor').then((m) => ({ default: m.MfaPromptHost })));
 const JoinPage = lazy(() => import('../pages/public/JoinPage').then((m) => ({ default: m.JoinPage })));
 const DriverDashboardPage = lazy(() => import('../pages/dashboard/DriverDashboardPage').then((m) => ({ default: m.DriverDashboardPage })));
+const DriverRidesPage = lazy(() => import('../pages/dashboard/DriverRidesPage').then((m) => ({ default: m.DriverRidesPage })));
+const StudentReviewsPage = lazy(() => import('../pages/dashboard/StudentReviewsPage').then((m) => ({ default: m.StudentReviewsPage })));
+const StudentMessagesPage = lazy(() => import('../pages/dashboard/StudentMessagesPage').then((m) => ({ default: m.StudentMessagesPage })));
+const DriverMessagesPage = lazy(() => import('../pages/dashboard/DriverMessagesPage').then((m) => ({ default: m.DriverMessagesPage })));
 const PropertyDashboardPage = lazy(() => import('../pages/dashboard/PropertyDashboardPage').then((m) => ({ default: m.PropertyDashboardPage })));
 const RestaurantDashboardPage = lazy(() => import('../pages/dashboard/RestaurantDashboardPage').then((m) => ({ default: m.RestaurantDashboardPage })));
 const AdminOverviewPage = lazy(() => import('../pages/admin/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage })));
@@ -127,13 +133,17 @@ export function App() {
           <Route path="/dashboard/student/profile" element={<RequireRole role="STUDENT"><StudentProfilePage /></RequireRole>} />
           {/* The dashboard's figures are doors: each one opens the rows it
               counted (owner, 23 Dec 2026). */}
-          {(['bookings','orders','discounts','places'] as const).map((kind) => (
+          {(['requests','bookings','orders','discounts','places'] as const).map((kind) => (
             <Route
               key={kind}
               path={`/dashboard/student/${kind}`}
               element={<RequireRole role="STUDENT"><StudentLedgerPage kind={kind} /></RequireRole>}
             />
           ))}
+          {/* Rides are the bookings ledger; anyone who types the older name
+              lands there instead of on a 404 (deploy review, 25 Dec 2026). */}
+          <Route path="/dashboard/student/verification" element={<Navigate to="/dashboard/verification" replace />} />
+          <Route path="/dashboard/student/rides" element={<Navigate to="/dashboard/student/bookings" replace />} />
           <Route path="/dashboard/student/saved" element={<RequireRole role="STUDENT"><SavedPage /></RequireRole>} />
           <Route path="/receipt/order/:id" element={<RequireRole role="STUDENT"><ReceiptPage kind="order" /></RequireRole>} />
           <Route path="/receipt/ride/:id" element={<RequireRole role="STUDENT"><ReceiptPage kind="ride" /></RequireRole>} />
@@ -144,6 +154,10 @@ export function App() {
           />
           <Route path="/dashboard/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/dashboard/driver" element={<RequireRole role="DRIVER"><DriverDashboardPage /></RequireRole>} />
+          <Route path="/dashboard/driver/rides" element={<RequireRole role="DRIVER"><DriverRidesPage /></RequireRole>} />
+          <Route path="/dashboard/driver/messages" element={<RequireRole role="DRIVER"><DriverMessagesPage /></RequireRole>} />
+          <Route path="/dashboard/student/reviews" element={<RequireRole role="STUDENT"><StudentReviewsPage /></RequireRole>} />
+          <Route path="/dashboard/student/messages" element={<RequireRole role="STUDENT"><StudentMessagesPage /></RequireRole>} />
           <Route path="/dashboard/property" element={<RequireRole role="PROPERTY_OWNER"><PropertyDashboardPage /></RequireRole>} />
           <Route path="/dashboard/restaurant" element={<RequireRole role="RESTAURANT_OWNER"><RestaurantDashboardPage /></RequireRole>} />
           <Route path="/dashboard" element={<DashboardHome />} />
@@ -152,7 +166,7 @@ export function App() {
           <Route
             path="/dashboard/verification"
             element={
-              <RequireAnyRole roles={['DRIVER', 'PROPERTY_OWNER', 'RESTAURANT_OWNER']}>
+              <RequireAnyRole roles={['STUDENT', 'DRIVER', 'PROPERTY_OWNER', 'RESTAURANT_OWNER']}>
                 <VerificationPage />
               </RequireAnyRole>
             }
@@ -169,6 +183,11 @@ export function App() {
             <Route key={page} path={`/${page}`} element={<PublicShell><Information page={page}/></PublicShell>} />,
           )}
           <Route path="/cafes" element={<PublicShell><CafesPage /></PublicShell>} />
+          {/* The study-place discount card: a screen to show at the counter, not
+              a booking (owner, 25 Dec 2026). */}
+          <Route path="/study-spots/:id/pass" element={<PublicShell><StudyPassPage /></PublicShell>} />
+          {/* The counter scans the card and lands here. */}
+          <Route path="/pass/check" element={<PublicShell><PassCheckPage /></PublicShell>} />
           <Route path="/login" element={<SignInPage />} />
           {/* People type these. A "Page not found" where a sign-in belongs is a
               dead end for anyone who guessed the address (review, 22 Dec 2026). */}

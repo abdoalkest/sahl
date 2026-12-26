@@ -423,89 +423,94 @@ export function HomeV6() {
         </div>
       </section>
 
+      {/* An empty rail under a heading is a page telling a visitor the
+              platform is empty. The section appears only when there is
+              something in it (deploy review, 25 Dec 2026). */}
+      {((collections?.properties?.length ?? 0) + (collections?.trips?.length ?? 0)) > 0 && (
       <section className="s6__section s6__section--paper">
-        <div className="s6__container">
-          <div className="s6__sectionhead">
-            <p className="s6__eyebrow">{L('من المنصة', 'From the platform')}</p>
-            <h2 className="s6__sectiontitle" data-reveal>
-              {L('اللي منشور النهاردة', 'What is published today')}
-            </h2>
-            <p className="s6__sectionline" data-reveal style={{ ['--d' as string]: '60ms' }}>
-              {L(
-                'الصفوف اللي تحت اتسجلت للتجربة على قاعدة البيانات أثناء التجهيز، مش حجوزات حقيقية.',
-                'The rows below were recorded as test data on the database while the platform is being built. They are not real bookings.',
+          <div className="s6__container">
+            <div className="s6__sectionhead">
+              <p className="s6__eyebrow">{L('من المنصة', 'From the platform')}</p>
+              <h2 className="s6__sectiontitle" data-reveal>
+                {L('اللي منشور النهاردة', 'What is published today')}
+              </h2>
+              <p className="s6__sectionline" data-reveal style={{ ['--d' as string]: '60ms' }}>
+                {L(
+                  'الصفوف اللي تحت اتسجلت للتجربة على قاعدة البيانات أثناء التجهيز، مش حجوزات حقيقية.',
+                  'The rows below were recorded as test data on the database while the platform is being built. They are not real bookings.',
+                )}
+              </p>
+            </div>
+
+            <div className="s6__rail">
+              {collections && collections.properties.length > 0 ? (
+                collections.properties.slice(0, 4).map((property, index) => (
+                  <Link className="s6__card" to={`/housing/${property.id}`} key={property.id} data-reveal style={{ ['--d' as string]: `${index * 50}ms` }}>
+                    <span className="s6__cardbody">
+                      <span className="s6__cardtype">{L('سكن', 'Housing')}</span>
+                      <span className="s6__cardtitle">{locale === 'en' && property.titleEn ? property.titleEn : property.title}</span>
+                      <span className="s6__cardprovider">{property.area ? placeLabel(property.area, locale) : L('طنطا', 'Tanta')}</span>
+                      <span className="s6__cardmeta">
+                        <span className="s6__cardprice">{formatMoney(property.monthlyRent, locale)}</span>
+                        <span>{L('في الشهر', 'per month')}</span>
+                        <span className="s6__dot">
+                          {property.rooms} {property.rooms === 1 ? L('غرفة', 'room') : L('غرف', 'rooms')}
+                        </span>
+                      </span>
+                    </span>
+                  </Link>
+                ))
+              ) : (
+                /* The counter above already says how many are published; an empty
+                   rail here is a short list, not an empty platform. */
+                <p className="s6__sectionline">
+                  {counts.housing && counts.housing > 0
+                    ? L('الوحدات معروضة في صفحة السكن.', 'The units are on the housing page.')
+                    : L('مفيش وحدات منشورة دلوقتي.', 'Nothing published right now.')}
+                </p>
               )}
-            </p>
-          </div>
+            </div>
 
-          <div className="s6__rail">
-            {collections && collections.properties.length > 0 ? (
-              collections.properties.slice(0, 4).map((property, index) => (
-                <Link className="s6__card" to={`/housing/${property.id}`} key={property.id} data-reveal style={{ ['--d' as string]: `${index * 50}ms` }}>
-                  <span className="s6__cardbody">
-                    <span className="s6__cardtype">{L('سكن', 'Housing')}</span>
-                    <span className="s6__cardtitle">{locale === 'en' && property.titleEn ? property.titleEn : property.title}</span>
-                    <span className="s6__cardprovider">{property.area ? placeLabel(property.area, locale) : L('طنطا', 'Tanta')}</span>
-                    <span className="s6__cardmeta">
-                      <span className="s6__cardprice">{formatMoney(property.monthlyRent, locale)}</span>
-                      <span>{L('في الشهر', 'per month')}</span>
-                      <span className="s6__dot">
-                        {property.rooms} {property.rooms === 1 ? L('غرفة', 'room') : L('غرف', 'rooms')}
+            <div className="s6__rail" style={{ marginTop: 'var(--s6-4)' }}>
+              {collections && collections.trips.length > 0 ? (
+                collections.trips.slice(0, 4).map((trip, index) => (
+                  <Link className="s6__card" to={`/transport/${trip.id}`} key={trip.id} data-reveal style={{ ['--d' as string]: `${index * 50}ms` }}>
+                    <span className="s6__cardbody">
+                      <span className="s6__cardtype">{L('رحلة', 'Ride')}</span>
+                      <span className="s6__cardtitle">
+                        {placeLabel(trip.originLabel, locale)} {locale === 'ar' ? '←' : '→'} {placeLabel(trip.destinationLabel, locale)}
+                      </span>
+                      <span className="s6__cardprovider">{localized(trip.driverName, trip.driverNameEn, locale)}</span>
+                      <span className="s6__cardmeta">
+                        <span className="s6__cardprice">{formatMoney(trip.seatPrice, locale)}</span>
+                        <span>{L('للمقعد', 'per seat')}</span>
+                        <span className="s6__dot">
+                          {trip.seatsAvailable} {L('مقعد', 'seats')}
+                        </span>
                       </span>
                     </span>
-                  </span>
-                </Link>
-              ))
-            ) : (
-              /* The counter above already says how many are published; an empty
-                 rail here is a short list, not an empty platform. */
-              <p className="s6__sectionline">
-                {counts.housing && counts.housing > 0
-                  ? L('الوحدات معروضة في صفحة السكن.', 'The units are on the housing page.')
-                  : L('مفيش وحدات منشورة دلوقتي.', 'Nothing published right now.')}
-              </p>
-            )}
-          </div>
+                  </Link>
+                ))
+              ) : (
+                <p className="s6__sectionline">
+                  {counts.rides && counts.rides > 0
+                    ? L('الرحلات معروضة في صفحة المواصلات.', 'The rides are on the transport page.')
+                    : L('مفيش رحلات منشورة دلوقتي.', 'Nothing published right now.')}
+                </p>
+              )}
+            </div>
 
-          <div className="s6__rail" style={{ marginTop: 'var(--s6-4)' }}>
-            {collections && collections.trips.length > 0 ? (
-              collections.trips.slice(0, 4).map((trip, index) => (
-                <Link className="s6__card" to={`/transport/${trip.id}`} key={trip.id} data-reveal style={{ ['--d' as string]: `${index * 50}ms` }}>
-                  <span className="s6__cardbody">
-                    <span className="s6__cardtype">{L('رحلة', 'Ride')}</span>
-                    <span className="s6__cardtitle">
-                      {placeLabel(trip.originLabel, locale)} {locale === 'ar' ? '←' : '→'} {placeLabel(trip.destinationLabel, locale)}
-                    </span>
-                    <span className="s6__cardprovider">{localized(trip.driverName, trip.driverNameEn, locale)}</span>
-                    <span className="s6__cardmeta">
-                      <span className="s6__cardprice">{formatMoney(trip.seatPrice, locale)}</span>
-                      <span>{L('للمقعد', 'per seat')}</span>
-                      <span className="s6__dot">
-                        {trip.seatsAvailable} {L('مقعد', 'seats')}
-                      </span>
-                    </span>
-                  </span>
-                </Link>
-              ))
-            ) : (
-              <p className="s6__sectionline">
-                {counts.rides && counts.rides > 0
-                  ? L('الرحلات معروضة في صفحة المواصلات.', 'The rides are on the transport page.')
-                  : L('مفيش رحلات منشورة دلوقتي.', 'Nothing published right now.')}
-              </p>
-            )}
+            <div className="s6__sectionfoot">
+              <Link className="s6__textlink" to="/housing">
+                {L('افتح السكن', 'Open housing')}
+              </Link>
+              <Link className="s6__textlink" to="/transport">
+                {L('افتح الرحلات', 'Open rides')}
+              </Link>
+            </div>
           </div>
-
-          <div className="s6__sectionfoot">
-            <Link className="s6__textlink" to="/housing">
-              {L('افتح السكن', 'Open housing')}
-            </Link>
-            <Link className="s6__textlink" to="/transport">
-              {L('افتح الرحلات', 'Open rides')}
-            </Link>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <section className="s6__section">
         <div className="s6__container">

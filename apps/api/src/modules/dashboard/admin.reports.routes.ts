@@ -214,7 +214,9 @@ function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
 
 const couponInput = z.object({
   code: z.string().trim().min(3).max(24).regex(/^[A-Za-z0-9-]+$/, 'Letters, numbers and dashes only.'),
-  percent: z.coerce.number().int().min(1).max(90),
+  /* A student discount, not a giveaway: the desk caps it between a token
+     five percent and a third off (owner, 25 Dec 2026). */
+  percent: z.coerce.number().int().min(15).max(35),
   maxUses: z.coerce.number().int().min(1).max(100000).optional(),
   minSubtotal: z.coerce.number().min(0).max(100000).optional(),
   expiresAt: z.string().datetime({ offset: true }).optional(),

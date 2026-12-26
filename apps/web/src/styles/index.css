@@ -12,6 +12,7 @@
 @import './ops.css';
 @import './v6-app.css';
 @import './nav-underline.css';
+@import './type-rhythm.css';
 
 /* The last resort: what the page shows when a render threw. It has to stand on
    its own — no layout shell, no fonts beyond what index.css already loads. */
@@ -805,6 +806,10 @@
 .ledger__rowtitle { margin: 0; font-size: 0.98rem; font-weight: 600; }
 .ledger__rowmeta { margin: 4px 0 0; font-size: 0.8rem; color: var(--grey, #6b6b63); }
 .ledger__rowstatus { margin: 6px 0 0; font-size: 0.78rem; color: var(--green-700, #15583f); }
+.ledger__rowkind {
+  display: inline-block; margin-inline-end: 6px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(15, 92, 66, 0.09); color: #15583f; font-size: 0.72rem; font-weight: 600;
+}
 .ledger__rowstatus[data-status='CANCELLED'], .ledger__rowstatus[data-status='CANCELLED_BY_STUDENT'],
 .ledger__rowstatus[data-status='CANCELLED_BY_DRIVER'], .ledger__rowstatus[data-status='REJECTED'],
 .ledger__rowstatus[data-status='DECLINED'], .ledger__rowstatus[data-status='NO_SHOW'] { color: #8a5a2b; }
@@ -974,6 +979,12 @@
 .statement__period { display: flex; gap: 6px; align-items: center; font-size: 0.82rem; }
 /* The waiting line was clipped to its first word on a phone: the note is a
    sentence, so it wraps instead of being cut (owner, 23 Dec 2026). */
+/* The coupon line in a checkout: a field and its button on one row, and the
+   answer under them in the page's own language. */
+.booking__coupon { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.booking__coupon > *:first-child { flex: 1 1 160px; }
+.booking__couponok { margin: 0; font-size: 0.85rem; color: var(--green-700, #15583f); }
+
 .statement__note { margin: 0; font-size: 0.85rem; color: var(--grey, #6b6b6b); white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.7; }
 .statement .sahl-datefield { gap: 4px; }
 .statement .sahl-datefield__row select { min-block-size: 40px; border-radius: 10px; border: 1px solid var(--line, #d8d2c6); background: transparent; color: inherit; font: inherit; padding-inline: 8px; }
@@ -1029,3 +1040,284 @@
 .rqueue__card li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 0.82rem; }
 .rqueue__card button, .rqueue__card a { min-block-size: 40px; display: inline-flex; align-items: center; padding-inline: 12px; border-radius: 10px; border: 1px solid var(--line, #d8d2c6); background: transparent; color: inherit; font: inherit; cursor: pointer; text-decoration: none; }
 .rqueue__empty { margin: 0; font-size: 0.82rem; color: var(--grey, #6b6b63); }
+
+/* A visible way out of a booking, next to the row's own menu. */
+.ledger__quickcancel { min-block-size: 36px; padding-inline: 10px; border-radius: 999px; border: 1px solid var(--line, #d8d2c6); background: transparent; color: var(--danger, #a3201a); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.ledger__quickcancel:hover { background: #fdf3f2; }
+
+/* Price and the way in, at the top of a listing (review, 23 Dec 2026). */
+.detail-bookbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  margin-block-start: 12px; padding: 12px 14px; border: 1px solid var(--day-line, #e2ddd2);
+  border-radius: 14px; background: #fbf9f4;
+}
+.detail-bookbar__price { margin: 0; font-weight: 700; font-size: 1.1rem; display: flex; align-items: baseline; gap: 6px; }
+.detail-bookbar__unit { font-weight: 500; font-size: 0.8rem; color: var(--ink-500, #6b6558); }
+.detail-bookbar__note { margin: 0; flex: 1 1 200px; font-size: 0.86rem; color: var(--ink-600, #4f4a3f); }
+.detail-bookbar__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 520px) {
+  .detail-bookbar { position: sticky; inset-block-start: 0; z-index: 6; }
+  .detail-bookbar__actions { inline-size: 100%; }
+  .detail-bookbar__actions > * { flex: 1 1 auto; }
+}
+
+/* The filter a list of twenty-nine notices needed (review, 23 Dec 2026). */
+.notif__filters { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 14px; }
+.notif__chip {
+  min-block-size: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--day-line, #d8d2c6);
+  background: #fff; color: inherit; font-size: 0.82rem; cursor: pointer;
+}
+.notif__chip.is-on { background: #0f5c42; border-color: #0f5c42; color: #fff; }
+.notif__item { list-style: none; }
+.notif__day { margin: 16px 0 6px; font-size: 0.78rem; font-weight: 700; color: var(--ink-500, #6b6558); }
+.notif__item .notif__row { display: flex; }
+
+/* A receipt that shows its arithmetic (review, 23 Dec 2026). */
+.receipt__sum { display: grid; gap: 6px; margin: 12px 0; font-size: 0.9rem; }
+.receipt__sum > div { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-600, #4f4a3f); }
+.receipt__sum dt, .receipt__sum dd { margin: 0; }
+
+/* The three ways to reach a provider, and the note that says who carries a late
+   order (owner, 25 Dec 2026). */
+.contact { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px; }
+.contact__btn {
+  display: inline-flex; align-items: center; gap: 7px; min-block-size: 44px;
+  padding: 9px 15px; border-radius: 999px; border: 1px solid var(--day-line, #d8d2c6);
+  background: #fff; color: inherit; font-size: 0.88rem; font-weight: 600;
+  text-decoration: none; cursor: pointer;
+}
+.contact__btn--wa { background: #25d366; border-color: #25d366; color: #0b3d24; }
+.contact__btn--chat { background: #0f5c42; border-color: #0f5c42; color: #fff; }
+.contact__none { margin: 12px 0; font-size: 0.85rem; color: var(--ink-500, #6b6558); }
+.detail-note {
+  margin: 10px 0 0; padding: 10px 12px; border-radius: 12px;
+  background: #fbf6ea; color: #6a5326; font-size: 0.82rem; line-height: 1.6;
+}
+
+/* The study-place discount card (owner, 25 Dec 2026). */
+.pass-cta { display: grid; gap: 10px; margin-block: 14px; padding: 14px; border-radius: 14px; background: #f3f7f4; }
+.pass-cta p { margin: 0; font-size: 0.86rem; color: var(--ink-600, #4f4a3f); line-height: 1.6; }
+.pass-page { display: grid; gap: 18px; justify-items: center; }
+.pass-card {
+  inline-size: min(100%, 360px); display: grid; gap: 6px; justify-items: center; text-align: center;
+  padding: 22px 20px 18px; border-radius: 22px; background: #06372a; color: #f6f3ea;
+  box-shadow: 0 18px 40px rgb(6 55 42 / 0.25);
+}
+.pass-card__brand { margin: 0; font-size: 0.78rem; letter-spacing: 0.2em; color: #9fd6bf; }
+.pass-card__kind { margin: 0; font-size: 0.8rem; color: #cfe6db; }
+.pass-card__title { margin: 6px 0 0; font-size: 1.3rem; color: #f6f3ea; }
+.pass-card__area { margin: 0; font-size: 0.82rem; color: #cfe6db; }
+.pass-card__percent { margin: 10px 0 0; font-size: 2.6rem; font-weight: 800; color: #fff; line-height: 1; }
+.pass-card__off { margin: 0; font-size: 0.85rem; color: #cfe6db; }
+.pass-card__price { margin: 8px 0 0; font-size: 0.88rem; color: #eaf5ef; }
+.pass-card__code {
+  margin-block-start: 10px; padding: 8px 14px; border-radius: 10px; background: #ffffff14;
+  font-family: ui-monospace, monospace; font-size: 1rem; letter-spacing: 0.08em; color: #fff;
+}
+.pass-card__qr { inline-size: 180px; block-size: 180px; border-radius: 12px; background: #fff; padding: 6px; }
+.pass-card__foot { margin: 4px 0 0; font-size: 0.76rem; color: #cfe6db; line-height: 1.6; }
+.pass-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.pass-actions__back { font-size: 0.88rem; color: var(--green-700, #15583f); }
+@media print {
+  .day__top, .sahl-footer, .pass-actions { display: none !important; }
+  .pass-card { box-shadow: none; }
+}
+
+/* How complete the profile is, and what is left (owner, 25 Dec 2026). */
+.profile__complete { margin-block: 14px; padding: 14px; border-radius: 14px; border: 1px solid var(--day-line, #e2ddd2); background: #fbf9f4; display: grid; gap: 8px; }
+.profile__completehead { display: flex; align-items: baseline; gap: 8px; }
+.profile__completehead b { font-size: 1.35rem; color: #0f5c42; }
+.profile__completehead span { font-size: 0.84rem; color: var(--ink-600, #4f4a3f); }
+/* The bar was called profile__bar, which is also the name of the sticky top
+   nav further down the stylesheet: the nav's rules won and the bar drew as an
+   empty white strip at 80% (owner, 25 Dec 2026). Its own name now. */
+.profile__progress { block-size: 8px; border-radius: 999px; background: #e6e1d6; overflow: hidden; }
+.profile__progress > span { display: block; block-size: 100%; border-radius: 999px; background: #0f5c42; }
+.profile__todo { margin: 0; padding-inline-start: 18px; font-size: 0.84rem; color: #6a5326; }
+.profile__todo a { color: #15583f; text-decoration: underline; }
+.profile__done { margin: 0; font-size: 0.84rem; color: #15583f; }
+.profile__verify { justify-self: start; font-size: 0.85rem; font-weight: 700; color: #0f5c42; }
+
+/* A price that is out of line with the market, said on the listing itself. */
+.price-warn { margin-block: 14px; padding: 12px 14px; border-radius: 14px; background: #fdf1e7; border: 1px solid #f0d6c1; display: grid; gap: 6px; }
+.price-warn__title { margin: 0; font-weight: 700; color: #8a4a12; font-size: 0.92rem; }
+.price-warn__body { margin: 0; font-size: 0.84rem; color: #6a4a2c; line-height: 1.6; }
+.price-warn__alt { font-size: 0.85rem; font-weight: 700; color: #15583f; text-decoration: underline; }
+
+/* The conversation with a shop, under the price on the offer's page. */
+.offer-chat { margin-block: 14px; padding: 14px; border: 1px solid var(--day-line, #e2ddd2); border-radius: 14px; background: #fbf9f4; display: grid; gap: 10px; }
+.offer-chat__title { margin: 0; font-size: 1rem; color: #0f5c42; }
+.offer-chat__who { font-weight: 400; color: var(--ink-600, #4f4a3f); }
+.offer-chat__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-block-size: 220px; overflow-y: auto; }
+.offer-chat__list li { padding: 8px 10px; border-radius: 12px; background: #fff; font-size: 0.9rem; line-height: 1.6; max-inline-size: 85%; }
+.offer-chat__list li.is-mine { background: #e8f2ec; margin-inline-start: auto; }
+.offer-chat__form { display: flex; gap: 8px; }
+.offer-chat__form input { flex: 1 1 auto; min-inline-size: 0; padding: 10px 12px; border: 1px solid #d8d2c4; border-radius: 10px; font: inherit; }
+.offer-chat__note { margin: 0; font-size: 0.82rem; color: #7d2220; }
+
+/* The space the sign-in buttons take, while the session is still being read. */
+.sahl-header__authwait { display: inline-block; inline-size: 84px; block-size: 32px; border-radius: 10px; background: #eef0ec; }
+
+/* The counter's screen for a study discount card. */
+.passcheck { max-inline-size: 420px; margin: 40px auto; padding: 0 18px; display: grid; gap: 14px; text-align: center; }
+.passcheck h1 { margin: 0; font-size: 1.3rem; color: #0f5c42; }
+.passcheck__card { padding: 22px; border-radius: 18px; display: grid; gap: 8px; border: 1px solid #e2ddd2; }
+.passcheck__card.is-ok { background: #eaf4ee; border-color: #bcdcc8; }
+.passcheck__card.is-used { background: #fbeceb; border-color: #e6bdb9; }
+.passcheck__state { margin: 0; font-weight: 700; font-size: 1.1rem; }
+.passcheck__percent { margin: 0; font-size: 2rem; font-weight: 800; color: #0f5c42; }
+.passcheck__meta { margin: 0; font-size: 0.9rem; color: #4f4a3f; }
+.passcheck__code { margin: 0; font-family: var(--font-mono, monospace); letter-spacing: 0.08em; color: #4f4a3f; }
+.passcheck__bad { color: #7d2220; font-weight: 600; }
+
+/* The plate under the car photo is masked in the text, so the picture must not
+   show it either: a soft band over the lower part of the frame, with the words
+   that say so (owner, 25 Dec 2026). */
+.detail-gallery__main { position: relative; }
+.detail-gallery__plate {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 26%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(to top, rgba(12, 32, 24, 0.82), rgba(12, 32, 24, 0.12));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.detail-gallery__plate > span {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f7f4ee;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(12, 32, 24, 0.55);
+  border: 1px solid rgba(247, 244, 238, 0.35);
+}
+
+/* A warning that reads like a warning: the deposit note on a flat is the one
+   line a student must not skim past (owner, 25 Dec 2026). */
+.detail-note--warn {
+  border-inline-start: 3px solid #a8410f;
+  background: color-mix(in srgb, #a8410f 8%, transparent);
+  color: #5d2506;
+  font-weight: 600;
+}
+
+/* Share and SOS under a ride: two buttons a thumb finds without looking. */
+.ride-safety { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.6rem; }
+.ride-safety__btn {
+  flex: 1 1 45%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(21, 88, 63, 0.28);
+  background: #fff;
+  color: #15583f;
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.ride-safety__btn--sos { border-color: #a8331f; color: #a8331f; background: color-mix(in srgb, #a8331f 7%, #fff); }
+.ride-safety__btn--sos b { letter-spacing: 0.06em; }
+
+/* The sex field is a choice, not a text box: it takes the same border, height
+   and corners as the inputs beside it, and its arrow is ours rather than the
+   browser's grey square (owner, 25 Dec 2026). */
+.profile__field select {
+  border: 1px solid var(--color-border, #d9d4c9);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 0.92rem;
+  background-color: #fff;
+  color: var(--color-text, #1f1d18);
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9' fill='none'%3E%3Cpath d='M1 1.5 7 7.5l6-6' stroke='%2315583f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 12px center;
+  padding-inline-start: 34px;
+  inline-size: 100%;
+  min-block-size: 40px;
+}
+.profile__field select:focus-visible { outline: 2px solid #15583f; outline-offset: 1px; }
+
+/* The balance is the one number a student opens this panel for: it is set like
+   a figure, not like a line of text (owner, 25 Dec 2026). */
+.wallet__head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; padding: 0.4rem 0 0.9rem; }
+.wallet__amount { margin: 0; font-size: 2.1rem; font-weight: 800; color: #15583f; letter-spacing: -0.01em; }
+.wallet__label { margin: 0; font-size: 0.86rem; color: #6b6459; }
+.wallet__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.wallet__row {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.8rem;
+  padding: 0.7rem 0.85rem; border: 1px solid rgba(21, 88, 63, 0.14); border-radius: 12px; background: #fff;
+}
+.wallet__what { margin: 0; font-weight: 700; font-size: 0.92rem; }
+.wallet__meta { margin: 0; font-size: 0.78rem; color: #6b6459; }
+.wallet__in { color: #15583f; }
+.wallet__out { color: #a8331f; }
+
+/* The counter's box: one field, one button, big enough for a thumb. */
+.passcheck__form { display: grid; gap: 0.4rem; margin-block: 0.8rem 0.4rem; }
+.passcheck__form label { font-size: 0.85rem; color: #6b6459; }
+.passcheck__row { display: flex; gap: 0.5rem; }
+.passcheck__row input {
+  flex: 1;
+  border: 1px solid rgba(21, 88, 63, 0.28);
+  border-radius: 12px;
+  padding: 0.7rem 0.85rem;
+  font: inherit;
+  font-size: 1.05rem;
+  letter-spacing: 0.12em;
+  text-align: center;
+  background: #fff;
+}
+.passcheck__hint { color: #6b6459; font-size: 0.9rem; }
+
+/* Stars are tapped, not typed: big enough for a thumb, and the chosen ones are
+   filled (owner, 25 Dec 2026). */
+.rvw__form { display: grid; gap: 0.45rem; inline-size: min(320px, 100%); }
+.rvw__stars { display: flex; gap: 0.15rem; }
+.rvw__stars button {
+  border: 0; background: none; font-size: 1.6rem; line-height: 1; cursor: pointer; color: #d6d0c4; padding: 0 0.1rem;
+}
+.rvw__stars button.is-on { color: #c8891b; }
+.rvw__form input {
+  border: 1px solid rgba(21, 88, 63, 0.25); border-radius: 10px; padding: 0.55rem 0.7rem; font: inherit; font-size: 0.9rem;
+}
+.rvw__actions { display: flex; gap: 0.5rem; align-items: center; }
+
+/* An inbox is a list and a thread, not a wall of text. */
+.inbox { display: grid; gap: 0.9rem; }
+.inbox__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.inbox__item {
+  inline-size: 100%; text-align: start; display: grid; gap: 0.15rem;
+  padding: 0.65rem 0.8rem; border: 1px solid rgba(21, 88, 63, 0.16); border-radius: 12px; background: #fff; cursor: pointer;
+}
+.inbox__item.is-open { border-color: #15583f; background: color-mix(in srgb, #15583f 6%, #fff); }
+.inbox__who { font-weight: 700; font-size: 0.92rem; }
+.inbox__route { font-size: 0.84rem; color: #4f4a3f; }
+.inbox__when { font-size: 0.76rem; color: #6b6459; }
+.inbox__thread { border: 1px solid rgba(21, 88, 63, 0.16); border-radius: 14px; padding: 0.8rem; background: #fff; display: grid; gap: 0.6rem; }
+.inbox__threadhead { margin: 0; font-weight: 700; font-size: 0.9rem; color: #15583f; }
+
+/* Which kind of code the counter just read. */
+.passcheck__kind { margin: 0; font-size: 0.85rem; color: #4f4a3f; }
+
+/* The chat panel inside a listing card had the same default as the booking
+   form: a grid item with min-width:auto, so one long line pushed it to 432px
+   inside a 350px card and the right edge was cut (owner, 25 Dec 2026). */
+.offer-chat,
+.offer-chat > *,
+.trip-chat,
+.trip-chat > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.offer-chat__list li { overflow-wrap: anywhere; }
+.offer-chat__title { overflow-wrap: anywhere; }

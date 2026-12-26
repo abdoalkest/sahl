@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { getPrisma } from '../../db/prisma.js';
+import { publicName } from '../../lib/privacy.js';
 import { asyncHandler, HttpError, sendData } from '../../lib/http.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { notifyUser } from '../../lib/notify.js';
@@ -122,6 +123,68 @@ reviewsRouter.post(
   }),
 );
 
+/**
+ * What the student still owes a review for, and what they already wrote.
+ *
+ * The rule was "a review comes after a finished booking" and there was no page
+ * to write one on, so the rule had nothing to guard (owner, 25 Dec 2026).
+ */
+reviewsRouter.get(
+  '/me/reviews',
+  requireAuth,
+  requireRole('STUDENT', 'ADMIN'),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrisma();
+    if (!prisma) throw HttpError.databaseNotConfigured();
+    const studentId = req.auth!.userId;
+    const written = await prisma.review.findMany({
+      where: { authorId: studentId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: { id: true, targetType: true, targetId: true, rating: true, comment: true, status: true, createdAt: true },
+    });
+    const done = new Set(written.map((row) => `${row.targetType}:${row.targetId}`));
+
+    const [rides, orders, stays] = await Promise.all([
+      prisma.rideBooking.findMany({
+        where: { studentId, status: 'COMPLETED' },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { tripId: true, trip: { select: { originLabel: true, destinationLabel: true } } },
+      }),
+      prisma.order.findMany({
+        where: { studentId, status: 'COMPLETED' },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { restaurantId: true, restaurant: { select: { name: true } } },
+      }),
+      prisma.housingRequest.findMany({
+        where: { studentId, status: 'COMPLETED' },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { propertyId: true, property: { select: { title: true } } },
+      }),
+    ]);
+
+    const waiting = [
+      ...rides
+        .filter((row) => !done.has(`TRIP:${row.tripId}`))
+        .map((row) => ({ targetType: 'TRIP', targetId: row.tripId, label: `${row.trip.originLabel} ← ${row.trip.destinationLabel}` })),
+      ...orders
+        .filter((row) => !done.has(`RESTAURANT:${row.restaurantId}`))
+        .map((row) => ({ targetType: 'RESTAURANT', targetId: row.restaurantId, label: row.restaurant.name })),
+      ...stays
+        .filter((row) => !done.has(`PROPERTY:${row.propertyId}`))
+        .map((row) => ({ targetType: 'PROPERTY', targetId: row.propertyId, label: row.property.title })),
+    ].slice(0, 10);
+
+    sendData(res, {
+      waiting,
+      written: written.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+    });
+  }),
+);
+
 /** Whether the signed-in student has earned a review here yet, and whether he
  *  already wrote one. The page asks before it shows the form, so nobody taps a
  *  button that only ever answers 403. */
@@ -197,7 +260,7 @@ publicReviewsRouter.get(
           id: row.id,
           rating: row.rating,
           comment: row.comment,
-          author: row.author.fullName,
+          author: publicName(row.author.fullName),
           createdAt: row.createdAt.toISOString(),
         })),
         average: aggregate._avg.rating === null ? null : Number(aggregate._avg.rating.toFixed(2)),
@@ -226,7 +289,7 @@ publicReviewsRouter.get(
         id: row.id,
         rating: row.rating,
         comment: row.comment,
-        author: row.author.fullName,
+        author: publicName(row.author.fullName),
         createdAt: row.createdAt.toISOString(),
       })),
       average: aggregate._avg.rating === null ? null : Number(aggregate._avg.rating.toFixed(2)),
@@ -259,7 +322,7 @@ adminReviewsRouter.get(
         rating: row.rating,
         comment: row.comment,
         status: row.status,
-        author: row.author.fullName,
+        author: publicName(row.author.fullName),
         createdAt: row.createdAt.toISOString(),
       })),
     });
@@ -360,7 +423,7 @@ providerReviewsRouter.get(
         comment: row.comment,
         reply: row.reply,
         repliedAt: row.repliedAt?.toISOString() ?? null,
-        author: row.author.fullName,
+        author: publicName(row.author.fullName),
         createdAt: row.createdAt.toISOString(),
       })),
       unanswered: rows.filter((row) => !row.reply).length,

@@ -4,6 +4,7 @@ import { api, ApiRequestError } from '../../lib/api';
 import { useAuth } from '../../auth/AuthContext';
 import { useLocale } from '../../i18n/LocaleContext';
 import { Button, Input , DateField } from '../ui/primitives';
+import { fieldProblem } from '../../lib/fieldProblems';
 
 /**
  * What a student can do on a housing page beyond reading it: write on WhatsApp
@@ -85,14 +86,16 @@ export function HousingPanel({
       setViewing('sent');
     } catch (error) {
       setViewing('error');
+      const named = fieldProblem(error, ar);
       setProblem(
         error instanceof ApiRequestError && error.code === 'CONFLICT'
           ? ar
             ? 'فيه طلب مفتوح على الوحدة دي بالفعل.'
             : 'You already have an open request on this unit.'
-          : ar
-            ? 'مقدرناش نبعت الطلب. راجع البيانات وجرب تاني.'
-            : 'We could not send that. Check the details and try again.',
+          : named ??
+            (ar
+              ? 'مقدرناش نبعت الطلب. جرّب تاني.'
+              : 'We could not send that. Try again.'),
       );
     }
   }
@@ -118,6 +121,28 @@ export function HousingPanel({
     } catch {
       setChatState('error');
     }
+  }
+
+  /* The same door as a ride or an order: a student with an unconfirmed email
+     books nothing. Housing used to be the one service that let them through, so
+     the rule changed from page to page (owner, 25 Dec 2026). */
+  const emailReady = !signedIn || state.status !== 'signedIn' || state.me.user.emailVerified || state.me.user.role === 'ADMIN';
+  if (!emailReady) {
+    return (
+      <section className="housing-actions" aria-labelledby="housing-actions-title">
+        <div className="housing-actions__head">
+          <h2 id="housing-actions-title">{ar ? 'أكد بريدك الأول' : 'Confirm your email first'}</h2>
+        </div>
+        <p className="housing-actions__note">
+          {ar
+            ? 'الحجز والتواصل مع صاحب المكان محتاجين بريد مؤكد. بنبعت لك كود على بريدك، وتأكيده بياخد دقيقة.'
+            : 'Booking and talking to the owner need a confirmed email. We send a code to your inbox, and confirming takes a minute.'}
+        </p>
+        <a className="sahl-btn sahl-btn--primary sahl-btn--md" href="/verify">
+          {ar ? 'أكد بريدي' : 'Confirm my email'}
+        </a>
+      </section>
+    );
   }
 
   return (

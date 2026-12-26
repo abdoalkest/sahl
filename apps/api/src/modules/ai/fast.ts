@@ -85,7 +85,10 @@ export function parsePriceRange(message: string): { min: number; max: number } |
     return { min: Math.round(value * 0.85), max: Math.round(value * 1.15) };
   }
   const ceiling = text.match(/(?:تحت|اقل من|أقل من|ارخص من|أرخص من|في حدود|رينج|range|under|below|less than|max|up to|cheaper than)\s*(\d{2,6})/);
-  if (ceiling) return { min: 0, max: Number(ceiling[1]) };
+  /* "أقل من 1500" is under 1500, not up to and including it: a flat listed at
+     exactly 1500 used to come back as an answer to that question (review,
+     25 Dec 2026). */
+  if (ceiling) return { min: 0, max: Number(ceiling[1]) - 1 };
   /* "رينج 1000" written the other way round: the number first. */
   const reversed = text.match(/(\d{2,6})\s*(?:جنيه|ج\.م|egp)?\s*(?:رينج|في الرينج)/);
   if (reversed) return { min: 0, max: Number(reversed[1]) };
@@ -154,6 +157,47 @@ const LABEL: Record<Service, { ar: string; en: string }> = {
   'study-spots': { ar: 'أماكن المذاكرة', en: 'study places' },
 };
 
+/* Questions about a feature, not about a listing. These are answered before the
+   service search, because «كارت المذاكرة» names the study service and a search
+   for it would look for a place to study instead of explaining the card
+   (owner, 25 Dec 2026). */
+const TOPIC: Array<{ test: RegExp; path: string; ar: string; en: string }> = [
+  {
+    /* The study card is the one service with no booking at all: a student asked
+       "أحجز مكان مذاكرة؟" and got a booking answer about a screen that has no
+       booking on it. */
+    /* Written the way normalise() leaves a sentence: ة becomes ه and ى becomes ي. */
+    test: /كارت\s*(الخصم|المذاكره|الطالب)|كارت خصم|خصم\s*(المذاكره|الطلبه)|discount card|study card/i,
+    path: '/study-spots',
+    ar: 'أماكن المذاكرة مفيهاش حجز ولا مقعد محفوظ. من صفحة المكان اضغط «خد كارت الخصم»، هيطلع لك كارت فيه كود ونسبة الخصم و QR — صوّره أو اعرضه من الموبايل عند المحاسبة، والخصم بيتحسب على طول.',
+    en: 'Study places have no booking and no held seat. On the place page tap "get the discount card": it gives you a code, the discount and a QR. Show it or scan it at the counter and the discount is applied on the spot.',
+  },
+  {
+    test: /اتواصل|اكلم|رقم\s*(السواق|المطعم|صاحب)|واتساب|whatsapp|اتصل|شات|contact\s*(the|a)?\s*(driver|owner|restaurant)|chat with/i,
+    path: '/services',
+    ar: 'في كل صفحة تفاصيل فيه صف تواصل: «اطلب على واتساب» بيفتح واتساب برسالة جاهزة فيها اسمك والسعر وتفاصيل الطلب، و«اتصل» بيفتح الاتصال، و«احفظ الرقم» بيضيف الرقم لجهات الاتصال عندك، وشات جوه سهل لو صاحب المكان مش ناشر رقمه.',
+    en: 'Every detail page carries a contact row: "order on WhatsApp" opens WhatsApp with the message already written (your name, the price, the order details), "call" dials, "save number" adds the number to your contacts, and the on-site chat reaches a provider who has not published one.',
+  },
+  {
+    test: /الدعم|دعم|شكوي|اشتكي|support|complain|complaint|مشكله في|حد\s*(دخل|فاتح)\s*حسابي/i,
+    path: '/contact',
+    ar: 'لو محتاج حد من الفريق: ابعت من صفحة «تواصل معنا» واكتب المشكلة ورقم الطلب لو فيه. لو حد دخل حسابك من الدعم، هتلاقي إشعار في حسابك فيه مين وامتى وليه، وتقدر تقفل الجلسة من الشريط الأحمر فوق.',
+    en: 'To reach the team, send it from the contact page with the order number if there is one. If support opened your account, a notice in your account says who, when and why, and the red bar at the top closes that session.',
+  },
+  {
+    test: /السعر\s*(ده\s*)?(عالي|غالي)|ليه\s*(السعر\s*)?(غالي|عالي)|اغلي\s*من\s*المعتاد|why.*(expensive|price)/i,
+    path: '/services',
+    ar: 'لو سعر إعلان أعلى من المعتاد، صفحته بتقول كده وتوضح وسيط السوق لنفس الخط أو نفس المنطقة، وبتقترح بديل أرخص بنفس المواصفات. المقارنة من إعلانات سهل المنشورة نفسها، مش رأي.',
+    en: 'When a listing costs more than usual, its page says so, shows the median for the same route or area, and points at a cheaper listing with the same specs. The comparison comes from SAHL\'s own published listings, not an opinion.',
+  },
+  {
+    test: /كوبون|كود\s*(ال)?(خصم|العرض|الخصم)|coupon|promo|discount code/i,
+    path: '/offers',
+    ar: 'كود الخصم بيتكتب في آخر خطوة قبل تأكيد الطلب، والخصم بيظهر في سطر لوحده في فاتورتك وفي كشف المطعم. الكود بيتحسب على المحل، مش على الطالب.',
+    en: 'The discount code goes in the last step before confirming the order; the discount shows on its own line in your receipt and in the restaurant\'s statement. The shop carries the discount, not the student.',
+  },
+];
+
 const HOW_TO: Array<{ test: RegExp; path: string; ar: string; en: string }> = [
   {
     test: /ازاي\s*(احجز|احجز|حجز)|احجز|حجز|book/i,
@@ -201,6 +245,15 @@ export async function answerFromCatalogue(
     if (entry) return { answer: ar ? entry.ar : entry.en, path: entry.path, citations: [], items: [], service: null };
   }
 
+  /* A feature question wins over the service search even when it names a
+     service: the card, the contact row, support, the discount code and the
+     price note are explained, not searched. */
+  for (const entry of TOPIC) {
+    if (entry.test.test(normalise(message))) {
+      return { answer: ar ? entry.ar : entry.en, path: entry.path, citations: [], items: [], service: null };
+    }
+  }
+
   const namedFirst = pickServices(message);
   if (namedFirst.length === 0) {
     for (const entry of HOW_TO) {
@@ -234,12 +287,22 @@ export async function answerFromCatalogue(
   let items: FastAnswer['items'] = [];
   let matched: number | null = null;
   try {
-    const result = await loadCatalog(prisma, picked.service, { page: 1, locale, ...(term ? { q: term } : {}) } as never);
-    let rows = result.items ?? [];
-    if (rows.length === 0 && term) {
-      const wider = await loadCatalog(prisma, picked.service, { page: 1, locale } as never);
-      rows = wider.items ?? [];
+    /* The words of a sentence are not a phrase a listing carries: "جامعة طنطا
+       محطة" matches nothing, while "جامعة" and "محطة" each match a real ride.
+       The whole phrase is tried first, then each word on its own, and the word
+       that finds the most rows wins (review, 23 Dec 2026). */
+    const look = async (q: string) => (await loadCatalog(prisma, picked.service, { page: 1, locale, ...(q ? { q } : {}) } as never)).items ?? [];
+    let rows = term ? await look(term) : await look('');
+    if (term && rows.length === 0) {
+      for (const word of term.split(' ').filter((w) => w.length > 2)) {
+        const found = await look(word);
+        if (found.length > rows.length) rows = found;
+      }
     }
+    /* A word that matched nothing is answered with "nothing", not with three
+       rows from the whole catalogue: the old widening made the assistant
+       answer "we didn't find that ride" with an unrelated flat (review,
+       23 Dec 2026). */
     if (range) {
       /* A price condition is a filter on the rows themselves, applied after the
          wider fallback so a word that matched nothing cannot smuggle in a row
@@ -273,6 +336,8 @@ export async function answerFromCatalogue(
   const ceiling = range ? fmt(range.max, ar) : '';
   /* "مفيش السكن" is not Arabic: the negative sentence takes the bare noun. */
   const bareLabel = ar ? label.replace(/^ال/, '') : label;
+  /* A question, not a search: it asks how or why or what happens if. */
+  const asksAQuestion = /[?؟]/.test(message) || /\b(how|why|what|when|where|can|do|does|is)\b/i.test(message) || /(إزاي|ازاي|ليه|ليه\?|امتى|فين|هل|ينفع|ممكن|لو)/.test(message);
   const floor = range && range.min > 0 ? fmt(range.min, ar) : '';
   const answer = range && shown === 0
     ? ar
@@ -286,9 +351,17 @@ export async function answerFromCatalogue(
     ? ar
       ? `${fmt(shown, ar)} من ${fmt(total, ar)} في ${label} مطابقين لسؤالك. الأسماء والأسعار اللي تحت من الجداول مباشرة، وتقدر تفتح ${label} كلها من اللينك تحت.`
       : `${fmt(shown, ar)} of ${fmt(total, ar)} in ${label} match what you asked. The names and prices below come straight from the tables, and you can open all of ${label} from the link below.`
-    : ar
-      ? `مفيش ${label} منشور بالمطابقة دي دلوقتي. مش هخترع لك حاجة؛ جرّب كلمة أوسع أو شوف الصفحة.`
-      : `There is nothing published in ${label} that matches that right now. I will not invent one; try a wider word or open the page.`;
+    : asksAQuestion
+      /* A question that happens to name a service is not always a search:
+         "what if my ride is late" found no rides and answered "nothing
+         published", which is true and useless. A question with no rows gets the
+         place where the answer lives (owner, 25 Dec 2026). */
+      ? ar
+        ? `السؤال ده مش عن إعلان معيّن، فمش هدور في ${label} وأقولك مفيش نتايج. الإجابة بتاعت السياسة والإلغاء والاسترداد والأمان مكتوبة في «الأسئلة الشائعة» و«سياسة الاسترداد»، ولو محتاج حد من الفريق ابعت من «تواصل معنا».`
+        : `That is not a question about a listing, so I will not search ${label} and report nothing. The answer about policy, cancellation, refunds and safety lives in the FAQ and the refund policy; to reach the team, send it from the contact page.`
+      : ar
+        ? `مفيش ${bareLabel} منشور بالمطابقة دي دلوقتي. مش هخترع لك حاجة؛ جرّب كلمة أوسع أو شوف الصفحة.`
+        : `There is nothing published in ${label} that matches that right now. I will not invent one; try a wider word or open the page.`;
 
   return { answer, path: picked.path, citations: items.map((row) => row.id), items, service: picked.service };
 }
@@ -694,4 +767,54 @@ export function cacheSet(key: string, value: FastAnswer & { model?: string }): v
 
 export function cacheKey(message: string, locale: string): string {
   return `${locale}:${normalise(message)}`;
+}
+
+/* ------------------------------------------------------------ cheapest row */
+/**
+ * "What is the cheapest room?" is answered by the cheapest row, and the
+ * sentence has to say the number the first row says.
+ *
+ * The assistant used to answer "the cheapest room is 1600 a month" above a
+ * table whose cheapest row was 1400, and the table itself was in no order at
+ * all, so the reader had to hunt for the row that proved the sentence wrong
+ * (deploy review, 25 Dec 2026). Ordering and wording are both taken from the
+ * rows here, never from the model's own prose.
+ */
+const ASKS_CHEAPEST = /أرخص|ارخص|أقل سعر|اقل سعر|رخيص|يبدأ من|تبدأ من|أقل من|اقل من|cheapest|cheaper|cheap|under|less than|starting/i;
+
+export function asksCheapest(message: string): boolean {
+  return ASKS_CHEAPEST.test(normalise(message));
+}
+
+type PricedItem = { title: string; price: string | null; area: string | null };
+
+export function cheapestFirst<T extends { price: string | null }>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const left = a.price === null ? Number.POSITIVE_INFINITY : Number(a.price);
+    const right = b.price === null ? Number.POSITIVE_INFINITY : Number(b.price);
+    return left - right;
+  });
+}
+
+const latinDigits = (text: string) =>
+  text
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0));
+
+/** Does the sentence carry this exact amount? */
+export function mentionsPrice(answer: string, price: number): boolean {
+  const rounded = Math.round(price);
+  return [...latinDigits(answer).matchAll(/\d[\d,]*/g)].some((match) => {
+    const value = Number(match[0].replace(/,/g, ''));
+    return Math.abs(value - rounded) <= 1;
+  });
+}
+
+/** One sentence, built from the row itself. */
+export function cheapestSentence(item: PricedItem, ar: boolean, price: number): string {
+  const amount = new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { maximumFractionDigits: 0 }).format(price);
+  const where = item.area ? (ar ? ` في ${item.area}` : ` in ${item.area}`) : '';
+  return ar
+    ? `أرخص حاجة لقيتها: ${item.title}${where}، بـ ${amount} جنيه في الشهر.`
+    : `The cheapest one I found is ${item.title}${where}, at ${amount} EGP a month.`;
 }

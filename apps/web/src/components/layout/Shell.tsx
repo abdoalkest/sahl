@@ -136,6 +136,23 @@ export function PreviewBar() {
   };
   const role = state.me.preview;
   const readOnly = role !== 'STUDENT';
+  /* A support session is not a preview of a role: it is one person's account,
+     opened to answer their question, and it says so (owner, 25 Dec 2026). */
+  const support = 'impersonating' in state.me ? (state.me.impersonating as { reason: string | null } | null) : null;
+  if (support) {
+    return (
+      <div className="previewbar previewbar--support" role="status">
+        <span>
+          {locale === 'ar'
+            ? `انت داخل حساب المستخدم للمساعدة${support.reason ? `: ${support.reason}` : ''} — ممنوع الصرف أو الحذف أو تغيير بيانات الدخول، وصاحب الحساب اتبلغ.`
+            : `You are inside this person's account to help${support.reason ? `: ${support.reason}` : ''} — no spending, deleting or credential changes, and the account holder has been told.`}
+        </span>
+        <button type="button" onClick={() => void back()} disabled={busy}>
+          {busy ? '…' : locale === 'ar' ? 'اقفل الجلسة' : 'Close the session'}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="previewbar" role="status">
       <span>
@@ -210,6 +227,10 @@ export function PublicHeader() {
   const { t } = useLocale();
   const { state } = useAuth();
   const account = state.status === 'signedIn' ? state.me.user : null;
+  /* Until the session answers, the bar says nothing: it used to print «تسجيل
+     الدخول / إنشاء حساب» at a student who was signed in, for as long as the
+     answer took (owner, 25 Dec 2026). */
+  const authReady = state.status !== 'loading';
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const location = useLocation();
@@ -301,7 +322,9 @@ export function PublicHeader() {
           >
             <SearchIcon size={20} />
           </button>
-          {account ? (
+          {!authReady ? (
+            <span className="sahl-header__authwait" aria-hidden="true" />
+          ) : account ? (
             <Button size="sm" to={ROLE_HOME_PATH[account.role]}>
               {t('dash.account')}
             </Button>
@@ -348,7 +371,9 @@ export function PublicHeader() {
             })}
           </nav>
           <div className="sahl-mobile-menu__actions">
-            {account ? (
+            {!authReady ? (
+              <span className="sahl-header__authwait" aria-hidden="true" />
+            ) : account ? (
               <Button block to={ROLE_HOME_PATH[account.role]}>
                 {t('dash.account')}
               </Button>
@@ -425,6 +450,7 @@ export function PublicFooter() {
             <li><Link to="/terms">{t('footer.terms')}</Link></li>
             <li><Link to="/transport-policy">{pick({ar:'سياسة المواصلات',en:'Transport policy'})}</Link></li>
             <li><Link to="/payment-policy">{pick({ar:'سياسة الدفع',en:'Payment policy'})}</Link></li>
+            <li><Link to="/refunds">{pick({ar:'سياسة الاسترداد والإلغاء',en:'Refund and cancellation'})}</Link></li>
           </ul>
         </div>
       </div>
@@ -492,6 +518,13 @@ const DASH_BASE: Record<Role, string> = {
   PROPERTY_OWNER: '/dashboard/property',
   RESTAURANT_OWNER: '/dashboard/restaurant',
   ADMIN: '/dashboard/admin',
+};
+
+/* A student's ledger sections are real pages, not anchors on one long
+   board: the sidebar used to scroll to a section that already had a page
+   of its own (review, 25 Dec 2026). */
+const PAGE_SECTIONS: Partial<Record<string, Set<string>>> = {
+  STUDENT: new Set(['bookings', 'orders']),
 };
 
 export function DashboardShell({
@@ -585,7 +618,7 @@ export function DashboardShell({
                         /* The desk gets a page per section, so a long board
                            becomes twelve short ones (owner, 22 Dec 2026). The
                            other roles still share one page with anchors. */
-                        to={role === 'ADMIN' ? `${DASH_BASE[role]}/${item.key}` : `${DASH_BASE[role]}#${item.key}`}
+                        to={role === 'ADMIN' || PAGE_SECTIONS[role]?.has(item.key) ? `${DASH_BASE[role]}/${item.key}` : `${DASH_BASE[role]}#${item.key}`}
                         className={`sahl-dash__link ${isActive ? 'is-active' : ''}`}
                         aria-current={isActive ? 'page' : undefined}
                       >

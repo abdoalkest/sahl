@@ -698,6 +698,30 @@ export async function cardsByIds(prisma: PrismaClient, ids: string[], ar = true)
   return ids.map((id) => byId.get(id)).filter((row): row is FastAnswer['items'][number] => Boolean(row));
 }
 
+/** The cheapest row the catalogue actually publishes, whatever slice a model
+ *  happened to see.
+ *
+ *  "The cheapest published room" is a claim about the whole listing, so it is
+ *  answered from the whole listing and not from the five rows a model was
+ *  handed: the assistant called a 1,400 room the cheapest while a 1,300 room
+ *  was published on /housing (owner, 26 Dec 2026). */
+export async function cheapestPublished(
+  prisma: PrismaClient,
+  service: Service,
+  ar: boolean,
+): Promise<{ id: string; title: string; price: string; area: string | null } | null> {
+  try {
+    const result = await loadCatalog(prisma, service, { page: 1, locale: ar ? 'ar' : 'en', sort: 'cheap' } as never);
+    const row = (result.items ?? [])[0];
+    if (!row) return null;
+    const price = Number(row.price);
+    if (!Number.isFinite(price) || price <= 0) return null;
+    return { id: row.id, title: row.title, price: String(price), area: (row.area as string | null) ?? null };
+  } catch {
+    return null;
+  }
+}
+
 /** A question that names two services gets an answer about both: a line each,
  *  and the cards of both, so nothing the person asked about is silently
  *  dropped. */
@@ -811,10 +835,57 @@ export function mentionsPrice(answer: string, price: number): boolean {
 }
 
 /** One sentence, built from the row itself. */
-export function cheapestSentence(item: PricedItem, ar: boolean, price: number): string {
+export function cheapestSentence(
+  item: PricedItem,
+  ar: boolean,
+  price: number,
+  /* A room is priced by the month; an offer, a seat and a study spot are not,
+     and a sentence that says "a month" about them is a wrong claim of the same
+     kind as a wrong number (owner, 26 Dec 2026). */
+  period: 'month' | null = 'month',
+): string {
   const amount = new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { maximumFractionDigits: 0 }).format(price);
   const where = item.area ? (ar ? ` في ${item.area}` : ` in ${item.area}`) : '';
+  if (period === null) {
+    return ar ? `أرخص حاجة لقيتها: ${item.title}${where}، بـ ${amount} جنيه.` : `The cheapest one I found is ${item.title}${where}, at ${amount} EGP.`;
+  }
   return ar
     ? `أرخص حاجة لقيتها: ${item.title}${where}، بـ ${amount} جنيه في الشهر.`
     : `The cheapest one I found is ${item.title}${where}, at ${amount} EGP a month.`;
+}
+
+export async function reconcileCheapest<T extends { id: string; title: string; price: string | null; area: string | null }>(
+  prisma: PrismaClient | null,
+  message: string,
+  items: T[],
+  answer: string,
+  ar: boolean,
+  service: Service | null,
+): Promise<{ items: T[]; answer: string; replaced: boolean; changed: boolean }> {
+  const wantsCheapest = asksCheapest(message);
+  if (!wantsCheapest) return { items, answer, replaced: false, changed: false };
+  /* "The cheapest published X" is a claim about the whole listing: the row that
+     answers it comes from the catalogue, not from the slice a model saw
+     (owner, 26 Dec 2026). */
+  let rows: T[] = items;
+  if (service && prisma) {
+    const global = await cheapestPublished(prisma, service, ar);
+    if (global && !rows.some((row) => row.id === global.id)) {
+      rows = [global as unknown as T, ...rows];
+    }
+  }
+  const ordered = cheapestFirst(rows);
+  const changed = ordered.length !== items.length || ordered.some((row, index) => row.id !== items[index]?.id);
+  const cheapest = ordered[0];
+  const price = !cheapest || cheapest.price === null ? null : Number(cheapest.price);
+  if (!cheapest || price === null || !Number.isFinite(price) || price <= 0) {
+    return { items: ordered, answer, replaced: false, changed };
+  }
+  /* The sentence must name the row it prices, not only carry the number: a
+     sentence that said a 1,600 room costs 1,400 kept its wrong name because
+     the number existed somewhere in it (owner, 26 Dec 2026). */
+  if (answer.includes(cheapest.title) && mentionsPrice(answer, price)) {
+    return { items: ordered, answer, replaced: false, changed };
+  }
+  return { items: ordered, answer: cheapestSentence(cheapest, ar, price, service === 'housing' ? 'month' : null), replaced: true, changed: true };
 }

@@ -9,7 +9,7 @@ import { env } from '../../env.js';
 import { logger } from '../../lib/logger.js';
 import { providerFromEnv } from './providers.js';
 import { askAgent } from './agent.js';
-import { answerFromCatalogue, answerPersonal, asksCheapest, cacheGet, cacheKey, cacheSet, cardsByIds, cardsFor, cheapestFirst, cheapestSentence, langOf, mentionsPrice, parsePriceRange, pickService as pickServiceFast } from './fast.js';
+import { answerFromCatalogue, answerPersonal, asksCheapest, cacheGet, cacheKey, cacheSet, cardsByIds, cardsFor, cheapestFirst, cheapestPublished, cheapestSentence, reconcileCheapest, langOf, mentionsPrice, parsePriceRange, pickService as pickServiceFast } from './fast.js';
 
 /**
  * SAHL assistant.
@@ -93,21 +93,6 @@ const DENIAL =
  * say the first row's price. Anything else is replaced by a sentence built
  * from that row (deploy review, 25 Dec 2026).
  */
-function reconcileCheapest<T extends { title: string; price: string | null; area: string | null }>(
-  message: string,
-  items: T[],
-  answer: string,
-  ar: boolean,
-): { items: T[]; answer: string; replaced: boolean } {
-  if (items.length === 0 || !asksCheapest(message)) return { items, answer, replaced: false };
-  const ordered = cheapestFirst(items);
-  const cheapest = ordered[0]!;
-  const price = cheapest.price === null ? null : Number(cheapest.price);
-  if (price === null || !Number.isFinite(price) || price <= 0) return { items: ordered, answer, replaced: false };
-  if (mentionsPrice(answer, price)) return { items: ordered, answer, replaced: false };
-  return { items: ordered, answer: cheapestSentence(cheapest, ar, price), replaced: true };
-}
-
 function pricesBackedByItems(text: string, items: Array<{ price: string | null }>): boolean {
   const prices = new Set(
     items
@@ -286,7 +271,7 @@ aiRouter.post(
       cacheSet(key, { answer, path, citations, items, service: quick.service, model: modelName });
     }
 
-    const reconciled = reconcileCheapest(message, items, answer ?? '', ar);
+    const reconciled = await reconcileCheapest(prisma, message, items, answer ?? '', ar, quick.service);
     items = reconciled.items;
     if (reconciled.replaced) {
       answer = reconciled.answer;
@@ -427,7 +412,7 @@ aiRouter.post(
       /* A remembered answer is still an answer shown to a person: the cheapest
          rule applies to it too, or a sentence cached before the fix keeps
          naming the wrong row. */
-      const remembered = reconcileCheapest(message, cached.items, cached.answer, lang === 'ar');
+      const remembered = await reconcileCheapest(prisma, message, cached.items, cached.answer, lang === 'ar', cached.service ?? null);
       send('answer', {
         ...cached,
         items: remembered.items,
@@ -498,12 +483,19 @@ aiRouter.post(
       }
     }
 
-    const streamed = reconcileCheapest(message, final.items, final.answer, lang === 'ar');
-    if (streamed.replaced) {
-      final = { ...final, items: streamed.items, answer: streamed.answer, source: 'catalogue' };
+    const streamed = await reconcileCheapest(prisma, message, final.items, final.answer, lang === 'ar', final.service ?? null);
+    if (streamed.changed) {
+      /* The cards a person sees are in price order and the sentence names the
+         first card, whether or not the sentence itself changed: a model that
+         answered well still left its cards in the order it wrote them, so the
+         screen kept 2400 above 1400 (owner, 26 Dec 2026). */
+      final = {
+        ...final,
+        items: streamed.items,
+        answer: streamed.answer,
+        ...(streamed.replaced ? { source: 'catalogue' as const } : {}),
+      };
       send('answer', { ...final, stage: 'final', ms: Date.now() - started });
-    } else if (streamed.items !== final.items) {
-      final = { ...final, items: streamed.items };
     }
     cacheSet(key, final);
     await prisma.aiMessage.create({ data: { conversationId: thread.id, role: 'USER', content: message } }).catch(() => {});
